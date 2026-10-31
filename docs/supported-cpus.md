@@ -32,7 +32,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td><code>cdp1802</code></td><td>✅</td><td><code>CDP1802</code>, <code>CDP1804A</code></td><td></td></tr>
 <tr><td><code>cp1600</code></td><td>✅</td><td><code>CP1610</code></td><td>+11 V and −2.2 V, and a non-overlapping two-phase +11 V clock from FlexPWM at 2.0 MHz</td></tr>
 <tr><td><code>f3850</code></td><td>✅</td><td><code>F3850</code></td><td>Fairchild F8</td></tr>
-<tr><td rowspan="4"><code>h8300</code></td><td>🚧</td><td><code>HD6413238F10 (H8/300)</code></td><td></td></tr>
+<tr><td rowspan="4"><code>h8300</code></td><td>✅</td><td><code>HD6413238F10 (H8/323)</code></td><td>EXTAL from FlexPWM at 4 MHz, every cycle held by <code>#WAIT</code>; unbenched</td></tr>
 <tr><td>🚧</td><td><code>HD6413002F16 (H8/300H)</code>, <code>HD6433048F16 (H8/300H)</code></td><td></td></tr>
 <tr><td>🚧</td><td><code>HD64F2148FA20V (H8S/2000)</code></td><td></td></tr>
 <tr><td>🚧</td><td><code>HD64F2633F25V (H8S/2600)</code></td><td></td></tr>

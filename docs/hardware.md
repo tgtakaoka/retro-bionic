@@ -156,6 +156,7 @@ These boards run from a timer:
 | P8086, D8087 | `P47`, CLK | `P52`, READY | 6 MHz |
 | S80C186XL20 | `P47`, X1 | `P52`, ARDY | 12.5 MHz |
 | HD641016 | `P47`, EXTAL | `P54`, `#WAIT` | 10 MHz |
+| HD6413238F | `P47`, EXTAL | `P52`, `#WAIT` | 4 MHz |
 | H8/510, H8/536 | `P47`, EXTAL | `P52`, `#WAIT` | 18.75 MHz |
 | MC68008 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |
 | MC68000, MC68010 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |
@@ -201,7 +202,7 @@ at 8 bits: HLDA moves from `P36` to the unconnected `P33`, and `P36` takes a cop
 
 Every adapter carries a Microchip **11AA010** UNI/O serial EEPROM holding a 16-byte name.
 At boot the firmware bit-bangs the UNI/O protocol on pin 34 (`PIN_ID`), reads the string,
-and instantiates the matching target — this is why one firmware image serves all 64 targets.
+and instantiates the matching target — this is why one firmware image serves all 67 targets.
 Holding the user switch low during reset forces the null target instead. The `W` command
 writes a new identity string.
 

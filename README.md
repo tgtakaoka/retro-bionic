@@ -1,6 +1,6 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.md)
 [![PlatformIO CI](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml/badge.svg)](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml)
-[![Targets](https://img.shields.io/badge/CPU%20targets-64-orange.svg)](docs/supported-cpus.md)
+[![Targets](https://img.shields.io/badge/CPU%20targets-67-orange.svg)](docs/supported-cpus.md)
 [![Boards](https://img.shields.io/badge/KiCad%20boards-84-green.svg)](schematics)
 
 <div align="center">
@@ -32,7 +32,7 @@ cycle at a time, from a terminal on your desk.
 [Teensy 4.1](https://www.pjrc.com/store/teensy41.html) is wired to every pin of the target
 CPU and drives the whole system around it: the clock, every bus cycle, and the memory and
 peripherals the chip thinks it is talking to. One firmware image — about 470 kB including
-every assembler, disassembler and debugger — covers all **64 supported targets**, and the
+every assembler, disassembler and debugger — covers all **67 supported targets**, and the
 board tells the controller which one it is.
 
 <div align="center">
@@ -80,7 +80,7 @@ disassembly, single-stepping with the bus trace, then drawing the Mandelbrot set
 
 ## Supported CPUs
 
-All 64 targets, grouped by vendor and architecture:
+All 67 targets, grouped by vendor and architecture:
 
 <table>
 <thead>
@@ -118,7 +118,8 @@ All 64 targets, grouped by vendor and architecture:
 <tr><td>NS32000</td><td>NS32016, NS32081</td></tr>
 <tr><td>Signetics</td><td>2650</td><td>SCN2650</td></tr>
 <tr><td>Toshiba</td><td>TLCS-90</td><td>TMP90C802</td></tr>
-<tr><td rowspan="2">Hitachi</td><td>H16</td><td>HD641016</td></tr>
+<tr><td rowspan="3">Hitachi</td><td>H16</td><td>HD641016</td></tr>
+<tr><td>H8/300</td><td>H8/323</td></tr>
 <tr><td>H8/500</td><td>H8/510, H8/536</td></tr>
 <tr><td>Panafacom</td><td>MN1610</td><td>MN1613 <em>MN1613A</em></td></tr>
 <tr><td>General Instrument</td><td>CP1600</td><td>CP1610</td></tr>
@@ -135,7 +136,7 @@ CPUs still to be supported.
 
 | Path | Contents |
 |---|---|
-| [`debugger/`](debugger) | Teensy 4.1 firmware — shared framework plus 33 per-family back ends |
+| [`debugger/`](debugger) | Teensy 4.1 firmware — shared framework plus 35 per-family back ends |
 | [`schematics/`](schematics) | KiCad projects: base, mezzanine, PLCC adapter and 84 CPU adapter boards, with gerbers and PDFs |
 | [`pinout/`](pinout) | Pin-map definitions consumed by [dip](https://github.com/tgtakaoka/dip) |
 | [`samples/`](samples) | Test programs — Mandelbrot, arithmetic suites, serial echo — ported to every CPU |
