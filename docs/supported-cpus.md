@@ -85,7 +85,8 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>🚧</td><td><code>MC68040</code></td><td></td><td>With MC68150 bus sizer</td></tr>
 <tr><td><code>mn1610</code></td><td><code>mn1610</code></td><td>✅</td><td><code>MN1613</code></td><td><code>MN1613A</code></td><td>Has floating-point instructions</td></tr>
 <tr><td><code>mos6502</code></td><td><code>mos6502</code></td><td>✅</td><td><code>MOS6502</code></td><td><code>G65SC02</code>, <code>R65C02</code>, <code>W65C02S</code>, <code>W65C816S</code></td><td>W65C816S needs a data bus holder for the multiplexed bank address</td></tr>
-<tr><td><code>ns32000</code></td><td></td><td>🚧</td><td><code>NS32016</code></td><td></td><td><code>NS32016D-10</code>, <code>NS32016N10</code></td></tr>
+<tr><td rowspan="2"><code>ns32000</code></td><td rowspan="2"><code>ns32016</code></td><td>🚧</td><td><code>NS32016</code></td><td></td><td><code>NS32016D-10</code>, <code>NS32016N10</code>; debugger drafted, not yet run on a board</td></tr>
+<tr><td>🚧</td><td><code>NS32081</code></td><td></td><td>The NS32016 with an <code>NS32081D-10</code> FPU</td></tr>
 <tr><td rowspan="2"><code>pdp8</code></td><td rowspan="2"><code>pdp8</code></td><td>✅</td><td><code>IM6100</code></td><td></td><td>Short address-valid window makes tuning hard</td></tr>
 <tr><td>✅</td><td><code>HD6120</code></td><td></td><td>Needs no dummy read, so faster than IM6100</td></tr>
 <tr><td rowspan="2"><code>pdp11</code></td><td rowspan="2"><code>pdp11</code></td><td>✅</td><td><code>DCT11</code></td><td></td><td>Bit-banged clock</td></tr>

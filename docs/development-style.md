@@ -1067,6 +1067,7 @@ read them before touching its code.
 - [TMS7000 family](arch/tms7000.md)
 - [TMS370](arch/tms370.md)
 - [Z8](arch/z8.md)
+- [NS32016](arch/ns32016.md)
 - [PDP-8 (IM6100 / HD6120)](arch/pdp8.md)
 - [DCT11](arch/dct11.md)
 - [DCJ11](arch/dcj11.md)
