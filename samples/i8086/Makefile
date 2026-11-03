@@ -7,7 +7,7 @@ ASM=asm
 # `make cpm86`, `make msdos200` and `make msdos211`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	mandelbrot_i80186.hex cpm86bios.hex rombios.hex msdosboot.hex mbr.hex \
-	msdosbio.hex
+	msdosbio.hex echoir_80c186.hex echoitr_80c186.hex mandelbrot_80c186.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
