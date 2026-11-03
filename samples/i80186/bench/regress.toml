@@ -1,0 +1,95 @@
+# How each sample must be driven. See scripts/bionic-regress.py's
+# drive_table() for the key shapes this file can use.
+
+# The BionicS80C186 and BionicN80C186 boards, and the V30 and V20,
+# whose instruction set is the 80186's, on the P8086 board.
+# The samples that take interrupts put the 80C186's INT0 in cascade mode
+# and end each handler with an End Of Interrupt; on the P8086 board
+# those I/O writes reach no device.
+chips = ["80C186", "V30", "V20"]
+
+# Documented RESET state (80C186XL/80C188XL User's Manual, 2.1.4):
+# CS=FFFFH; IP, DS, SS, ES and the flags cleared.
+[reset]
+program_counter = "CS:IP"
+# The address is CS * 16 + IP.
+segment_shift = 4
+"CS:IP" = "FFFF0000"
+DS = "0000"
+ES = "0000"
+
+[arith]
+expect = """
+18000 + 28000 = -19536
+18000 + -18000 = 0
+-18000 + -18000 = 29536
+-18000 - -28000 = 10000
+100 * 300 = 30000
+300 * -200 = 5536
+100 * -300 = -30000
+-200 * -100 = 20000
+-300 * 100 = -30000
+3 * -32768 = -32768
+30000 / 100 = 300
+-200 / 100 = -2
+-30000 / -200 = 150
+-30000 / 78 = -384
+-48 < 30
+30 > -48
+5000 > 4000
+5000 = 5000
+4000 < 5000
+-5000 < -4000
+-5000 = -5000
+-4000 > -5000
+32700 > 32600
+32700 = 32700
+32600 < 32700
+-32700 < -32600
+-32700 = -32700
+-32600 > -32700
+18000 > -28000
+18000 = 18000
+-28000 < 18000"""
+
+[echo]
+feed = "ok\r"
+expect = "ok"
+
+[echoir]
+feed = "irq\r"
+expect = "irq"
+
+# Prints "<char> 0xXX 0bXXXXXXXX" per received byte, one line each
+# including the trailing \r.
+[echoitr]
+feed = "itr\r"
+expect = """
+i 0x69 0b01101001
+t 0x74 0b01110100
+r 0x72 0b01110010
+ 0x0D 0b00001101"""
+
+# One frame, checked whole.
+[mandelbrot]
+golden = "samples/arith/mandelbrot.golden"
+frames = 1
+
+[haltgo]
+program = "mandelbrot"
+
+# loop_y is reached once per row, so each go runs a whole row rather
+# than a single pixel.
+[breakpoint]
+program = "mandelbrot"
+break_at = "loop_y"
+
+[gountil]
+program = "mandelbrot"
+break_at = "loop_y"
+
+# loop_y starts a row, after the last one's newline.
+[backtrace]
+program = "mandelbrot"
+break_at = "loop_y"
+halting = "arith"
