@@ -1,0 +1,418 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; On the 80C186XL boards: INT0 in cascade mode, and an
+          0 :                    ;;; End Of Interrupt after each handler.
+          0 :                            cpu     80186
+          0 :                            include "../i8086/usart.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; i8251 Universal Synchronous/Asynchronous Receiver/Transmitter
+(1)       0 : =40                USART:          equ     40H
+(1)       0 : =40                USARTD:         equ     USART+0 ; Receive/Transmit data
+(1)       0 : =41                USARTS:         equ     USART+1 ; Status register
+(1)       0 : =41                USARTC:         equ     USART+1 ; Control register
+(1)       0 : =42                USARTRV:        equ     USART+2 ; Receive interrupt type
+(1)       0 : =43                USARTTV:        equ     USART+3 ; Transmit interrupt type
+(1)       0 :                            include "../i8080/i8251.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :
+(2)       0 :                    ;;; i8251 USART device emulator.
+(2)       0 :                    ;;; Bit definition of mode instruction (asynchronous)
+(2)       0 : =6                 MODE_STOP_gp:   equ     6
+(2)       0 : =C0                MODE_STOP_gm:   equ     11000000B
+(2)       0 : =40                MODE_STOP1_gc:  equ     (1 << MODE_STOP_gp)
+(2)       0 : =80                MODE_STOP15_gc: equ     (2 << MODE_STOP_gp)
+(2)       0 : =C0                MODE_STOP2_gc:  equ     (3 << MODE_STOP_gp)
+(2)       0 : =20                MODE_EVEN_bm:   equ     00100000B   ; Even parity
+(2)       0 : =10                MODE_PARITY_bm: equ     00010000B   ; Parity enable
+(2)       0 : =2                 MODE_LEN_gp:    equ     2
+(2)       0 : =C                 MODE_LEN_gm:    equ     00001100B
+(2)       0 : =0                 MODE_LEN5_gc:   equ     (0 << MODE_LEN_gp)
+(2)       0 : =4                 MODE_LEN6_gc:   equ     (1 << MODE_LEN_gp)
+(2)       0 : =8                 MODE_LEN7_gc:   equ     (2 << MODE_LEN_gp)
+(2)       0 : =C                 MODE_LEN8_gc:   equ     (3 << MODE_LEN_gp)
+(2)       0 : =0                 MODE_BAUD_gp:   equ     0
+(2)       0 : =3                 MODE_BAUD_gm:   equ     00000011B
+(2)       0 : =1                 MODE_BAUD_X1:   equ     (1 << MODE_BAUD_gp)
+(2)       0 : =2                 MODE_BAUD_X16:  equ (2 << MODE_BAUD_gp)
+(2)       0 : =3                 MODE_BAUD_X64:  equ (3 << MODE_BAUD_gp)
+(2)       0 :                    ;;; Bit Definition of command register
+(2)       0 : =80                CMD_EH_bm:      equ     10000000B   ; Enter hunt mode
+(2)       0 : =40                CMD_IR_bm:      equ     01000000B   ; Internal Reset
+(2)       0 : =20                CMD_RTS_bm:     equ     00100000B   ; Request To Send
+(2)       0 : =10                CMD_ER_bm:      equ     00010000B   ; Error Reset
+(2)       0 : =8                 CMD_SBRK_bm:    equ     00001000B   ; Send Break
+(2)       0 : =4                 CMD_RxEN_bm:    equ     00000100B   ; Receive Enable
+(2)       0 : =2                 CMD_DTR_bm:     equ     00000010B   ; Data Terminal Ready
+(2)       0 : =1                 CMD_TxEN_bm:    equ     00000001B   ; Transmit enable
+(2)       0 :
+(2)       0 :                    ;;; Bit definition of status register
+(2)       0 : =80                ST_DSR_bm:      equ     10000000B   ; Data Set Ready
+(2)       0 : =40                ST_BRK_bm:      equ     01000000B   ; BREAK detected
+(2)       0 : =20                ST_FE_bm:       equ     00100000B   ; Framing Error
+(2)       0 : =10                ST_OE_bm:       equ     00010000B   ; Overrun Error
+(2)       0 : =8                 ST_PE_bm:       equ     00001000B   ; Parity Error
+(2)       0 : =4                 ST_TxEMPTY_bm:  equ     00000100B   ; Transmitter empty
+(2)       0 : =2                 ST_RxRDY_bm:    equ     00000010B   ; Receiver ready
+(2)       0 : =1                 ST_TxRDY_bm:    equ     00000001B   ; Transmitter ready
+(1)       0 :                    ;;; Async 1stop 8data x16
+(1)       0 : =4E                ASYNC_MODE:     equ     MODE_STOP1_gc|MODE_LEN8_gc|MODE_BAUD_X16
+(1)       0 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
+(1)       0 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm|CMD_TxEN_bm
+(1)       0 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm
+(1)       0 :
+(1)       0 :                    ;;; Interrupt types the USART answers INTA with; the debugger owns
+(1)       0 :                    ;;; types 1-3.
+(1)       0 : =20                VEC_RX:         equ     20H
+(1)       0 : =21                VEC_TX:         equ     21H
+          0 :
+         80 :                            org     VEC_RX*4
+         80 : 68 11 00 00                dw      isr_rx_eoi, 0
+         84 : 70 11 00 00                dw      isr_tx_eoi, 0
+         88 :
+       1000 :                            org     1000H
+       1000 : =1000              stack:  equ     $
+       1000 :
+       1000 :                    init:
+       1000 : 31 C0                      xor     ax, ax
+       1002 : 8E D8                      mov     ds, ax
+       1004 : 8E D0                      mov     ss, ax
+       1006 : BC 00 10                   mov     sp, stack
+       1009 : E8 63 00                   call    init_io
+       100C : E8 69 01                   call    init_icu
+       100F : FB                         sti
+       1010 :
+       1010 :                            include "../i8086/echoitr.inc"
+(1)    1010 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    1010 :                    ;;; Print each character received as "<char> 0xXX 0bXXXXXXXX", through
+(1)    1010 :                    ;;; the interrupt console of io.inc. NUL halts.
+(1)    1010 :                    receive_loop:
+(1)    1010 : E8 7B 00                   call    getchar
+(1)    1013 : 73 FB                      jnc     receive_loop
+(1)    1015 : 08 C0                      or      al, al
+(1)    1017 : 74 16                      jz      halt_to_system
+(1)    1019 :                    echo_back:
+(1)    1019 : 88 C2                      mov     dl, al          ; save character
+(1)    101B : E8 7C 00                   call    putchar         ; echo
+(1)    101E : E8 97 00                   call    putspace
+(1)    1021 : E8 0C 00                   call    put_hex8        ; print in hex
+(1)    1024 : E8 91 00                   call    putspace
+(1)    1027 : E8 28 00                   call    put_bin8        ; print in binary
+(1)    102A : E8 81 00                   call    newline
+(1)    102D : EB E1                      jmp     receive_loop
+(1)    102F :                    halt_to_system:
+(1)    102F : F4                         hlt
+(1)    1030 :
+(1)    1030 :                            align   2
+(1)    1030 :                    ;;; Print uint8_t in hex
+(1)    1030 :                    ;;; @param DL uint8_t value to be printed in hex.
+(1)    1030 :                    ;;; @clobber AL CL
+(1)    1030 :                    put_hex8:
+(1)    1030 : B0 30                      mov     al, '0'
+(1)    1032 : E8 65 00                   call    putchar
+(1)    1035 : B0 78                      mov     al, 'x'
+(1)    1037 : E8 60 00                   call    putchar
+(1)    103A : 88 D0                      mov     al, dl
+(1)    103C : B1 04                      mov     cl, 4
+(1)    103E : D2 E8                      shr     al, cl
+(1)    1040 : E8 02 00                   call    put_hex4
+(1)    1043 : 88 D0                      mov     al, dl
+(1)    1045 :                    put_hex4:
+(1)    1045 : 24 0F                      and     al, 0FH
+(1)    1047 : 3C 0A                      cmp     al, 10
+(1)    1049 : 72 02                      jb      put_hex4_digit
+(1)    104B : 04 07                      add     al, 'A'-'0'-10
+(1)    104D :                    put_hex4_digit:
+(1)    104D : 04 30                      add     al, '0'
+(1)    104F : EB 49                      jmp     putchar
+(1)    1051 :
+(1)    1052 :                            align   2
+(1)    1052 :                    ;;; Print uint8_t in binary
+(1)    1052 :                    ;;; @param DL uint8_t value to be printed in binary.
+(1)    1052 :                    ;;; @clobber AL CX DH
+(1)    1052 :                    put_bin8:
+(1)    1052 : B0 30                      mov     al, '0'
+(1)    1054 : E8 43 00                   call    putchar
+(1)    1057 : B0 62                      mov     al, 'b'
+(1)    1059 : E8 3E 00                   call    putchar
+(1)    105C : 88 D6                      mov     dh, dl
+(1)    105E : B9 08 00                   mov     cx, 8
+(1)    1061 :                    put_bin8_loop:
+(1)    1061 : B0 30                      mov     al, '0'
+(1)    1063 : D0 E6                      shl     dh, 1           ; F.C=MSB
+(1)    1065 : 73 02                      jnc     put_bin8_bit
+(1)    1067 : FE C0                      inc     al
+(1)    1069 :                    put_bin8_bit:
+(1)    1069 : E8 2E 00                   call    putchar
+(1)    106C : E2 F3                      loop    put_bin8_loop
+(1)    106E : C3                         ret
+(1)    106F :
+       106F :                            include "../i8086/io.inc"
+(1)    106F :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    106F :                    ;;; Console through the USART's interrupts: received characters queue
+(1)    106F :                    ;;; at rx_queue, characters to send at tx_queue. The USART interrupts
+(1)    106F :                    ;;; with type VEC_RX or VEC_TX, which usart.inc defines. Handlers and
+(1)    106F :                    ;;; the routines called per character start at even addresses: a 16-bit
+(1)    106F :                    ;;; bus fetches an odd jump target's first byte alone. align leaves its
+(1)    106F :                    ;;; gap unwritten, so nothing falls through into them.
+(1)    106F : =2000              rx_queue:       equ     2000H
+(1)    106F : =80                rx_queue_size:  equ     128
+(1)    106F : =2080              tx_queue:       equ     2080H
+(1)    106F : =80                tx_queue_size:  equ     128
+(1)    106F :
+(1)    106F :                    ;;; Initialize the queues and the USART
+(1)    106F :                    ;;; @clobber AX BX CL
+(1)    106F :                    init_io:
+(1)    106F : BB 00 20                   mov     bx, rx_queue
+(1)    1072 : B1 80                      mov     cl, rx_queue_size
+(1)    1074 : E8 91 00                   call    queue_init
+(1)    1077 : BB 80 20                   mov     bx, tx_queue
+(1)    107A : B1 80                      mov     cl, tx_queue_size
+(1)    107C : E8 89 00                   call    queue_init
+(1)    107F : B4 36                      mov     ah, RX_EN_TX_DIS
+(1)    1081 : E8 67 00                   call    init_usart
+(1)    1084 : B0 20                      mov     al, VEC_RX
+(1)    1086 : E6 42                      out     USARTRV, al     ; RxRDY interrupt type
+(1)    1088 : B0 21                      mov     al, VEC_TX
+(1)    108A : E6 43                      out     USARTTV, al     ; TxRDY interrupt type
+(1)    108C : C3                         ret
+(1)    108D :
+(1)    108E :                            align   2
+(1)    108E :                    ;;; Get character
+(1)    108E :                    ;;; @return AL
+(1)    108E :                    ;;; @return F.C 0 if no character
+(1)    108E :                    getchar:
+(1)    108E : 53                         push    bx
+(1)    108F : BB 00 20                   mov     bx, rx_queue
+(1)    1092 : FA                         cli
+(1)    1093 : E8 AC 00                   call    queue_remove
+(1)    1096 : FB                         sti
+(1)    1097 : 5B                         pop     bx
+(1)    1098 : C3                         ret
+(1)    1099 :
+(1)    109A :                            align   2
+(1)    109A :                    ;;; Put character
+(1)    109A :                    ;;; @param AL
+(1)    109A :                    putchar:
+(1)    109A : 50                         push    ax
+(1)    109B : 53                         push    bx
+(1)    109C : BB 80 20                   mov     bx, tx_queue
+(1)    109F :                    putchar_retry:
+(1)    109F : FA                         cli
+(1)    10A0 : E8 77 00                   call    queue_add
+(1)    10A3 : FB                         sti
+(1)    10A4 : 73 F9                      jnc     putchar_retry   ; branch if queue is full
+(1)    10A6 : B0 37                      mov     al, RX_EN_TX_EN ; enable Tx
+(1)    10A8 : E6 41                      out     USARTC, al
+(1)    10AA : 5B                         pop     bx
+(1)    10AB : 58                         pop     ax
+(1)    10AC : C3                         ret
+(1)    10AD :
+(1)    10AE :                            align   2
+(1)    10AE :                    ;;; Put newline
+(1)    10AE :                    ;;; @clobber AL
+(1)    10AE :                    newline:
+(1)    10AE : B0 0D                      mov     al, 0DH
+(1)    10B0 : E8 E7 FF                   call    putchar
+(1)    10B3 : B0 0A                      mov     al, 0AH
+(1)    10B5 : EB E3                      jmp     putchar
+(1)    10B7 :
+(1)    10B8 :                            align   2
+(1)    10B8 :                    ;;; Put space
+(1)    10B8 :                    ;;; @clobber AL
+(1)    10B8 :                    putspace:
+(1)    10B8 : B0 20                      mov     al, ' '
+(1)    10BA : EB DE                      jmp     putchar
+(1)    10BC :
+(1)    10BC :                            align   2
+(1)    10BC :                    ;;; RxRDY interrupt: queue the received character
+(1)    10BC :                    isr_rx:
+(1)    10BC : 50                         push    ax
+(1)    10BD : 53                         push    bx
+(1)    10BE : E4 41                      in      al, USARTS
+(1)    10C0 : A8 02                      test    al, ST_RxRDY_bm
+(1)    10C2 : 74 08                      jz      isr_rx_exit
+(1)    10C4 : E4 40                      in      al, USARTD      ; receive character
+(1)    10C6 : BB 00 20                   mov     bx, rx_queue
+(1)    10C9 : E8 4E 00                   call    queue_add
+(1)    10CC :                    isr_rx_exit:
+(1)    10CC : 5B                         pop     bx
+(1)    10CD : 58                         pop     ax
+(1)    10CE : CF                         iret
+(1)    10CF :
+(1)    10D0 :                            align   2
+(1)    10D0 :                    ;;; TxRDY interrupt: send the next queued character, or disable Tx
+(1)    10D0 :                    ;;; when the queue is empty
+(1)    10D0 :                    isr_tx:
+(1)    10D0 : 50                         push    ax
+(1)    10D1 : 53                         push    bx
+(1)    10D2 : E4 41                      in      al, USARTS
+(1)    10D4 : A8 01                      test    al, ST_TxRDY_bm
+(1)    10D6 : 74 10                      jz      isr_tx_exit
+(1)    10D8 : BB 80 20                   mov     bx, tx_queue
+(1)    10DB : E8 64 00                   call    queue_remove
+(1)    10DE : 73 04                      jnc     isr_tx_empty
+(1)    10E0 : E6 40                      out     USARTD, al      ; send character
+(1)    10E2 : EB 04                      jmp     isr_tx_exit
+(1)    10E4 :                    isr_tx_empty:
+(1)    10E4 : B0 36                      mov     al, RX_EN_TX_DIS
+(1)    10E6 : E6 41                      out     USARTC, al      ; disable Tx
+(1)    10E8 :                    isr_tx_exit:
+(1)    10E8 : 5B                         pop     bx
+(1)    10E9 : 58                         pop     ax
+(1)    10EA : CF                         iret
+(1)    10EB :
+(1)    10EB :                            include "init_usart.inc"
+(2)    10EB :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    10EB :                    ;;; Initialize the USART with its interrupts off. A V20/V30 leaves HLT
+(2)    10EB :                    ;;; on INTR even with IE clear, so a finished transmit must not raise one.
+(2)    10EB :                    ;;; @param AH the command, RX_EN_TX_EN or RX_EN_TX_DIS
+(2)    10EB :                    ;;; @clobber AL
+(2)    10EB :                    init_usart:
+(2)    10EB : 30 C0                      xor     al, al          ; clear AL
+(2)    10ED : E6 42                      out     USARTRV, al     ; disable RxRDY interrupt
+(2)    10EF : E6 43                      out     USARTTV, al     ; disable TxRDY interrupt
+(2)    10F1 : E6 41                      out     USARTC, al
+(2)    10F3 : E6 41                      out     USARTC, al
+(2)    10F5 : E6 41                      out     USARTC, al      ; safest way to sync mode
+(2)    10F7 : B0 40                      mov     al, CMD_IR_bm
+(2)    10F9 : E6 41                      out     USARTC, al      ; reset
+(2)    10FB : 90                         nop
+(2)    10FC : 90                         nop
+(2)    10FD : B0 4E                      mov     al, ASYNC_MODE
+(2)    10FF : E6 41                      out     USARTC, al
+(2)    1101 : 90                         nop
+(2)    1102 : 90                         nop
+(2)    1103 : 88 E0                      mov     al, ah
+(2)    1105 : E6 41                      out     USARTC, al
+(2)    1107 : C3                         ret
+(1)    1108 :                            include "queue.inc"
+(2)    1108 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    1108 :                    ;;; [queue] queue structure
+(2)    1108 : =0                 queue_len:      equ     0       ; queue length
+(2)    1108 : =1                 queue_size:     equ     1       ; buffer size
+(2)    1108 : =2                 queue_put:      equ     2       ; queue put index
+(2)    1108 : =3                 queue_get:      equ     3       ; queue get index
+(2)    1108 : =4                 queue_buf:      equ     4       ; buffer start offset
+(2)    1108 :
+(2)    1108 :                    ;;; [queue] Initialize queue
+(2)    1108 :                    ;;; @param BX queue work space pointer
+(2)    1108 :                    ;;; @param CL queue work space size, including the 4-byte header
+(2)    1108 :                    ;;; @clobber CL
+(2)    1108 :                    queue_init:
+(2)    1108 : 80 E9 04                   sub     cl, queue_buf
+(2)    110B : C6 07 00                   mov     byte ptr [bx+queue_len], 0
+(2)    110E : 88 4F 01                   mov     byte ptr [bx+queue_size], cl
+(2)    1111 : C6 47 02 00                mov     byte ptr [bx+queue_put], 0
+(2)    1115 : C6 47 03 00                mov     byte ptr [bx+queue_get], 0
+(2)    1119 : C3                         ret
+(2)    111A :
+(2)    111A :                            align   2
+(2)    111A :                    ;;; [queue] Add an element to queue
+(2)    111A :                    ;;; @param BX queue work space pointer
+(2)    111A :                    ;;; @param AL an element
+(2)    111A :                    ;;; @return F.C 0 if queue is full
+(2)    111A :                    queue_add:
+(2)    111A : 56                         push    si
+(2)    111B : 52                         push    dx
+(2)    111C : 8A 17                      mov     dl, [bx+queue_len]
+(2)    111E : 3A 57 01                   cmp     dl, [bx+queue_size]
+(2)    1121 : 72 03                      jb      queue_add_store ; queue_len < queue_size
+(2)    1123 : F8                         clc
+(2)    1124 : EB 19                      jmp     queue_add_exit
+(2)    1126 :                    queue_add_store:
+(2)    1126 : FE 07                      inc     byte ptr [bx+queue_len]
+(2)    1128 : 8A 57 02                   mov     dl, [bx+queue_put]
+(2)    112B : 30 F6                      xor     dh, dh
+(2)    112D : 89 D6                      mov     si, dx
+(2)    112F : 88 40 04                   mov     [bx+si+queue_buf], al
+(2)    1132 : FE C2                      inc     dl              ; queue_put++
+(2)    1134 : 3A 57 01                   cmp     dl, [bx+queue_size]
+(2)    1137 : 72 02                      jb      queue_add_update ; queue_put < queue_size
+(2)    1139 : 30 D2                      xor     dl, dl          ; wrap around
+(2)    113B :                    queue_add_update:
+(2)    113B : 88 57 02                   mov     [bx+queue_put], dl
+(2)    113E : F9                         stc
+(2)    113F :                    queue_add_exit:
+(2)    113F : 5A                         pop     dx
+(2)    1140 : 5E                         pop     si
+(2)    1141 : C3                         ret
+(2)    1142 :
+(2)    1142 :                            align   2
+(2)    1142 :                    ;;; [queue] Remove an element from queue
+(2)    1142 :                    ;;; @param BX queue work space pointer
+(2)    1142 :                    ;;; @return AL an element
+(2)    1142 :                    ;;; @return F.C 0 if queue is empty
+(2)    1142 :                    queue_remove:
+(2)    1142 : 80 3F 00                   cmp     byte ptr [bx+queue_len], 0
+(2)    1145 : 75 02                      jne     queue_remove_elem ; queue_len > 0
+(2)    1147 : F8                         clc
+(2)    1148 : C3                         ret
+(2)    1149 :                    queue_remove_elem:
+(2)    1149 : 56                         push    si
+(2)    114A : 52                         push    dx
+(2)    114B : FE 0F                      dec     byte ptr [bx+queue_len]
+(2)    114D : 8A 57 03                   mov     dl, [bx+queue_get]
+(2)    1150 : 30 F6                      xor     dh, dh
+(2)    1152 : 89 D6                      mov     si, dx
+(2)    1154 : 8A 40 04                   mov     al, [bx+si+queue_buf]
+(2)    1157 : FE C2                      inc     dl              ; queue_get++
+(2)    1159 : 3A 57 01                   cmp     dl, [bx+queue_size]
+(2)    115C : 72 02                      jb      queue_remove_update ; queue_get < queue_size
+(2)    115E : 30 D2                      xor     dl, dl          ; wrap around
+(2)    1160 :                    queue_remove_update:
+(2)    1160 : 88 57 03                   mov     [bx+queue_get], dl
+(2)    1163 : 5A                         pop     dx
+(2)    1164 : 5E                         pop     si
+(2)    1165 : F9                         stc
+(2)    1166 : C3                         ret
+       1167 :
+       1168 :                            align   2
+       1168 :                    isr_rx_eoi:
+       1168 : 9C                         pushf
+       1169 : 9A BC 10 00 00             callf   0:isr_rx
+       116E : EB 10                      jmp     isr_eoi
+       1170 :
+       1170 :                            align   2
+       1170 :                    isr_tx_eoi:
+       1170 : 9C                         pushf
+       1171 : 9A D0 10 00 00             callf   0:isr_tx
+       1176 : EB 08                      jmp     isr_eoi
+       1178 :
+       1178 :                            include "icu.inc"
+(1)    1178 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    1178 :                    ;;; 80C186XL Interrupt Control Unit, in the Peripheral Control Block at
+(1)    1178 :                    ;;; I/O FF00H: INT0 in cascade mode runs two INTA cycles and reads the
+(1)    1178 :                    ;;; interrupt type from the bus, as the 8086's INTR does, so the USART
+(1)    1178 :                    ;;; picks VEC_RX or VEC_TX. Each handler must end with an End Of
+(1)    1178 :                    ;;; Interrupt: wrap a shared handler as
+(1)    1178 :                    ;;;     isr_x_eoi: pushf / callf 0:isr_x / jmp isr_eoi
+(1)    1178 : =FF22              PCB_EOI:        equ     0FF22H
+(1)    1178 : =FF38              PCB_I0CON:      equ     0FF38H
+(1)    1178 : =8000              EOI_NSPEC:      equ     8000H   ; non-specific end of interrupt
+(1)    1178 : =20                I0CON_CAS:      equ     0020H   ; cascade mode
+(1)    1178 : =10                I0CON_LVL:      equ     0010H   ; level triggered, as cascade mode wants
+(1)    1178 :                                                    ; MSK clear, priority 0
+(1)    1178 :
+(1)    1178 :                    ;;; Put INT0 in cascade mode, unmasked
+(1)    1178 :                    ;;; @clobber AX DX
+(1)    1178 :                    init_icu:
+(1)    1178 : BA 38 FF                   mov     dx, PCB_I0CON
+(1)    117B : B8 30 00                   mov     ax, I0CON_CAS|I0CON_LVL
+(1)    117E : EF                         out     dx, ax
+(1)    117F : C3                         ret
+(1)    1180 :
+(1)    1180 :                            align   2
+(1)    1180 :                    ;;; End of interrupt, then back from it
+(1)    1180 :                    isr_eoi:
+(1)    1180 : 50                         push    ax
+(1)    1181 : 52                         push    dx
+(1)    1182 : BA 22 FF                   mov     dx, PCB_EOI
+(1)    1185 : B8 00 80                   mov     ax, EOI_NSPEC
+(1)    1188 : EF                         out     dx, ax
+(1)    1189 : 5A                         pop     dx
+(1)    118A : 58                         pop     ax
+(1)    118B : CF                         iret
+       118C :
+      FFFF0 :                            org     0FFFF0H
+      FFFF0 : EA 00 10 00 00             jmpf    0:init
+      FFFF5 :
+      FFFF5 :                            end
