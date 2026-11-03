@@ -47,7 +47,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td><code>i8086</code></td><td>✅</td><td><code>P8086</code></td><td><code>V30</code>, <code>V20</code></td><td>8080 emulation mode of the V30 and V20</td></tr>
 <tr><td rowspan="8"><code>i8086</code></td><td><code>i8086</code></td><td>✅</td><td><code>P8086</code></td><td><code>8086</code>, <code>8088</code>, <code>V30</code>, <code>V20</code></td><td>Runs on <code>P80C86A-2</code>, <code>P80C88A-2</code>, <code>D70116C-8</code>, <code>D70108HCZ-16</code></td></tr>
 <tr><td><code>i8086</code></td><td>✅</td><td><code>D8087</code></td><td><code>8086</code>, <code>8088</code></td><td>Runs on <code>P80C86A-2</code>, <code>P80C88A-2</code> with a <code>D8087</code> in maximum mode; the 8087's registers print at each stop, and an empty 8087 socket is detected</td></tr>
-<tr><td></td><td>🚧</td><td><code>80C186XL</code></td><td></td><td><code>N80C186XL20</code>, <code>S80C186XL20</code>; PLCC and QFP boards</td></tr>
+<tr><td></td><td>🚧</td><td><code>80C186XL</code></td><td></td><td><code>N80C186XL20</code>, <code>S80C186XL20</code>; PLCC and QFP boards; static, X1 clocked edge by edge, queue status mode</td></tr>
 <tr><td></td><td>🚧</td><td><code>V35</code></td><td><code>V25</code></td><td><code>D70330L-8</code>, <code>D70320GJ-8</code>; PLCC and QFP boards</td></tr>
 <tr><td></td><td>🚧</td><td><code>V53</code></td><td></td><td><code>D70236AGC-16</code></td></tr>
 <tr><td></td><td>🚧</td><td><code>80C286</code></td><td></td><td><code>N80C286-12</code></td></tr>
