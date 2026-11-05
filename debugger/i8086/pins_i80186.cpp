@@ -40,8 +40,10 @@ namespace i8086 {
  * states the chip selects insert need nothing more.
  *
  * Accesses to the Peripheral Control Block, at I/O FF00H, show on the bus
- * but the CPU serves them itself: the Teensy only watches. A16-A19 carry
- * no segment in T2 (S3-S5 are low).
+ * but the CPU serves them itself: the Teensy only watches. So are the
+ * 80C187's reads on the BionicN80C187 board, whose 74AHC139 makes NPRD and
+ * NPWR from #NPS, #DEN and DT/#R. A16-A19 carry no segment in T2 (S3-S5
+ * are low).
  */
 // clang-format on
 
@@ -57,11 +59,18 @@ constexpr auto addr_ns = clkout_ns + 27 + read_ns;     // TCLAV
 constexpr auto data_ns = clkout_ns + 27 + read_ns;     // TCLDV; TCLAZ 20
 constexpr auto passive_ns = clkout_ns + 25 + read_ns;  // TCLSH
 constexpr auto hold_ns = clkout_ns + 3;                // TCLDX
+// The 80C187's cycles, past what the clock gives them: its read data
+// comes 50ns after NPRD (t28), and its strobes keep 69ns apart (t26).
+constexpr auto npx_data_ns = 30;
+constexpr auto npx_gap_ns = 40;
 // CLKOUT periods with no bus cycle before the CPU counts as halted: far
-// longer than its longest instruction.
+// longer than its longest instruction, or an 80C187 instruction it waits
+// for.
 constexpr uint32_t no_status_clocks = 4096;
 // The Peripheral Control Block, where reset leaves it.
 constexpr uint32_t PCB_BASE = 0xFF00;
+// The 80C187's I/O ports, 00F8H-00FFH.
+constexpr uint32_t NPX_BASE = 0x00F8;
 
 const uint8_t PINS_LOW[] = {
         PIN_X1,
@@ -168,8 +177,8 @@ void negate_nmi() {
 
 }  // namespace
 
-PinsI80186::PinsI80186() : PinsI8086Base(false, QsTracker::N80C186) {
-    _mems = new MemsI8086(false);
+PinsI80186::PinsI80186(bool npx) : PinsI8086Base(npx, QsTracker::N80C186) {
+    _mems = new MemsI8086(npx ? "80C187" : "off");
     _devs = new DevsI8086(_mems);
     _regs = new RegsI8086(this);
 }
@@ -217,9 +226,15 @@ void PinsI80186::resetPins() {
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
     pinsMode(PINS_PULLUP, sizeof(PINS_PULLUP), INPUT_PULLUP);
-    // #TEST low keeps Compatible Mode, and WAIT falls through.
-    pinMode(PIN_TEST, OUTPUT);
-    digitalWriteFast(PIN_TEST, LOW);
+    // The 80C187's BUSY, high through its reset, puts the CPU in Enhanced
+    // Mode; without one, #TEST low keeps Compatible Mode and WAIT falls
+    // through.
+    if (_fpu) {
+        pinMode(PIN_TEST, INPUT);
+    } else {
+        pinMode(PIN_TEST, OUTPUT);
+        digitalWriteFast(PIN_TEST, LOW);
+    }
     x1_level = LOW;
     _qs.begin();
 
@@ -239,6 +254,11 @@ void PinsI80186::resetPins() {
 bool PinsI80186::pcb(const Signals *s) const {
     return s->io() && !s->intAck() && !s->halt() &&
            (s->addr & 0xFF00) == PCB_BASE;
+}
+
+bool PinsI80186::npx(const Signals *s) const {
+    return _fpu && s->io() && !s->intAck() && !s->halt() &&
+           (s->addr & 0xFFF8) == NPX_BASE;
 }
 
 // Clocks on to the next bus cycle and stops in its T2, its address and
@@ -280,7 +300,8 @@ Signals *PinsI80186::prepareCycle() {
 
 Signals *PinsI80186::completeCycle(Signals *s) {
     const auto own = pcb(s);
-    const auto drive = (s->read() || s->intAck()) && !own;
+    const auto fpu = npx(s);
+    const auto drive = (s->read() || s->intAck()) && !own && !fpu;
     if (drive) {
         if (s->readMemory())
             retrieveData(s);
@@ -299,12 +320,16 @@ Signals *PinsI80186::completeCycle(Signals *s) {
         if (passive(PIN(CNTL)))
             break;
     }
+    if (fpu)
+        delayNanoseconds(npx_data_ns);
     // T4: the CPU takes read data at its falling edge.
     rise();
     fall();
     delayNanoseconds(hold_ns);
     if (drive)
         s->inputMode();
+    if (fpu)
+        delayNanoseconds(npx_gap_ns);
     // The next cycle's status may show after T4's rising edge.
     rise();
     Cycles::next();

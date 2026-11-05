@@ -321,7 +321,7 @@ void negate_nmi() {
 
 PinsI8086::PinsI8086(bool fpu)
     : PinsI8086Base(fpu), _clock(cmos.high_min_ns, clock_min_hz) {
-    _mems = new MemsI8086(fpu);
+    _mems = new MemsI8086(fpu ? "8087" : "off");
     _devs = fpu ? new DevsD8087(_mems) : new DevsI8086(_mems);
     _regs = new RegsI8086(this);
 #ifdef TUNE_CLOCK

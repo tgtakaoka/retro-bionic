@@ -6,7 +6,7 @@ namespace debugger {
 namespace s80c186 {
 
 Pins *instance() {
-    return new i8086::PinsI80186();
+    return new i8086::PinsI80186(false);
 }
 
 TARGET_OVERLAY(i8086);
