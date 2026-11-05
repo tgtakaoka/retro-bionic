@@ -49,7 +49,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>🚧</td><td><code>N80C186XL20</code></td><td>PLCC board</td></tr>
 <tr><td>🚧</td><td><code>D70330L-8 (V35)</code>, <code>D70320GJ-8 (V25)</code></td><td>PLCC and QFP boards</td></tr>
 <tr><td>🚧</td><td><code>D70236AGD-20 (V53)</code></td><td></td></tr>
-<tr><td>🚧</td><td><code>N80C286-12</code></td><td></td></tr>
+<tr><td>🚧</td><td><code>N80C286-12</code></td><td>Static, CLK clocked phase by phase, A0-A23 through 74HCS153 muxes</td></tr>
 <tr><td>🚧</td><td><code>NG80386SX-25</code></td><td></td></tr>
 <tr><td>🚧</td><td><code>FC80486DX4-75</code></td><td>3.3 V core with 5 V-tolerant I/O</td></tr>
 <tr><td rowspan="5"><code>i8096</code></td><td>✅</td><td><code>P8095BH</code></td><td>16-bit bus; prefetches up to 4 bytes, so stepping uses TRAP</td></tr>

@@ -17,6 +17,8 @@ struct QsTracker {
         // submodule 2's VAL2 compare, which the board times once per
         // CLKOUT period.
         N80C186,
+        // No queue status: nothing samples, and nothing freezes.
+        N80C286,
     };
     QsTracker(Board board = P8086) : _board(board) {}
     void begin();

@@ -9,10 +9,11 @@ namespace i8086 {
 // Little-endian, 1MB, byte-addressed on either bus; the 8086's even byte
 // rides AD0-AD7.
 struct MemsI8086 final : ExtMemory {
-    // |fpu|: the (dis)assembler takes 8087 instructions.
-    MemsI8086(bool fpu);
+    // |fpu|: the (dis)assembler takes 8087 instructions. |addrMask|: 1MB,
+    // or the 80286's 16MB.
+    MemsI8086(bool fpu, uint32_t addrMask = 0xFFFFF);
 
-    uint32_t maxAddr() const override { return 0xFFFFF; }
+    uint32_t maxAddr() const override { return _addrMask; }
 
     // A V20/V30 runs native or 8080 code: P's 8080EMU area, from its code
     // segment's base and at most 64K long, holds the 8080 code. D, A,
@@ -36,6 +37,7 @@ struct MemsI8086 final : ExtMemory {
 
 private:
     const bool _fpu;
+    const uint32_t _addrMask;
     ProtectArea _emuArea{"8080EMU"};
 #ifdef WITH_ASSEMBLER
     libasm::Assembler *_asm8080;
