@@ -7,7 +7,7 @@
 #define PIN_RDQSMD 8 /* P7.16 P34, held low: queue status mode */
 #define PIN_BHE 7    /* P7.17 P35 */
 #define PIN_ALE2 36  /* P7.18 P36, ALE/QS0's FlexIO3 copy */
-#define PIN_TEST 37  /* P7.19 P37, #TEST */
+#define PIN_TEST 37  /* P7.19 P37, the BionicN80C187 board's 80C187 BUSY */
 #define BHE_BIT 17   /* #BHE in PORT_AH */
 // QS0, QS1 and #S0-#S2 in one read of GPIO9.
 #define PORT_CNTL 9  /* GPIO9 */
@@ -41,7 +41,8 @@ namespace i8086 {
 // The 80C186XL is static: the debugger toggles X1 itself, one edge at a
 // time, and a cycle lasts as long as it takes to serve.
 struct PinsI80186 final : PinsI8086Base {
-    PinsI80186();
+    // |npx|: the BionicN80C187 board's 80C187 drives TEST/BUSY.
+    PinsI80186(bool npx);
 
     // The CPU waits unclocked.
     void idle() override {}
@@ -70,6 +71,8 @@ private:
     // Whether |s| accesses the Peripheral Control Block, which the CPU
     // serves itself.
     bool pcb(const Signals *s) const;
+    // Whether |s| accesses the 80C187.
+    bool npx(const Signals *s) const;
     bool parkAtReset(Signals *s);
 };
 
