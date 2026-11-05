@@ -31,6 +31,10 @@ namespace i8086 {
  *
  * ATTENTION: a chip-select range set to ignore bus ready (R2) runs unheld
  * too, and the debugger would lose it; no sample sets one.
+ *
+ * The 80C187's cycles on the BionicN80C187 board, at I/O 00F8H-00FFH,
+ * wait for ARDY too, but the Teensy only watches: the board's 74AHC139
+ * strobes the 80C187 from #NPS, #DEN and DT/#R.
  */
 // clang-format on
 
@@ -48,10 +52,13 @@ constexpr uint32_t reset_hz = 4000000;
 constexpr uint32_t run_hz = 12500000;
 constexpr uint32_t x1_min_hz = 1000000;
 // CLKOUT periods with no bus cycle before the CPU counts as halted: far
-// longer than its longest instruction.
+// longer than its longest instruction, or an 80C187 instruction it waits
+// for.
 constexpr uint32_t no_status_clocks = 4096;
 // The Peripheral Control Block, where reset leaves it.
 constexpr uint32_t PCB_BASE = 0xFF00;
+// The 80C187's I/O ports, 00F8H-00FFH.
+constexpr uint32_t NPX_BASE = 0x00F8;
 
 using Clock = PwmClock<PIN_X1>;
 
@@ -193,11 +200,11 @@ void negate_nmi() {
 
 }  // namespace
 
-PinsI80186::PinsI80186()
-    : PinsI8086Base(false, QsTracker::N80C186),
+PinsI80186::PinsI80186(bool npx)
+    : PinsI8086Base(npx, QsTracker::N80C186),
       _clock(x1_half_ns, x1_min_hz),
       _clockInput(reset_hz) {
-    _mems = new MemsI8086(false);
+    _mems = new MemsI8086(npx ? "80C187" : "off");
     _devs = new DevsI8086(_mems);
     _regs = new RegsI8086(this);
 }
@@ -252,9 +259,15 @@ void PinsI80186::resetPins() {
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
     pinsMode(PINS_PULLUP, sizeof(PINS_PULLUP), INPUT_PULLUP);
-    // #TEST low keeps Compatible Mode, and WAIT falls through.
-    pinMode(PIN_TEST, OUTPUT);
-    digitalWriteFast(PIN_TEST, LOW);
+    // The 80C187's BUSY, high through its reset, puts the CPU in Enhanced
+    // Mode; without one, #TEST low keeps Compatible Mode and WAIT falls
+    // through.
+    if (_fpu) {
+        pinMode(PIN_TEST, INPUT);
+    } else {
+        pinMode(PIN_TEST, OUTPUT);
+        digitalWriteFast(PIN_TEST, LOW);
+    }
     // #RES is low: a glitch on X1 is harmless.
     _clock.begin(reset_hz);
     _clock.start();
@@ -274,6 +287,11 @@ void PinsI80186::resetPins() {
 bool PinsI80186::pcb(const Signals *s) const {
     return s->io() && !s->intAck() && !s->halt() &&
            (s->addr & 0xFF00) == PCB_BASE;
+}
+
+bool PinsI80186::npx(const Signals *s) const {
+    return _fpu && s->io() && !s->intAck() && !s->halt() &&
+           (s->addr & 0xFFF8) == NPX_BASE;
 }
 
 // The next bus cycle, held in wait states, its address and status read,
@@ -355,7 +373,8 @@ Signals *PinsI80186::completeCycle(Signals *s) {
         Cycles::next();
         return s;
     }
-    const auto drive = s->read() || s->intAck();
+    // The 80C187 serves its own cycles.
+    const auto drive = (s->read() || s->intAck()) && !npx(s);
     if (drive) {
         if (s->readMemory())
             retrieveData(s);
