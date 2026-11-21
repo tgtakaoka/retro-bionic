@@ -6,6 +6,7 @@ console is the i8251 at 40H.
 | Program | What it is |
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
+| `mandelbrot_mode1` | `mandelbrot` with interrupts in Z80 mode 1, the only ones the KL5C8400 takes |
 | `mandelbrot_mode2` | `mandelbrot` with interrupts in Z80 mode 2, for the KL5C80A12, which has no mode 0 |
 | `fmandel_fpal` | `fmandel` on Intel's FPAL; not in the repository |
 | `cpm80`, `cpm80bios` | CP/M 2.2's cold boot and BIOS |

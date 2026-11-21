@@ -113,7 +113,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td rowspan="4"><code>z80</code></td><td>✅</td><td><code>Z80</code></td><td></td></tr>
 <tr><td>✅</td><td><code>NSC800</code></td><td></td></tr>
 <tr><td>✅</td><td><code>KL5C80A12</code></td><td>KC82</td></tr>
-<tr><td>🚧</td><td><code>KL5C8400C</code></td><td>KC80</td></tr>
+<tr><td>✅</td><td><code>KL5C8400C</code></td><td>KC80</td></tr>
 <tr><td rowspan="2"><code>z180</code></td><td>✅</td><td><code>Z180</code></td><td></td></tr>
 <tr><td>✅</td><td><code>HD64180S</code></td><td>Original Z180</td></tr>
 <tr><td><code>z280</code></td><td>✅</td><td><code>Z8028012VSC</code></td><td></td></tr>
