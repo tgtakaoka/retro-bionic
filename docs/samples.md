@@ -27,7 +27,7 @@ for and what else is in it.
 <tr><td rowspan="3">MOS Technology 6502</td><td><a href="../samples/mos6502/README.md"><code>mos6502</code></a></td><td>MOS6502</td></tr>
 <tr><td><a href="../samples/g65sc02/README.md"><code>g65sc02</code></a></td><td>G65SC02, R65C02, W65C02S</td></tr>
 <tr><td><a href="../samples/w65c816/README.md"><code>w65c816</code></a></td><td>W65C816S</td></tr>
-<tr><td rowspan="5">Zilog Z80</td><td><a href="../samples/z80/README.md"><code>z80</code></a></td><td>Z80, NSC800</td></tr>
+<tr><td rowspan="5">Zilog Z80</td><td><a href="../samples/z80/README.md"><code>z80</code></a></td><td>Z80, NSC800, KL5C8400</td></tr>
 <tr><td><a href="../samples/kl5c80/README.md"><code>kl5c80</code></a></td><td>KL5C80A12</td></tr>
 <tr><td><a href="../samples/z180/README.md"><code>z180</code></a></td><td>Z180, HD64180S</td></tr>
 <tr><td><a href="../samples/z280/README.md"><code>z280</code></a></td><td>Z280</td></tr>
