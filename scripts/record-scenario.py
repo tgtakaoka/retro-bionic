@@ -61,6 +61,10 @@ ignored.
                       bounds the wait -- raise it for a slow target
     halt             stop a program left running (e.g. by 'type G\\r')
                       with the halt port, wait for the prompt, pace
+    shell CMD        run CMD in a host shell, shown as "$ CMD" and typed
+                      like the console's commands, while the target runs
+                      on; its output joins the recording (e.g. a host
+                      tool talking to the target over another line)
     upload PATH      type 'U', wait for "Upload waiting...", paste the
                       Intel HEX/S-record file at PATH (relative to the
                       repo root), end with ^C, wait for the prompt
@@ -272,6 +276,19 @@ def do_upload(con, path):
     pace(0.75)
 
 
+def do_shell(cmd):
+    pace(0.5)
+    sys.stdout.write('\n$ ')
+    for i, ch in enumerate(cmd):
+        sys.stdout.write(ch)
+        sys.stdout.flush()
+        pace(0.05 + 0.03 * (i % 3))
+    sys.stdout.write('\n')
+    sys.stdout.flush()
+    subprocess.run(cmd, shell=True)
+    pace(0.7)
+
+
 def do_run(con, n, timeout=120.0):
     con.type_line('G %d' % RUN_BACKTRACE_LIMIT)
     con.wait_frames(n, timeout)     # TIMEOUT is a cap: a slow target stops there
@@ -318,6 +335,8 @@ def run_scenario(con, path):
             do_run(con, n, timeout)
         elif word == 'upload':
             do_upload(con, rest)
+        elif word == 'shell':
+            do_shell(rest)
         elif word in ('rows', 'cols'):
             pass   # consumed by read_size() before the recording started
         else:
