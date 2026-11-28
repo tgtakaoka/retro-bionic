@@ -8,6 +8,11 @@
 #define ENABLE_LOGGER
 #define Logger SerialUSB1
 
+// The third USB serial, a target's second line (the DCJ11's SLIP line).
+#if defined(USB_TRIPLE_SERIAL)
+#define AuxLine SerialUSB2
+#endif
+
 #define PIN_USRSW 24 /* P6.12: Halt Switch */
 #define PIN_ID 34    /* P7.29: Identifity EEPROM UNI/O SCIO pin */
 

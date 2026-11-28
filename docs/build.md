@@ -38,14 +38,15 @@ upload_protocol = teensy-cli
 
 ## Serial ports
 
-`USB_DUAL_SERIAL` gives the Teensy **two** USB serial ports, and they do different jobs:
+`USB_TRIPLE_SERIAL` gives the Teensy **three** USB serial ports, and they do different jobs:
 
 | Port | Role |
 |---|---|
 | First (`Serial`) | The debugger console — this is where you type commands |
 | Second (`SerialUSB1`) | **Software HALT** — sending any character here breaks into a running program |
+| Third (`SerialUSB2`) | A target's second line: the DCJ11's DL11 at 176500, 2.11BSD's SLIP line |
 
-Both run at **115200 8N1**. The second port is the software equivalent of the HALT/RUN
+All run at **115200 8N1**. The second port is the software equivalent of the HALT/RUN
 switch on the base board: any byte arriving on it fires `serialEventUSB1()`, which calls
 `Pins::isrHaltSwitch()` (`debugger/main.cpp`). That is what lets you stop a program started
 with `G` without reaching for the board.

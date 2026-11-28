@@ -141,8 +141,8 @@ Several benches can be on USB at once, each a Teensy named `bench1`,
 a clearer name), one bench per session. A session takes one with
 `scripts/bionic-bench.py lock NAME`, or queues with `reserve`;
 `bionic-control.py`, and every tool built on it, then talks to the bench the
-session holds and refuses one another session holds. The bench's two USB
-serials, console and halt port, follow from its Teensy's serial number.
+session holds and refuses one another session holds. The bench's USB
+serials, console, halt port and SLIP line, follow from its Teensy's serial number.
 
 A logic analyzer is locked the same way: a resource added with
 `scripts/bionic-bench.py add NAME kind=logic mcp=URL`, its Logic 2 MCP
