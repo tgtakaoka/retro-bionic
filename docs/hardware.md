@@ -33,7 +33,7 @@ software at all, so there the holders are not merely convenient but the only way
 keeps its value.
 
 The Teensy's own USB port carries the debugger console. The second USB serial port is the
-**software HALT** — see [build.md](build.md).
+**software HALT**, the third the DCJ11's SLIP line — see [build.md](build.md).
 
 ## 2. CPU adapter — 54 boards
 

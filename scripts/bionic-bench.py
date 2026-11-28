@@ -77,7 +77,8 @@ REGISTRY = os.environ.get('BIONIC_REGISTRY', os.path.expanduser(
 RUN_DIR = os.environ.get('BIONIC_RUN_DIR', '/tmp/bionic-bench')
 STATE = os.path.join(RUN_DIR, 'benches.json')
 LOG = os.path.join(RUN_DIR, 'bench-events.log')
-TEENSY = '/dev/serial/by-id/usb-Teensyduino_Dual_Serial_%s-if0%d'
+# Dual_Serial on an image older than the SLIP port, Triple_Serial after.
+TEENSY = '/dev/serial/by-id/usb-Teensyduino_*_Serial_%s-if0%d'
 
 
 # ------------------------------------------------------------- registry
@@ -157,12 +158,20 @@ def serial_of(name):
     return None
 
 
+def port_of(serial, interface):
+    """The by-id path of the Teensy's USB serial `interface` (0 console,
+    2 halt port, 4 SLIP line), as it enumerates now."""
+    found = glob.glob(TEENSY % (serial, interface))
+    return found[0] if found else TEENSY.replace('*', 'Triple') % (
+        serial, interface)
+
+
 def ports(name):
     """(console, halt port) of bench `name`, or None if it is not a bench."""
     serial = serial_of(name)
     if serial is None:
         return None
-    return TEENSY % (serial, 0), TEENSY % (serial, 2)
+    return port_of(serial, 0), port_of(serial, 2)
 
 
 def present():
@@ -730,8 +739,9 @@ def main():
         p = ports(name)
         if p is None:
             sys.exit('%s has no Teensy' % name)
-        print('export BIONIC_BENCH=%s BIONIC_PORT=%s BIONIC_HALT_PORT=%s'
-              % (name, p[0], p[1]))
+        print('export BIONIC_BENCH=%s BIONIC_PORT=%s BIONIC_HALT_PORT=%s '
+              'BIONIC_SLIP_PORT=%s' % (name, p[0], p[1],
+                                       port_of(serial_of(name), 4)))
     elif cmd == 'wait':
         for ev in follow():
             if ev and ev[1] == name and ev[2].startswith('seated '):

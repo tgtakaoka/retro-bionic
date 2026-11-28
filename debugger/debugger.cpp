@@ -156,7 +156,7 @@ void help() {
     cli.print("  HALT button    : stop a free running ");
     cli.println(cpu);
     cli.println(HELP3);
-#ifdef USB_DUAL_SERIAL
+#if defined(USB_DUAL_SERIAL) || defined(USB_TRIPLE_SERIAL)
     cli.print("  2nd USB serial : send any byte to stop a free running ");
     cli.println(cpu);
 #endif
