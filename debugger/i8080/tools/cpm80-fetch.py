@@ -5,16 +5,21 @@
 
 Downloads each archive below into DIR/dl/ (kept, so later runs work
 offline), checks its sha256, and extracts the listed files: CPM22.ASM
-into DIR/, the A: files into DIR/a/. Writes DIR/.fetched when done.
+into DIR/, the A: files into DIR/a/, and HI-TECH C, which needs a Z80,
+into DIR/z80/, and Aztec C, whose CC.COM shares BDS C's name, into
+DIR/a1/ for A:'s user 1, with its Z80 compiler in DIR/z801/. Writes
+DIR/.fetched when done.
 
 It fetches DRI's CP/M 2.2 (see http://www.cpm.z80.de/license.html), BDS
-C (public domain), HI-TECH C 3.09 (free), and Microsoft's MBASIC 5.21
-from the textfiles.com mirror of an old CP/M archive.
+C (public domain), HI-TECH C 3.09 (free), Manx's Aztec C80 1.06d, with
+floating point on an 8080, from the Aztec C museum, and Microsoft's
+MBASIC 5.21 from the textfiles.com mirror of an old CP/M archive.
 """
 import fnmatch
 import hashlib
 import io
 import os
+import shutil
 import sys
 import urllib.error
 import urllib.request
@@ -25,6 +30,7 @@ import lbr
 CPM = 'http://www.cpm.z80.de/download/'
 HTC = 'https://raw.githubusercontent.com/agn453/HI-TECH-Z80-C/' \
       'd5ebbb2e1e4353b8f7644aef38698ae71eb87c12/'
+AZTEC = 'AZ80106D/'
 BARNYARD = 'https://discmaster.textfiles.com/file/19793/' \
            '2015.02.ftp.barnyard.co.uk.tar/ftp.barnyard.co.uk/cpm/'
 
@@ -46,7 +52,16 @@ SOURCES = [
      {'bdsc160/*': 'a', 'extra/BCD.LBR': 'a'}),
     (HTC + 'htc-bin.lbr',
      '4c1f140725700fe337408c64a13f96b78f3c4ded34cce2d2bcdb5815313c067a',
-     {'*': 'a'}),
+     {'*': 'z80'}),
+    # The native CP/M-80 compilers for 8080 and Z80 code, the assembler,
+    # linker and libraries; INCLUDE/'s headers are the cross compiler's,
+    # whose prototypes the native one rejects.
+    ('https://www.aztecmuseum.ca/az80106d.zip',
+     '860d5e4f5d38656452c1436f8343e871300eaa882ca727bdff9ff42a815d3db3',
+     {**{AZTEC + 'BIN80/' + n: 'a1'
+         for n in ('CC.COM', 'CC.MSG', 'AS.COM', 'LN.COM')},
+      AZTEC + 'LIB/C.LIB': 'a1', AZTEC + 'LIB/M.LIB': 'a1',
+      AZTEC + 'BIN80/CZ.COM': 'z801'}),
     # A plain file, not an archive.
     (BARNYARD + 'commercial-software/programming/Mbasic.com',
      '29d957fc6899c24f6296a1662a27eca545d85ee3f7d70d2794c9d045d92ff157',
@@ -103,6 +118,10 @@ def main(argv):
     top = argv[0]
     cache = os.path.join(top, 'dl')
     os.makedirs(cache, exist_ok=True)
+    # Start the subdirectories afresh: a file moved from one to another
+    # must not stay behind in the first.
+    for sub in {s for _, _, p in SOURCES for s in p.values() if s}:
+        shutil.rmtree(os.path.join(top, sub), ignore_errors=True)
     for url, sha, patterns in SOURCES:
         data = download(url, sha, cache)
         found = set()

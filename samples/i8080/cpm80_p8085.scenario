@@ -1,0 +1,98 @@
+# Scenario for scripts/record-scenario.py: CP/M 2.2 on the P8085,
+# booted from an upload. BDS C builds imandel.c, and MBASIC runs
+# fmandel.bas, and each draws the mandelbrot.
+#
+# U loads the cold boot but, unlike L, mounts nothing, so the disks are
+# mounted from the SD card's i8080/ with O. Each CP/M command is preceded
+# by an Enter: the first key after a prompt can be lost.
+#
+# Starts with clean disks: no IMANDEL.CRL or .COM on B:. The build
+# writes only to B:.
+
+# The disks unmounted before and after the run.
+setup OA
+setup OB
+teardown OA
+teardown OB
+
+key ?
+pace 2.0
+
+key R
+upload samples/i8080/cpm80.hex
+
+# B: the user disk with the sources, mounted first so the disk cache
+# takes all of it; A: the system disk with the CP/M tools, BDS C and
+# MBASIC, and Aztec C in user 1.
+# An empty line lists the drives.
+type O
+wait Disk?
+command B i8080/cpm80b.dsk
+type O
+wait Disk?
+command A i8080/cpm80a.dsk
+type O
+wait Disk?
+command
+pace 2.0
+
+# Boot: the cold boot reads the system from A:'s system tracks.
+type G 5\r
+waitfor 30 A>
+pace 1.5
+type \r
+waitfor 5 A>
+type DIR A:\r
+waitfor 10 A>
+pace 2.0
+
+# Aztec C in user 1.
+type \r
+waitfor 5 A>
+type USER 1\r
+waitfor 5 A>
+type \r
+waitfor 5 A>
+type DIR A:\r
+waitfor 10 A>
+pace 2.0
+type \r
+waitfor 5 A>
+type USER 0\r
+waitfor 5 A>
+type \r
+waitfor 5 A>
+type DIR B:\r
+waitfor 10 A>
+pace 2.0
+
+# BDS C: CC compiles B:IMANDEL.C to B:IMANDEL.CRL; CLINK links it with
+# the library on A: into B:IMANDEL.COM.
+type \r
+waitfor 5 A>
+type CC B:IMANDEL\r
+waitfor 300 A>
+pace 1.5
+type \r
+waitfor 5 A>
+type CLINK B:IMANDEL\r
+waitfor 300 A>
+pace 1.5
+type \r
+waitfor 5 A>
+type B:IMANDEL\r
+waitfor 900 A>
+pace 3.0
+
+# MBASIC 5.21 runs fmandel.bas from B:, then SYSTEM returns to CP/M. A
+# frame takes minutes in MBASIC's floating point.
+type \r
+waitfor 5 A>
+type A:MBASIC B:FMANDEL\r
+waitfor 1800 Ok
+pace 2.0
+type SYSTEM\r
+waitfor 30 A>
+pace 2.0
+
+halt
