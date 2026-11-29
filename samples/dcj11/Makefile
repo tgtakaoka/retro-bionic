@@ -41,8 +41,9 @@ unix_v6: unix_v6.hex unix_v6.dsk
 unix_v6-sd: unix_v6
 	$(SD) --cpu $(CPUS) unix_v6.hex $(if $(NEWB),,--keep) unix_v6.dsk
 
-# /usr/mandel holds the C samples for V6's cc.
-V6FILES = ../arith/fmandel.c ../arith/dmandel.c
+# /usr/mandel holds fmandel.s for V6's as, in single precision, and
+# dmandel.c for its cc, in double.
+V6FILES = v6/fmandel.s ../arith/dmandel.c
 unix_v6.dsk: $(V6)/.fetched $(SIMH)/.fetched $(V6INSTALL) $(V6FILES)
 	$(V6INSTALL) $(PDP11) $(V6) $@ $(V6FILES)
 
