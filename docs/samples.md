@@ -603,17 +603,16 @@ The disk holds the user's files too, so it goes only onto a card without one; `N
 replaces it.
 
 `L dcj11/unix_v6.hex`, `R`, `G`, Enter, then `unix` at the bootstrap's `@` boots single-user to `#`; `stty
--lcase` makes the console lower-case. `/usr/mandel` holds
-[`fmandel.s`](../samples/dcj11/v6/fmandel.s) and
-[`mandelbrot.s`](../samples/dcj11/v6/mandelbrot.s), the DCJ11 samples in V6's
-assembler (`as fmandel.s; a.out`), and `samples/arith`'s `fmandel.c` and `dmandel.c`
-for its C compiler (`cc -f fmandel.c; a.out` draws the set in about 24 s). The
+-lcase` makes the console lower-case. `/usr/mandel` holds `samples/arith`'s
+`fmandel.c` and `dmandel.c` for its C compiler (`cc -f fmandel.c; a.out` draws the set
+in about 24 s). The
 console sends each character with a parity bit, as V6's DL11 driver does; `I DL11 177`
 drops it, as the terminal of the time did.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast):
-`L` loads the bootstrap and mounts the disk, V6 boots single-user, and its `as` and
-`cc` build `fmandel`, each drawing the set. It's also on
-[asciinema.org](https://asciinema.org/a/HtOD7HEGkPyrR5U9).
+`U` uploads the bootstrap and `O` mounts the disk as rk0, V6 boots single-user, and its
+`cat` shows `fmandel.c`, `diff` how `dmandel.c` differs, and `cc` builds each, `mv`
+naming its `a.out` (V6's `cc` has no `-o`), which draws the set, `time` telling how long
+it took; the compiles are cut.
 
 ## 2.11BSD on the DCJ11
 
@@ -635,7 +634,7 @@ document has it, on an 11/73 with an RQDX3 and an RD54 (159 MB: a root of 7.8 MB
 8.2 MB of swap, the rest `/usr` with the sources), with the GENERIC kernel, cuts
 `/etc/dtab` to the MSCP controller, so that the kernel's autoconfig looks for nothing
 the board has not, and puts the DCJ11 samples in `/usr/root` from a tape of its own: [`bsd211/fmandel.s`](../samples/dcj11/bsd211/fmandel.s),
-V6's `fmandel.s` with the system calls as 2.11BSD's `as` and kernel want them, and
+the FP11 sample in 2.11BSD's `as` with its system calls, and
 `samples/arith`'s `fmandel.c`. No tape is emulated on the board: it boots the
 installed disk.
 
@@ -670,17 +669,21 @@ HALT, stopping at the prompt. So multi-user is reached from `#`. Single-user, `m
 reaches `/usr/root`, where `as fmandel.s; ./a.out` and `cc -O -o fmandel fmandel.c;
 ./fmandel` each draw the set.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast):
+`U` uploads the bootstrap and `O` mounts the disk as ra0, 2.11BSD boots single-user,
+`^D` takes it to multi-user and root logs in; `banner` from `/usr/games`, then its `cc`
+builds `fmandel`, which draws the set, `hangman` comes last, and `halt` stops it. The
+long silences are cut, each to a comment line saying what took the time.
+
+[The build](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast):
 `make bsd211` installs the system under the simulator, its console scrolling by, and
 `make bsd211-sd NEWB=1` puts the fresh image on the card; then on the board
-`L dcj11/bsd211.hex` loads the bootstrap and mounts the disk, 2.11BSD boots single-user,
-`^D` takes it to multi-user and root logs in; its `cc` builds `fmandel`, which draws
-the set, `banner` and `hangman` from `/usr/games` follow, and `halt` stops it. The
-long silences are cut, each to a comment line saying what took the time. It is
-recorded in `samples/dcj11`, with no `bsd211.dsk` built yet, by
+`L dcj11/bsd211.hex` loads the bootstrap and mounts the disk, and 2.11BSD boots to
+multi-user and root's login before `halt`. It is recorded in `samples/dcj11`, with no
+`bsd211.dsk` built yet, by
 
 ```sh
-../../scripts/record-build-cast.py bsd211.cast 'make bsd211' 'make bsd211-sd NEWB=1' \
-    '../../scripts/record-scenario.py bsd211.scenario'
+../../scripts/record-build-cast.py bsd211_build.cast 'make bsd211' 'make bsd211-sd NEWB=1' \
+    '../../scripts/record-scenario.py bsd211_build.scenario'
 ```
 
 ## The reference implementation
