@@ -182,43 +182,48 @@ CP/M-86's CCP has no `SAVE`; DDT86's `W` writes back what `R` read, header and a
 `-RB:PROG.CMD`, a patch with `S` or `A`, then `-WB:PROG.CMD` keeps a loadable `.CMD`.
 `R` puts the file at its offsets, so the program's addresses are 80H further on.
 
+A:'s user 0 holds Digital Research's system and BASICs, user 1 DRI's C and user 2 Aztec
+C86, whose headers share names with DRI C's; each program on B: sits in the user of what
+builds it.
+
 For BASIC, the fetch puts DRI's CBASIC compiler, `CB86.CMD`, `CB86.OR1`-`CB86.OR3`
 and `CB86.L86` from
-[cbasic86.zip](http://www.cpm.z80.de/download/cbasic86.zip), on A:, and DRI's Personal
-BASIC, `BASIC.CMD` from [pbasic86.zip](http://www.cpm.z80.de/download/pbasic86.zip), on B:.
-A: also has `cb.sub`, and the `hd8` B: has
-[`fmandel.bas`](../samples/i8086/fmandel.bas), the `fmandel` program in CBASIC, and
-`samples/i8080/cpm80/fmandel.bas` as `fmandel.pb` for Personal BASIC. On B:, `BASIC`, then
+[cbasic86.zip](http://www.cpm.z80.de/download/cbasic86.zip), and DRI's Personal
+BASIC, `BASIC.CMD` from [pbasic86.zip](http://www.cpm.z80.de/download/pbasic86.zip), in
+A:'s user 0, and the `hd8` B: has
+[`fmandel.bas`](../samples/i8086/cpm86/fmandel.bas), the `fmandel` program in CBASIC, and
+`samples/i8080/cpm80/fmandel.bas` as `fmandel.pb` for Personal BASIC. On B:, `A:BASIC`, then
 `OLD FMANDEL.PB` and `RUN`, draws the set. CB86 reads its overlays from the current
-drive, so `cb.sub` compiles and links from A:, then runs it on B::
-`A>SUBMIT CB FMANDEL`.
+drive, so it compiles and links from A:: `A>CB86 B:FMANDEL`,
+`A>LINK86 B:FMANDEL=B:FMANDEL,CB86.L86[S]`, then `A>B:FMANDEL` runs it.
 
-For C, A: has Digital Research C 1.11 from
+For C, A:'s user 1 has Digital Research C 1.11 from
 [drc_86.zip](http://www.cpm.z80.de/download/drc_86.zip):
 `DISK1`'s `DRC.CMD`, `DRC860.CMD`-`DRC862.CMD`, `DRCRPP.CMD`, `R.CMD`, which runs its
 passes, `DRC.ERR` and `.H` headers, `DISK2`'s `CLEARS.L86`, and `DISK3`'s `LINK86.CMD`,
-which CBASIC uses too, and `RASM86.CMD`, with `cc.sub`. B: then also holds
-[`fmandel.c`](../samples/i8086/fmandel.c) and [`imandel.c`](../samples/i8086/imandel.c),
+which CBASIC uses too, in user 0, and `RASM86.CMD`. B:'s user 1 holds
+[`fmandel.c`](../samples/i8086/cpm86/fmandel.c) and [`imandel.c`](../samples/i8086/cpm86/imandel.c),
 which adds the `stdio.h` DRI's `putchar` needs to `samples/arith/imandel.c`, on B: as
-`imandel.inc`; `cc.sub` compiles and links from A: too: `A>SUBMIT CC FMANDEL`. DRC 1.32, the one with 8087 code,
+`imandel.inc`: `A>USER 1`, then `A>DRC B:IMANDEL`, `A>LINK86 B:IMANDEL=IMANDEL` and
+`A>B:IMANDEL`. DRC 1.32, the one with 8087 code,
 needs a CP/M-86 whose loader applies its programs' fixups, which 1.1's does not.
 
-For C on the 8087, A: has Manx's Aztec C86 3.2d from the
-[Aztec C museum](https://www.aztecmuseum.ca/compilers.htm#cpm86) in user 1, since its
-headers share names with DRI's: `CC.CMD`, `AS.CMD`, `LN.CMD`, `C.LIB`, and the math
+For C on the 8087, A:'s user 2 has Manx's Aztec C86 3.2d from the
+[Aztec C museum](https://www.aztecmuseum.ca/compilers.htm#cpm86): `CC.CMD`, `AS.CMD`,
+`LN.CMD`, `C.LIB`, and the math
 libraries `M.LIB` (software), `M87.LIB` (the 8087) and `M87S.LIB` (the 8087 if there).
-B: has `fmandel.c` in user 1 too. Its compiler reads headers from user 0 unless told:
-`A>USER 1`, `A>CC -I1/A: B:FMANDEL.C`, `A>LN -O B:FMANDEL.CMD B:FMANDEL.O M87.LIB C.LIB`,
+B: has `fmandel.c` in user 2 too. Its compiler reads headers from user 0 unless told:
+`A>USER 2`, `A>CC -I2/A: B:FMANDEL.C`, `A>LN -O B:FMANDEL.CMD B:FMANDEL.O M87.LIB C.LIB`,
 then `A>B:FMANDEL` draws the set on the 8087.
 
-In assembly, B: has [`fmandel.a86`](../samples/i8086/fmandel.a86),
+In assembly, B: has [`fmandel.a86`](../samples/i8086/cpm86/fmandel.a86),
 the `fmandel` of `samples/i8087` in DRI's ASM86 with its `8087.LIB` from `CPM-86.zip`,
 which ASM86 reads from the source's drive: `A>ASM86 B:FMANDEL`, `A>GENCMD B:FMANDEL`, then
 `A>B:FMANDEL` draws the set in seconds.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86_8087.cast)
 on the P80C86A-2 and D8087: `U` uploads `cpm86.hex`, `O` mounts A: and B:, and CP/M-86
 boots; Aztec C builds `fmandel.c` for the 8087 and DRI's C builds `imandel.c`, and each
-draws the set. [The same on the P80C86 alone](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86.cast)
+draws the set. [The same on the P80C88 alone](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c88.cast)
 links `fmandel` with `M87S.LIB`, which falls back to software floating point.
 
 ## NitrOS-9 on the 6809
@@ -456,11 +461,16 @@ also has MASM 5.10, LINK 3.65 and 2.0's CREF. `COUNTRY=081` in CONFIG.SYS gives 
 year-month-day dates, `044` the UK's day-month-year; the default, `001`, is the US's
 month-day-year.
 
-The 2.11 hard disk also holds Microsoft C 5.10 from the 4.0 tree, with its small-model
-libraries, and `fmandel.c` and `imandel.c`. After `MSC`, which sets the compiler's paths,
-`CL FMANDEL.C` builds `FMANDEL.EXE`, whose floating point uses an 8087 when the board has
-one and emulates it otherwise. Its `CONFIG.SYS` sets `FILES=20`: with DOS's default of 8,
-the compiler stops with fatal error C1015, unable to open a file.
+The 2.11 hard disk also holds Microsoft C 5.10 from the 4.0 tree, laid out as its setup
+does: the compiler in `\MSC\BIN`, the headers in `\MSC\INCLUDE` and the small-model
+libraries in `\MSC\LIB`. The user floppy, B:, has
+[`fmandel.c`](../samples/i8086/msdos211/fmandel.c) and
+[`imandel.c`](../samples/i8086/msdos211/imandel.c), `samples/arith/imandel.c` with
+`stdio.h`. After `MSC`, which sets the compiler's paths, `CL FMANDEL.C` on B: builds
+`FMANDEL.EXE`, whose floating point uses an 8087 when the board has one and emulates it
+otherwise. C:'s `CONFIG.SYS` sets `FILES=20`: with DOS's default of 8, the compiler
+stops with fatal error C1015, unable to open a file. `scripts/msdos-disk.py make` puts
+the compiler's files in those subdirectories with `--into`.
 Demos on [the P80C86 and 8087](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86_8087.cast)
 and [the P80C88](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast): `U` uploads `rombios.hex`, `O` mounts C:
 and, as B:, `msdos211b.dsk`, a user floppy with the two sources; with no A:, 2.11 boots

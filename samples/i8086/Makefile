@@ -45,25 +45,28 @@ cpm86.hex: cpm86bios.hex $(CPM86)/.fetched
 	(grep -v '^:00000001FF' $@.tmp; cat cpm86bios.hex) > $@
 	rm -f $@.tmp
 
-# A: also takes the SUBMIT files, which compile from A:, and in user 1
-# Aztec C86, whose headers share names with DRI C's.
-CPM86A = cb.sub cc.sub
-cpm86a.dsk: $(CPM86A) $(CPM86)/.fetched $(wildcard $(CPM86)/a/*) \
-	    $(wildcard $(CPM86)/a1/*)
-	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM86A) $(CPM86)/a/*
-	../../scripts/cpm-disk.py put $@ --user 1 $(CPM86)/a1/*
+# A:'s user 0 holds Digital Research's system and BASICs; user 1 DRI's C
+# and LINK86, which CBASIC shares; user 2 Aztec C86, whose headers share
+# names with DRI C's. Files that go on CP/M-86's disks are in cpm86/.
+cpm86a.dsk: $(CPM86)/.fetched $(wildcard $(CPM86)/a/*) \
+	    $(wildcard $(CPM86)/a1/*) $(wildcard $(CPM86)/a2/*)
+	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM86)/a/*
+	../../scripts/cpm-disk.py put $@ --user 1 $(CPM86)/a1/* \
+	    $(CPM86)/a/LINK86.CMD
+	../../scripts/cpm-disk.py put $@ --user 2 $(CPM86)/a2/*
 
-# B: holds BASIC, an 8 MB hd8: fmandel.bas in CBASIC, whose compiler
-# CB86 goes on A: with cb.sub, and the 8080's fmandel.bas as
-# fmandel.pb for DRI's Personal BASIC, BASIC.CMD in $(CPM86)/b/; and
-# fmandel.c and imandel.c for DRI's C compiler, which goes on A: with
-# cc.sub; imandel.c includes ../arith/imandel.c as imandel.inc, adding
-# the stdio.h DRI's putchar needs. fmandel.c goes in user 1 too, for
-# Aztec C with its 8087 library.
-CPM86B = fmandel.bas fmandel.pb fmandel.c imandel.c imandel.inc fmandel.a86
-cpm86b.dsk: $(CPM86B) $(CPM86)/.fetched $(wildcard $(CPM86)/b/*)
+# B:, an 8 MB hd8, holds each program in the user of what builds it:
+# in user 0 fmandel.bas for CBASIC, the 8080's fmandel.bas as fmandel.pb
+# for DRI's Personal BASIC, and fmandel.a86 with 8087.LIB for ASM86; in
+# user 1 fmandel.c and imandel.c for DRI's C, imandel.c including
+# ../arith/imandel.c as imandel.inc, adding the stdio.h DRI's putchar
+# needs; in user 2 fmandel.c for Aztec C with its 8087 library.
+CPM86B = cpm86/fmandel.bas fmandel.pb cpm86/fmandel.a86
+CPM86B1 = cpm86/fmandel.c cpm86/imandel.c imandel.inc
+cpm86b.dsk: $(CPM86B) $(CPM86B1) $(CPM86)/.fetched $(wildcard $(CPM86)/b/*)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM86B) $(CPM86)/b/*
-	../../scripts/cpm-disk.py put $@ --user 1 fmandel.c
+	../../scripts/cpm-disk.py put $@ --user 1 $(CPM86B1)
+	../../scripts/cpm-disk.py put $@ --user 2 cpm86/fmandel.c
 
 fmandel.pb: ../i8080/cpm80/fmandel.bas
 	cp $< $@
@@ -190,18 +193,21 @@ msdos211a.dsk: msdosboot.hex $(MSDOS211)/IO.SYS $(MSDOS211)/MSDOS.SYS \
 	$(DISK) make $@ --format fd360 --boot msdosboot.hex \
 	    $(MSDOS211_SYSTEM) $(addprefix $(MSDOS211)/bin/,$(MSDOS_A))
 
-# C: also has Microsoft C 5.10 from the 4.0 tree, its small model,
-# and fmandel.c and imandel.c: after MSC.BAT, `CL FMANDEL.C` builds a
-# FMANDEL.EXE whose floating point takes an 8087 when there is one.
-# The compiler needs more than the 8 files DOS opens without
-# CONFIG.SYS.
-msc211/.made: fmandel.c ../arith/imandel.c
+# C: also has Microsoft C 5.10 from the 4.0 tree, its small model, as
+# its setup lays it out: the compiler in \MSC\BIN, the headers in
+# \MSC\INCLUDE and the libraries in \MSC\LIB. After MSC.BAT,
+# `CL FMANDEL.C` on B: builds a FMANDEL.EXE whose floating point takes
+# an 8087 when there is one. The compiler needs more than the 8 files DOS
+# opens without CONFIG.SYS. msc211/ also holds B:'s copies of
+# msdos211/'s fmandel.c and imandel.c.
+MSC = $(MSDOS)/src/msc
+msc211/.made: msdos211/fmandel.c msdos211/imandel.c
 	mkdir -p msc211
-	sed 's/\r$$//; s/$$/\r/' fmandel.c > msc211/FMANDEL.C
-	(echo '#include <stdio.h>'; cat ../arith/imandel.c) | \
-	    sed 's/\r$$//; s/$$/\r/' > msc211/IMANDEL.C
-	printf 'SET PATH=C:\\\r\nSET INCLUDE=C:\\\r\nSET LIB=C:\\\r\nSET TMP=C:\\\r\n' \
+	sed 's/\r$$//; s/$$/\r/' msdos211/fmandel.c > msc211/FMANDEL.C
+	sed 's/\r$$//; s/$$/\r/' msdos211/imandel.c > msc211/IMANDEL.C
+	printf 'SET PATH=C:\\;C:\\MSC\\BIN\r\nSET INCLUDE=C:\\MSC\\INCLUDE\r\n' \
 	    > msc211/MSC.BAT
+	printf 'SET LIB=C:\\MSC\\LIB\r\nSET TMP=C:\\\r\n' >> msc211/MSC.BAT
 	printf 'FILES=20\r\nBUFFERS=20\r\n' > msc211/CONFIG.SYS
 	touch $@
 
@@ -210,7 +216,9 @@ msdos211c.dsk: msdosboot.hex mbr.hex $(MSDOS211)/IO.SYS $(MSDOS211)/MSDOS.SYS \
 	$(DISK) make $@ --format hd32 --boot msdosboot.hex --mbr mbr.hex \
 	    $(MSDOS211_SYSTEM) $(MSDOS211)/bin/* \
 	    $(MSDOS)/src/tools/MASM.EXE $(MSDOS)/src/tools/LINK.EXE \
-	    $(MSDOS)/bin/CREF.EXE $(MSDOS)/src/msc/* msc211/*
+	    $(MSDOS)/bin/CREF.EXE msc211/MSC.BAT msc211/CONFIG.SYS \
+	    --into MSC/BIN $(MSC)/*.EXE $(MSC)/*.ERR \
+	    --into MSC/INCLUDE $(MSC)/*.H --into MSC/LIB $(MSC)/*.LIB
 
 # B:, a user floppy with fmandel.c and imandel.c; with no A:, DOS boots
 # from C:. Made only when missing so a disk in use is kept.
