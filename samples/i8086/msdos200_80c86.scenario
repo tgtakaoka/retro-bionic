@@ -1,15 +1,33 @@
-# Scenario for scripts/record-scenario.py: MS-DOS 2.0 on the P80C86:
-# L loads the PC BIOS and mounts its disks, DOS boots from the floppy
-# A:, lists and checks A: and the 32 MB hard disk C:, copies to B: and
-# keeps time; then, with A: unmounted, boots from the hard disk.
+# Scenario for scripts/record-scenario.py: MS-DOS 2.0 on the P80C86 on
+# the P8086 board: the PC BIOS uploaded, the 32 MB hard disk and the
+# user floppy mounted, DOS boots from C:, lists and checks C:, copies
+# its utilities to B: and checks that, then shows the clock.
 #
-# Needs the SD card's i8086/msdos200.hex, msdos200a.dsk, msdos200b.dsk
-# and msdos200c.dsk (docs/samples.md).
+# Needs a fresh samples/i8086/rombios.hex and the SD card's
+# i8086/msdos200b.dsk and msdos200c.dsk (docs/samples.md).
+
+# No A: from an earlier run, and the disks unmounted at the end.
+setup OA
+teardown OB
+teardown OC
 
 key ?
 pace 2.0
 
-command L i8086/msdos200.hex
+key R
+upload samples/i8086/rombios.hex
+
+# No A:, so INT 19H boots the hard disk's MBR; the user floppy is B:,
+# mounted first so the disk cache takes all of it.
+type O
+wait Disk?
+command B i8086/msdos200b.dsk
+type O
+wait Disk?
+command C i8086/msdos200c.dsk
+type O
+wait Disk?
+command
 pace 2.0
 
 # A short backtrace for the halt at the end.
@@ -19,68 +37,49 @@ wait backtrace?
 type 5\r
 waitfor 60 new date:
 pace 1.0
-type 11-25-2026\r
+type 11-29-2026\r
 waitfor 20 new time:
 pace 1.0
-type 12:00\r
-waitfor 20 A>
+type 15:30\r
+waitfor 20 C>
 pace 2.0
 
-type DIR\r
-waitfor 30 A>
-pace 2.0
-type CHKDSK\r
-waitfor 60 A>
+type VER\r
+waitfor 20 C>
 pace 2.0
 type DIR C:\r
-waitfor 60 A>
+waitfor 60 C>
 pace 2.0
 type CHKDSK C:\r
-waitfor 120 A>
+waitfor 120 C>
 pace 2.0
-type COPY A:*.COM B:\r
-waitfor 120 A>
+type B:\r
+waitfor 20 B>
+pace 1.0
+type DIR\r
+waitfor 30 B>
+pace 2.0
+type COPY C:*.COM B:\r
+waitfor 120 B>
 pace 1.5
-type DIR B:\r
-waitfor 30 A>
+type DIR\r
+waitfor 30 B>
 pace 2.0
+type CHKDSK\r
+waitfor 60 B>
+pace 2.0
+
+# The clock has run since 15:30.
+type DATE\r
+waitfor 20 new date:
+pace 1.0
+type \r
+waitfor 20 B>
 type TIME\r
 waitfor 20 new time:
 pace 1.0
 type \r
-waitfor 20 A>
+waitfor 20 B>
 pace 2.0
 
 halt
-
-# A: unmounted, INT 19H boots the hard disk's MBR.
-type O
-wait Disk?
-command A
-pace 1.0
-key R
-type G
-wait backtrace?
-type 5\r
-waitfor 60 new date:
-pace 1.0
-type \r
-waitfor 20 new time:
-pace 1.0
-type \r
-waitfor 20 C>
-pace 2.0
-type VER\r
-waitfor 20 C>
-pace 2.0
-type DIR\r
-waitfor 30 C>
-pace 2.0
-
-halt
-
-# A: back, as L mounted it.
-type O
-wait Disk?
-command A i8086/msdos200a.dsk
-pace 2.0
