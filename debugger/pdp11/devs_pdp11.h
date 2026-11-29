@@ -10,6 +10,8 @@
 
 // The console's address.
 #define DL11_BASE 0177560
+// The second line's, 2.11BSD's tty01 (dtab `cn 1 176500 300`).
+#define DL11B_BASE 0176500
 // The line clock's address.
 #define KW11L_BASE 0177546
 // The disk controllers' addresses.
@@ -45,7 +47,9 @@ struct DevsPdp11 final : Devs {
     bool loopDevices() override;
     // A byte's address selects its word.
     bool isSelected(uint32_t addr) const override {
-        return _dl11->isSelected(addr & ~1) || _kw11l->isSelected(addr & ~1) ||
+        return _dl11->isSelected(addr & ~1) ||
+               (_dl11b && _dl11b->isSelected(addr & ~1)) ||
+               _kw11l->isSelected(addr & ~1) ||
                _rk11->isSelected(addr & ~1) || _rq->isSelected(addr & ~1) ||
                _swr->isSelected(addr & ~1);
     }
@@ -59,7 +63,7 @@ struct DevsPdp11 final : Devs {
     // The vector an interrupt acknowledge reads; it drops that request.
     uint16_t vector() const override;
     // The same for a CPU that tells the level it acknowledges: 5 is the
-    // disks'.
+    // disks', 4 the lines'.
     uint16_t vector(uint_fast8_t level) const;
     // Whether a device requests an interrupt at |level|.
     bool requesting(uint_fast8_t level) const;
@@ -73,6 +77,7 @@ struct DevsPdp11 final : Devs {
 
 private:
     Dl11 *_dl11;
+    Dl11 *_dl11b;  // nullptr without the line clock and disks or AuxLine
     Kw11l *_kw11l;
     Rk11 *_rk11;
     Rq *_rq;
@@ -81,6 +86,8 @@ private:
     const bool _system;
 
     Device *select(uint32_t addr) const {
+        if (_dl11b && _dl11b->isSelected(addr & ~1))
+            return _dl11b;
         if (_kw11l->isSelected(addr & ~1))
             return _kw11l;
         if (_rk11->isSelected(addr & ~1))

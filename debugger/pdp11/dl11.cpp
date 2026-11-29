@@ -12,12 +12,17 @@ constexpr uint8_t VEC_TX = 064;
 constexpr uint32_t CHAR_CYCLES = F_CPU / 960;
 }  // namespace
 
-Dl11::Dl11() : UartBase(2, VEC_RX) {
+Dl11::Dl11() : UartBase(2, VEC_RX), _name("DL11"), _line(nullptr) {
     _txIntr = VEC_TX;
 }
 
+Dl11::Dl11(const char *name, Stream &line, uint8_t rxVec, uint8_t txVec)
+    : UartBase(2, rxVec), _name(name), _line(&line) {
+    _txIntr = txVec;
+}
+
 const char *Dl11::name() const {
-    return "DL11";
+    return _name;
 }
 
 const char *Dl11::description() const {
@@ -55,6 +60,10 @@ void Dl11::resetUart() {
 // A character is taken whether or not the program took the last one:
 // left on the console, it would reach the debugger's prompt after the run.
 void Dl11::loopUart() {
+    if (_line) {
+        loopLine();
+        return;
+    }
     if (Console.available() > 0 && ARM_DWT_CYCCNT - _rxTime >= CHAR_CYCLES) {
         _rxTime = ARM_DWT_CYCCNT;
         _rxData = Console.read() & _dataMask;
@@ -71,6 +80,25 @@ void Dl11::loopUart() {
     if (!_txReady && Console.availableForWrite() > 0) {
         consoleWrite(_txData & _dataMask);
         _txDone = true;  // READY comes on the next service
+    }
+}
+
+void Dl11::loopLine() {
+    if (!_rxDone && _line->available() > 0) {
+        _rxData = _line->read() & _dataMask;
+        _rxDone = true;
+        if (_rxIe)
+            requestRx();
+    }
+    if (_txDone) {
+        _txDone = false;
+        _txReady = true;
+        if (_txIe)
+            requestTx();
+    }
+    if (!_txReady && _line->availableForWrite() > 0) {
+        _line->write(_txData & _dataMask);
+        _txDone = true;
     }
 }
 

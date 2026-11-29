@@ -862,7 +862,7 @@ void PinsDcj11::negateInt(uint8_t name) {
     } else if (level5(name)) {
         if (!devs<DevsPdp11>()->requesting(5))
             write_latch(Q_IRQ1, LOW);
-    } else {
+    } else if (!devs<DevsPdp11>()->requesting(4)) {
         write_latch(Q_IRQ0, LOW);
     }
 }
