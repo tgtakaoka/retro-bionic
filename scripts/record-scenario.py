@@ -68,6 +68,11 @@ ignored.
     upload PATH      type 'U', wait for "Upload waiting...", paste the
                       Intel HEX/S-record file at PATH (relative to the
                       repo root), end with ^C, wait for the prompt
+    setup TEXT       a command sent before the recording starts, off
+                      camera, e.g. 'I DL11 177' to mask a console line
+    teardown TEXT    one sent after the scenario ends, off camera, with
+                      the board at its prompt, e.g. 'I DL11 377'; both
+                      run in order, whatever their place in the file
     rows N           terminal size of the --save/--upload recording
     cols N            (default 60 rows, 90 columns); a live run keeps
                       the real terminal's
@@ -103,6 +108,22 @@ DEFAULT_COLS = 90
 
 def pace(seconds):
     time.sleep(seconds * SCALE)
+
+
+def read_offcamera(path, directive):
+    """The `setup` or `teardown` commands, which run_direct() sends while
+    the Console is not echoing, so that they never reach the recording."""
+    texts = []
+    for raw in open(path):
+        word, _, rest = raw.strip().partition(' ')
+        if word == directive:
+            texts.append(rest.strip())
+    return texts
+
+
+def send_offcamera(board, texts):
+    for text in texts:
+        board.send(text.encode() + b'\r', wait=4.0, idle=0.5, delay=0.3)
 
 
 def read_size(path):
@@ -337,8 +358,8 @@ def run_scenario(con, path):
             do_upload(con, rest)
         elif word == 'shell':
             do_shell(rest)
-        elif word in ('rows', 'cols'):
-            pass   # consumed by read_size() before the recording started
+        elif word in ('rows', 'cols', 'setup', 'teardown'):
+            pass   # consumed before the recording started
         else:
             sys.exit('%s:%d: unknown directive %r' % (path, lineno, word))
 
@@ -417,6 +438,7 @@ def run_direct(scenario, nopace):
     if not board.clear_breaks():
         sys.exit('could not clear the breakpoints')
     wiring = board.devices()
+    send_offcamera(board, read_offcamera(scenario, 'setup'))
     con = Console(board.fd)
     try:
         run_scenario(con, scenario)
@@ -424,18 +446,20 @@ def run_direct(scenario, nopace):
             open(os.environ['SCENARIO_DONE'], 'w').close()
     finally:
         con.close()
-        restore_devices(board, wiring)
+        restore_devices(board, wiring, read_offcamera(scenario, 'teardown'))
         board.close()
         bc.release()
 
 
-def restore_devices(board, wiring):
-    """Put back, off camera, any device the scenario moved or rewired: R
-    keeps the wiring, so it would outlive the recording."""
+def restore_devices(board, wiring, teardowns):
+    """Send the teardowns and put back, off camera, any device the
+    scenario moved or rewired: R keeps the wiring, so it would outlive the
+    recording."""
     if board.state() != 'prompt':
         print('board not at its prompt: devices left as the scenario set them',
               file=sys.stderr)
         return
+    send_offcamera(board, teardowns)
     now = board.devices()
     for name, (addr, vector) in wiring.items():
         if now.get(name) != (addr, vector):
