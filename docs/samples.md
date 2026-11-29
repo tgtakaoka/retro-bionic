@@ -529,7 +529,7 @@ A>LD8K -W -I -O B:IMANDEL.Z8K STARTUP.O B:IMANDEL.O -LCPM
 A>B:IMANDEL
 ```
 
-draws the integer mandelbrot: [`imandel.c`](../samples/z8002/imandel.c) includes
+draws the integer mandelbrot: [`imandel.c`](../samples/z8002/cpm8000/imandel.c) includes
 `samples/arith/imandel.c` as `IMANDEL.INC`, adding the `stdio.h` DRI's `putchar` needs.
 DRI's C compiles `float` to Z8070 instructions, which trap with no EPU; the BIOS hands them
 to Zilog's floating-point emulator, `FPE.O` from the release, linked into the system, so
