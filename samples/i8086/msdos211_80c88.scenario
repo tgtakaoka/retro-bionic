@@ -1,17 +1,37 @@
 # Scenario for scripts/record-scenario.py: MS-DOS 2.11 on the P80C88,
-# assembled on the board (docs/samples.md): L loads the PC BIOS and
-# mounts the 2.11 disks, DOS boots from the floppy A:, lists and checks
-# it and sorts the hard disk's directory through a pipe; then, with A:
-# unmounted, boots from the hard disk, which COUNTRY=081 added to its
-# CONFIG.SYS switches to Japan's year-month-day dates.
+# seated on the P8086 board,
+# assembled on the board (docs/samples.md): the PC BIOS uploaded, the
+# hard disk and the user floppy mounted, DOS boots from C:, then
+# Microsoft C 5.10 on C: compiles and runs B:'s fmandel.c, its floating
+# point emulated, and imandel.c.
 #
-# Needs the SD card's i8086/msdos211.hex, msdos211a.dsk and
-# msdos211c.dsk (docs/samples.md).
+# Needs a fresh samples/i8086/rombios.hex and the SD card's
+# i8086/msdos211b.dsk and msdos211c.dsk (docs/samples.md).
+# The date goes in year first, as COUNTRY=081 in the card's C:
+# CONFIG.SYS has it.
+
+# No A: from an earlier run, and the disks unmounted at the end.
+setup OA
+teardown OB
+teardown OC
 
 key ?
 pace 2.0
 
-command L i8086/msdos211.hex
+key R
+upload samples/i8086/rombios.hex
+
+# No A:, so INT 19H boots the hard disk's MBR; the user floppy is B:,
+# mounted first so the disk cache takes all of it.
+type O
+wait Disk?
+command B i8086/msdos211b.dsk
+type O
+wait Disk?
+command C i8086/msdos211c.dsk
+type O
+wait Disk?
+command
 pace 2.0
 
 # A short backtrace for the halt at the end.
@@ -21,81 +41,53 @@ wait backtrace?
 type 5\r
 waitfor 60 new date:
 pace 1.0
-type 11-25-2026\r
+type 2026-11-29\r
 waitfor 20 new time:
 pace 1.0
-type 12:00\r
-waitfor 20 A>
-pace 2.0
-
-type VER\r
-waitfor 20 A>
-pace 2.0
-type DIR\r
-waitfor 30 A>
-pace 2.0
-type CHKDSK\r
-waitfor 60 A>
-pace 2.0
-type DIR C: | SORT\r
-waitfor 120 A>
-pace 2.0
-
-halt
-
-# A: unmounted, INT 19H boots the hard disk's MBR.
-type O
-wait Disk?
-command A
-pace 1.0
-key R
-type G
-wait backtrace?
-type 5\r
-waitfor 60 new date:
-pace 1.0
-type \r
-waitfor 20 new time:
-pace 1.0
-type \r
+type 15:30\r
 waitfor 20 C>
 pace 2.0
-type VER\r
-waitfor 20 C>
-pace 2.0
-type ECHO COUNTRY=081>>CONFIG.SYS\r
+
+type DIR C:\r
 waitfor 30 C>
+pace 2.0
+type B:\r
+waitfor 20 B>
 pace 1.0
-type TYPE CONFIG.SYS\r
-waitfor 20 C>
+type DIR\r
+waitfor 30 B>
 pace 2.0
 
-halt
-
-# Japan's dates.
-key R
-type G
-wait backtrace?
-type 5\r
-waitfor 60 new date:
-pace 1.0
-type 2026-11-25\r
-waitfor 20 new time:
-pace 1.0
-type 12:00\r
-waitfor 20 C>
+# The compiler's paths.
+type C:MSC\r
+waitfor 30 TMP=C:\
 pace 2.0
+
+type CL FMANDEL.C\r
+waitfor 600 B>
+pace 1.5
+type FMANDEL\r
+waitfor 900 B>
+pace 2.0
+
+type CL IMANDEL.C\r
+waitfor 600 B>
+pace 1.5
+type IMANDEL\r
+waitfor 900 B>
+pace 2.0
+
+# The clock has run since 15:30.
 type DATE\r
 waitfor 20 new date:
 pace 1.0
 type \r
-waitfor 20 C>
+waitfor 20 B>
+type TIME\r
+waitfor 20 new time:
+pace 1.0
+type \r
+waitfor 20 B>
 pace 2.0
 
 halt
-
-# A: back, as L mounted it.
-type O
-wait Disk?
-command A i8086/msdos211a.dsk
-pace 2.0

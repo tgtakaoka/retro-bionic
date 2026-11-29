@@ -149,10 +149,11 @@ MSDOS_BUILD = ../../debugger/i8086/tools/msdos-build.py
 $(MSDOS)/.fetched-source: $(MSDOS_FETCH)
 	$(MSDOS_FETCH) --source $(MSDOS)
 
-msdos211: msdos211.hex msdos211a.dsk msdos211c.dsk
+msdos211: msdos211.hex msdos211a.dsk msdos211b.dsk msdos211c.dsk
 
 msdos211-sd: msdos211
-	$(SD) --cpu $(CPUS) msdos211.hex msdos211a.dsk msdos211c.dsk
+	$(SD) --cpu $(CPUS) msdos211.hex msdos211a.dsk msdos211c.dsk \
+	    $(if $(NEWB),,--keep) msdos211b.dsk
 
 bld211/.tree bld200/.tree: $(MSDOS)/.fetched-source $(MSDOS)/.fetched \
 	    $(MSDOS_BUILD)
@@ -210,6 +211,11 @@ msdos211c.dsk: msdosboot.hex mbr.hex $(MSDOS211)/IO.SYS $(MSDOS211)/MSDOS.SYS \
 	    $(MSDOS211_SYSTEM) $(MSDOS211)/bin/* \
 	    $(MSDOS)/src/tools/MASM.EXE $(MSDOS)/src/tools/LINK.EXE \
 	    $(MSDOS)/bin/CREF.EXE $(MSDOS)/src/msc/* msc211/*
+
+# B:, a user floppy with fmandel.c and imandel.c; with no A:, DOS boots
+# from C:. Made only when missing so a disk in use is kept.
+msdos211b.dsk: | msc211/.made
+	$(DISK) make $@ --format fd360 msc211/FMANDEL.C msc211/IMANDEL.C
 
 clean:
 	-rm -f *.lst *.hex fmandel.pb imandel.inc io.sys

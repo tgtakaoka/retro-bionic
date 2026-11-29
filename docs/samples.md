@@ -410,31 +410,31 @@ same bytes each time, whose sha256 the script checks.
 long silences cut, runs it all from the host shell: make builds the tree and the build
 disk, the board lists the disk and runs BUILD, which echoes each MASM and LINK step, the
 outputs are checked against the known build, `make msdos211-sd` puts the system and its
-disks on the card, and `msdos211_80c86.scenario` boots it. It was recorded with
+disks on the card, and `msdos211_boot.scenario` boots it. It was recorded with
 
 ```sh
 ../../scripts/record-build-cast.py msdos211_build_80c86.cast \
     'make msdos211 msdos211-sd' \
-    '../../scripts/record-scenario.py msdos211_80c86.scenario --nopace'
+    '../../scripts/record-scenario.py msdos211_boot.scenario --nopace'
 ```
 
 BUILD skips
 a module whose object is already on the disk, so a build that stopped picks up where it
-left off. With `msdos211.hex`, `msdos211a.dsk` and `msdos211c.dsk` in the
-card's `i8086/`, `L i8086/msdos211.hex` boots 2.11 as `L i8086/msdos200.hex` boots 2.0. C:
+left off. With `msdos211.hex`, `msdos211a.dsk`, `msdos211b.dsk` and `msdos211c.dsk`
+in the card's `i8086/`, `L i8086/msdos211.hex` boots 2.11 as `L i8086/msdos200.hex` boots 2.0. C:
 also has MASM 5.10, LINK 3.65 and 2.0's CREF. `COUNTRY=081` in CONFIG.SYS gives Japan's
 year-month-day dates, `044` the UK's day-month-year; the default, `001`, is the US's
 month-day-year.
-Demos on [the P80C86](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86.cast)
-and [the P80C88](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast): 2.11 boots from A:, lists and checks it and sorts C:'s directory through a
-pipe; then it boots from the hard disk, which `COUNTRY=081` switches to year-month-day
-dates.
 
 The 2.11 hard disk also holds Microsoft C 5.10 from the 4.0 tree, with its small-model
 libraries, and `fmandel.c` and `imandel.c`. After `MSC`, which sets the compiler's paths,
 `CL FMANDEL.C` builds `FMANDEL.EXE`, whose floating point uses an 8087 when the board has
 one and emulates it otherwise. Its `CONFIG.SYS` sets `FILES=20`: with DOS's default of 8,
 the compiler stops with fatal error C1015, unable to open a file.
+Demos on [the P80C86 and 8087](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86_8087.cast)
+and [the P80C88](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast): `U` uploads `rombios.hex`, `O` mounts C:
+and, as B:, `msdos211b.dsk`, a user floppy with the two sources; with no A:, 2.11 boots
+from C:, and `CL` compiles `FMANDEL.C` and `IMANDEL.C` on B:, which then run.
 
 `bld200c.dsk` and `msdos-build.py bench 2.00 msdos200.built` do the same for 2.0's
 kernel, from Elliott's 2.00 tree, which gives the release's MSDOS.SYS with MASM 4.00.

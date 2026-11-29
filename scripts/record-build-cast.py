@@ -13,7 +13,7 @@ and the exit status is 1.
 
     ../../scripts/record-build-cast.py msdos211_build_80c86.cast \\
         'make msdos211 msdos211-sd' \\
-        '../../scripts/record-scenario.py msdos211_80c86.scenario --nopace'
+        '../../scripts/record-scenario.py msdos211_boot.scenario --nopace'
 """
 import os
 import shlex
