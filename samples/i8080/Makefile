@@ -12,7 +12,8 @@ all: echo.hex echoir.hex echoitr.hex \
 
 # CP/M 2.2 for L cpm80.hex: A:, the system disk, and B:, the user disk.
 # What they hold is downloaded once into $(CPM80)/ by cpm80-fetch.py;
-# `make cpm80` fetches it and makes the disks.
+# `make cpm80` fetches it and makes the disks. Files that go on CP/M
+# 2.2's disks are in cpm80/, and in ../z80/cpm80/ those for a Z80.
 CPM80 ?= cpm80.fetch
 FORMAT ?= hd8
 FETCH = ../../debugger/i8080/tools/cpm80-fetch.py
@@ -37,7 +38,7 @@ $(CPM80)/.fetched: $(FETCH)
 # cpm80bios.hex, and the files in $(CPM80)/a/ go on the disk: the CP/M
 # tools, BDS C, HI-TECH C and MBASIC. It is an 8 MB hd8 disk unless
 # FORMAT says otherwise.
-cpm80a.dsk: cpm80bios.hex $(CPM80)/.fetched bdsc.sub ../z80/hitechc.sub \
+cpm80a.dsk: cpm80bios.hex $(CPM80)/.fetched cpm80/bdsc.sub ../z80/cpm80/hitechc.sub \
 	    $(wildcard $(CPM80)/a/*)
 	tr -d '\r' < $(CPM80)/CPM22.ASM | \
 	    sed -e 's/^MEM\tEQU\t62/MEM\tEQU\t64/' \
@@ -45,12 +46,13 @@ cpm80a.dsk: cpm80bios.hex $(CPM80)/.fetched bdsc.sub ../z80/hitechc.sub \
 	printf '\tcpu\t8080\n\tinclude\t"cpm80sys.inc"\n' > $(CPM80)/cpm80sys.asm
 	cd $(CPM80) && $(ASM) -o cpm80sys.hex cpm80sys.asm
 	../../scripts/cpm-disk.py make $@ --format $(FORMAT) \
-	    --system $(CPM80)/cpm80sys.hex cpm80bios.hex bdsc.sub ../z80/hitechc.sub \
+	    --system $(CPM80)/cpm80sys.hex cpm80bios.hex cpm80/bdsc.sub ../z80/cpm80/hitechc.sub \
 	    $(CPM80)/a/*
 
 # B:, the user disk: an 8 MB hd8 with fmandel.bas, imandel.c, mandel.asm,
 # fmandel.c and the files in $(CPM80)/b/.
-cpm80b.dsk: fmandel.bas ../arith/imandel.c ../z80/mandel.asm ../z80/fmandel.c $(wildcard $(CPM80)/b/*)
+cpm80b.dsk: cpm80/fmandel.bas ../arith/imandel.c ../z80/cpm80/mandel.asm ../z80/cpm80/fmandel.c \
+	    $(wildcard $(CPM80)/b/*)
 	../../scripts/cpm-disk.py make $@ --format hd8 $^
 
 clean:
