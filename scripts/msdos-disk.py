@@ -3,9 +3,10 @@
 
     scripts/msdos-disk.py make OUT.dsk --format NAME [--boot BOOT.hex]
         [--mbr MBR.hex] [--system IO.SYS MSDOS.SYS] [FILE...]
-    scripts/msdos-disk.py list IMAGE.dsk
-    scripts/msdos-disk.py get IMAGE.dsk NAME.EXT [OUT]
-    scripts/msdos-disk.py put IMAGE.dsk FILE...
+        [--into DIR FILE...]...
+    scripts/msdos-disk.py list IMAGE.dsk [DIR]
+    scripts/msdos-disk.py get IMAGE.dsk [DIR/]NAME.EXT [OUT]
+    scripts/msdos-disk.py put IMAGE.dsk [--into DIR] FILE...
 
 The formats, each an image of exactly its size, as the debugger mounts
 them (debugger/i8086/pc_disk.cpp):
@@ -28,11 +29,13 @@ and, for hd32, MBR.hex (samples/i8086/mbr.hex, at 0600H, where it moves
 itself) with the partition table filled in. --system puts IO.SYS and MSDOS.SYS first in
 the root directory, each in one run of clusters, hidden, system and
 read-only, as the boot sector expects; FILE... follow. A file's name on
-the disk is its base name in upper case. Every file is stamped
+the disk is its base name in upper case. --into DIR puts the FILEs after
+it in DIR, a subdirectory such as MSC or MSC/LIB, made as needed;
+--into / is the root again. Every file and directory is stamped
 1983-03-08 12:00, so a build is the same bytes each time.
 
-`list` shows the root directory, `get` copies a file out, and `put`
-copies files in, replacing files of the same name.
+`list` shows the root directory or DIR, `get` copies a file out, and
+`put` copies files in, replacing files of the same name.
 """
 import os
 import struct
@@ -43,6 +46,7 @@ SECTOR = 512
 STAMP_DATE = ((1983 - 1980) << 9) | (3 << 5) | 8
 STAMP_TIME = 12 << 11
 ATTR_SYSTEM = 0x07  # read-only, hidden, system
+ATTR_DIR = 0x10
 FAT12_MAX_CLUSTERS = 4084
 
 
@@ -199,24 +203,81 @@ class Volume:
         self.image[at:at + self.root_sectors * SECTOR] = bytes(
                 self.root_sectors * SECTOR)
 
-    def entries(self):
-        """(offset in image, name field) of each root entry in use."""
-        at = self.at(self.reserved + self.fats * self.fat_sectors)
-        for i in range(self.root):
-            e = at + i * 32
+    def slots(self, folder=None):
+        """The offset of each 32-byte entry of the root directory, or of
+        the subdirectory whose first cluster is |folder|."""
+        if folder is None:
+            at = self.at(self.reserved + self.fats * self.fat_sectors)
+            for i in range(self.root):
+                yield at + i * 32
+            return
+        for c in self.chain(folder):
+            at = self.cluster_at(c)
+            for i in range(self.cluster * SECTOR // 32):
+                yield at + i * 32
+
+    def entries(self, folder=None):
+        """(offset in image, name field) of each entry in use."""
+        for e in self.slots(folder):
             first = self.image[e]
             if first == 0:
                 return
             if first != 0xE5:
                 yield e, bytes(self.image[e:e + 11])
 
-    def free_entry(self):
-        at = self.at(self.reserved + self.fats * self.fat_sectors)
-        for i in range(self.root):
-            e = at + i * 32
+    def free_entry(self, folder=None):
+        for e in self.slots(folder):
             if self.image[e] in (0, 0xE5):
                 return e
-        sys.exit('root directory full')
+        if folder is None:
+            sys.exit('root directory full')
+        # A subdirectory grows by a cluster.
+        last = self.chain(folder)[-1]
+        c = self.new_cluster()
+        self.set_fat(last, c)
+        return self.cluster_at(c)
+
+    def new_cluster(self):
+        """A free cluster, zeroed and ending a chain."""
+        free = self.free_clusters()
+        if not free:
+            sys.exit('disk full')
+        c = free[0]
+        self.set_fat(c, 0xFFF)
+        at = self.cluster_at(c)
+        self.image[at:at + self.cluster * SECTOR] = bytes(
+                self.cluster * SECTOR)
+        return c
+
+    def entry(self, name, attr, first, size):
+        return struct.pack('<11sB10xHHHI', name, attr, STAMP_TIME, STAMP_DATE,
+                           first, size)
+
+    def folder(self, path, make=False):
+        """The first cluster of subdirectory |path| (MSC, MSC/LIB), None
+        for the root; made as needed when |make|."""
+        folder = None
+        for part in [p for p in path.split('/') if p]:
+            name = dos_name(part)
+            for e, n in self.entries(folder):
+                if n == name:
+                    if not self.image[e + 11] & ATTR_DIR:
+                        sys.exit(f'{path}: not a directory')
+                    folder = self.image[e + 26] | (self.image[e + 27] << 8)
+                    break
+            else:
+                if not make:
+                    sys.exit(f'{path}: not found')
+                c = self.new_cluster()
+                at = self.cluster_at(c)
+                self.image[at:at + 32] = self.entry(b'.' + b' ' * 10,
+                                                    ATTR_DIR, c, 0)
+                self.image[at + 32:at + 64] = self.entry(
+                        b'..' + b' ' * 9, ATTR_DIR, folder or 0, 0)
+                e = self.free_entry(folder)
+                self.image[e:e + 32] = self.entry(name, ATTR_DIR, c, 0)
+                folder = c
+        return folder
 
     def chain(self, first):
         """The clusters of a file from |first|."""
@@ -233,19 +294,19 @@ class Volume:
     def free_clusters(self):
         return [c for c in range(2, self.clusters + 2) if self.fat(c) == 0]
 
-    def remove(self, name):
-        for e, n in list(self.entries()):
+    def remove(self, name, folder=None):
+        for e, n in list(self.entries(folder)):
             if n == name:
                 first = self.image[e + 26] | (self.image[e + 27] << 8)
                 for c in self.chain(first):
                     self.set_fat(c, 0)
                 self.image[e] = 0xE5
 
-    def add(self, path, attr=0x20, contiguous=False):
+    def add(self, path, attr=0x20, contiguous=False, folder=None):
         """Copies |path| in, replacing a file of its name, in one run of
         clusters when |contiguous|."""
         name = dos_name(path)
-        self.remove(name)
+        self.remove(name, folder)
         with open(path, 'rb') as f:
             data = f.read()
         bytes_a_cluster = self.cluster * SECTOR
@@ -266,13 +327,12 @@ class Volume:
             chunk = data[i * bytes_a_cluster:(i + 1) * bytes_a_cluster]
             self.image[at:at + bytes_a_cluster] = chunk.ljust(
                     bytes_a_cluster, b'\0')
-        e = self.free_entry()
-        self.image[e:e + 32] = struct.pack('<11sB10xHHHI', name, attr,
-                STAMP_TIME, STAMP_DATE, clusters[0] if clusters else 0,
-                len(data))
+        e = self.free_entry(folder)
+        self.image[e:e + 32] = self.entry(name, attr,
+                clusters[0] if clusters else 0, len(data))
 
-    def get(self, name):
-        for e, n in self.entries():
+    def get(self, name, folder=None):
+        for e, n in self.entries(folder):
             if n == name:
                 first, size = struct.unpack('<HI', self.image[e + 26:e + 32])
                 data = bytearray()
@@ -282,16 +342,15 @@ class Volume:
                 return bytes(data[:size])
         sys.exit(f'{show_name(name)}: not found')
 
-    def list(self):
-        used = 0
-        for e, n in self.entries():
+    def list(self, folder=None):
+        for e, n in self.entries(folder):
             attr, = struct.unpack_from('<B', self.image, e + 11)
             first, size = struct.unpack('<HI', self.image[e + 26:e + 32])
             flags = ''.join(f if attr & bit else '-' for f, bit in
-                            (('r', 1), ('h', 2), ('s', 4), ('a', 0x20)))
-            used += len(self.chain(first))
+                            (('d', ATTR_DIR), ('r', 1), ('h', 2), ('s', 4),
+                             ('a', 0x20)))
             print(f'{show_name(n):14} {size:8} {flags}')
-        free = self.clusters - used
+        free = len(self.free_clusters())
         print(f'{free} of {self.clusters} clusters free, '
               f'{free * self.cluster * SECTOR} bytes')
 
@@ -346,8 +405,8 @@ def make(out, fmt, boot, mbr, system, files):
     volume.format(fmt)
     for path in system:
         volume.add(path, ATTR_SYSTEM, contiguous=True)
-    for path in files:
-        volume.add(path)
+    for into, path in files:
+        volume.add(path, folder=volume.folder(into, make=True))
     with open(out, 'wb') as f:
         f.write(image)
 
@@ -364,10 +423,14 @@ def main(argv):
     if command == 'make':
         fmt = boot = mbr = None
         system, files = [], []
+        into = ''
         i = 0
         while i < len(argv):
             a = argv[i]
-            if a == '--format':
+            if a == '--into':
+                into = argv[i + 1]
+                i += 2
+            elif a == '--format':
                 fmt = FORMATS.get(argv[i + 1])
                 if fmt is None:
                     sys.exit(f'{argv[i + 1]}: no such format')
@@ -382,25 +445,31 @@ def main(argv):
                 system = argv[i + 1:i + 3]
                 i += 3
             else:
-                files.append(a)
+                files.append((into, a))
                 i += 1
         if fmt is None:
             sys.exit('--format is needed')
         make(path, fmt, boot, mbr, system, files)
     elif command == 'list':
-        open_volume(load(path)).list()
+        volume = open_volume(load(path))
+        volume.list(volume.folder(argv[0]) if argv else None)
     elif command == 'get':
         if not argv:
             sys.exit(__doc__)
-        data = open_volume(load(path)).get(dos_name(argv[0]))
+        volume = open_volume(load(path))
+        where, _, name = argv[0].rpartition('/')
+        data = volume.get(dos_name(name), volume.folder(where))
         with open(argv[1] if len(argv) > 1 else os.path.basename(argv[0]),
                   'wb') as f:
             f.write(data)
     elif command == 'put':
         image = load(path)
         volume = open_volume(image)
+        folder = None
+        if argv[:1] == ['--into']:
+            folder, argv = volume.folder(argv[1], make=True), argv[2:]
         for p in argv:
-            volume.add(p)
+            volume.add(p, folder=folder)
         with open(path, 'wb') as f:
             f.write(image)
     else:
