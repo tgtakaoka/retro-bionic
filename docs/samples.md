@@ -603,16 +603,18 @@ The disk holds the user's files too, so it goes only onto a card without one; `N
 replaces it.
 
 `L dcj11/unix_v6.hex`, `R`, `G`, Enter, then `unix` at the bootstrap's `@` boots single-user to `#`; `stty
--lcase` makes the console lower-case. `/usr/mandel` holds `samples/arith`'s
-`fmandel.c` and `dmandel.c` for its C compiler (`cc -f fmandel.c; a.out` draws the set
-in about 24 s). The
+-lcase` makes the console lower-case. `/usr/mandel` holds
+[`fmandel.s`](../samples/dcj11/v6/fmandel.s), the set in single precision for V6's
+assembler (`as fmandel.s; a.out`), and `samples/arith`'s `dmandel.c` for its C compiler
+(`cc -f dmandel.c; a.out`), whose arithmetic is double, as all of V6's C floating point
+is. The
 console sends each character with a parity bit, as V6's DL11 driver does; `I DL11 177`
 drops it, as the terminal of the time did.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast):
-`U` uploads the bootstrap and `O` mounts the disk as rk0, V6 boots single-user, and its
-`cat` shows `fmandel.c`, `diff` how `dmandel.c` differs, and `cc` builds each, `mv`
-naming its `a.out` (V6's `cc` has no `-o`), which draws the set, `time` telling how long
-it took; the compiles are cut.
+`U` uploads the bootstrap and `O` mounts the disk as rk0, V6 boots single-user, `cat`
+shows `fmandel.s` and `dmandel.c`, and `as` and `cc` build them, `mv` naming each
+`a.out` (neither has `-o`), which draws the set, `time` telling how long it took; the
+compile is cut.
 
 ## 2.11BSD on the DCJ11
 
