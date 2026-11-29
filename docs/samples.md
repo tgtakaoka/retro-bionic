@@ -91,7 +91,7 @@ B: only onto a card without one, so files saved there stay (`NEWB=1` replaces it
 KL5C80 boot the same files.
 
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/mbasic_kl5c80.cast)
-on the KL5C80: `L` loads `cpm80.hex` and mounts the disks beside it, CP/M boots, and
+on the KL5C80: `U` uploads `cpm80.hex`, `O` mounts B: and A:, CP/M boots, and
 MBASIC draws the set from `fmandel.bas` on B:.
 
 The Z180, HD64180S, Z280 and Z380 decode 16-bit ports, so `samples/z180` has their port
@@ -118,9 +118,9 @@ Z80 assembly: `A>ZAS -OB:MANDEL.OBJ B:MANDEL.ASM`, `A>LINQ -C100H -OMANDEL.COM
 B:MANDEL.OBJ`, then `A>MANDEL`.
 
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80_kl5c80.cast)
-on the KL5C80: `U` uploads `cpm80.hex`, `O` mounts A: and B:, and CP/M boots; ZAS and
-LINQ build `mandel.asm`, BDS C builds `imandel.c`, and each draws the set. It's also on
-[asciinema.org](https://asciinema.org/a/9sj5kQMvBMyLDVnO).
+on the KL5C80: `U` uploads `cpm80.hex`, `O` mounts B: and A:, and CP/M boots; ZAS and
+LINQ build `mandel.asm`, BDS C builds `imandel.c`, all onto B:, and each draws the
+set.
 [The same on the Z380](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80_z380.cast),
 from `z180/`, and on [asciinema.org](https://asciinema.org/a/bZJg8ghJDnk8ugUM).
 
