@@ -1,25 +1,35 @@
 # Scenario for scripts/record-scenario.py: Unix V6 on the DCJ11, from the
 # RK11's disk on the SD card (docs/samples.md, "Unix V6 on the DCJ11").
-# L loads the RK05 bootstrap and mounts dcj11/unix_v6.dsk beside it; V6
-# boots single-user, and its own as and cc build fmandel in /usr/mandel,
-# each drawing the set on the FP11.
+# U uploads the RK05 bootstrap and O mounts dcj11/unix_v6.dsk as rk0;
+# V6 boots single-user, cat shows fmandel.c in /usr/mandel and diff how
+# dmandel.c differs, and its own cc builds each, drawing the set on the
+# FP11.
 #
 # V6 sends each character with a parity bit, so the line is masked to 7
 # bits for the recording, and its console takes a key every 50 ms.
 # Addresses are octal, the target's radix.
 #
 # Starts from the installed disk (make unix_v6.dsk, with
-# /usr/mandel) freshly synced onto the card: the runs leave a.out there.
+# /usr/mandel) freshly synced onto the card: the runs leave fmandel and
+# dmandel there.
+
+setup I DL11 177
 
 key ?
 pace 2.0
 
+# U uploads the bootstrap and O mounts the disk's first drive, the
+# root; the listing shows the mount and the cache.
 key R
-type L
-wait Load?
-command dcj11/unix_v6.hex
+upload samples/dcj11/unix_v6.hex
+type O
+wait Disk?
+command rk0 dcj11/unix_v6.dsk
+type O
+wait Disk?
+command
+pace 2.0
 key R
-command I DL11 177
 pace 1.0
 
 # The bootstrap reads block 0, which asks for the kernel.
@@ -36,16 +46,28 @@ type ls\r
 waitfor 10 #
 pace 2.0
 
-# V6's as, then its C compiler with -f for the FP11; a.out draws the set.
-type as fmandel.s\r
-waitfor 120 #
-type a.out\r
-waitfor 120 #
-pace 3.0
+# V6's C compiler with -f for the FP11; its cc has no -o, so mv names
+# each a.out, which draws the set, in single and then double precision;
+# time tells how long each drew.
+type cat fmandel.c\r
+waitfor 30 #
+pace 4.0
 type cc -f fmandel.c\r
 waitfor 300 #
-type a.out\r
+type mv a.out fmandel\r
+waitfor 10 #
+type time fmandel\r
 waitfor 120 #
+pace 3.0
+type diff fmandel.c dmandel.c\r
+waitfor 30 #
+pace 4.0
+type cc -f dmandel.c\r
+waitfor 300 #
+type mv a.out dmandel\r
+waitfor 10 #
+type time dmandel\r
+waitfor 300 #
 pace 3.0
 
 # The disk written out, then the halt.
@@ -57,4 +79,4 @@ type sync\r
 waitfor 10 #
 pace 1.0
 halt
-command I DL11 377
+teardown I DL11 377
