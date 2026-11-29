@@ -40,9 +40,11 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 
 | System | Boards | `L` | Disks | Demo |
 |---|---|---|---|---|
-| [CP/M 2.2](#cpm-22-on-the-8080) | P8080, P8085, Z80, NSC800, KL5C80A12 | `i8080/cpm80.hex` | A: and B:, sector disk at 50H | [KL5C80](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80_kl5c80.cast), [MBASIC](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/mbasic_kl5c80.cast) |
-| CP/M 2.2 | Z180, HD64180S, Z280, Z380 | `z180/cpm80.hex` | A: and B:, sector disk at 0150H | [Z380](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80_z380.cast) |
-| CP/M 2.2, in 8080 emulation | P8086 with a V20 or V30 | `v30/cpm80.hex` | A: and B:, sector disk at 50H | |
+| [CP/M 2.2](#cpm-22-on-the-8080) | P8080, P8085 | `i8080/cpm80.hex` | A: and B:, sector disk at 50H | [P8080](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80.cast), [P8085](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80_p8085.cast) |
+| CP/M 2.2 | Z80, NSC800, KL5C80A12 | `z80/cpm80.hex` | A: and B:, sector disk at 50H | [Z80](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z80/cpm80.cast), [KL5C80](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z80/cpm80_kl5c80.cast) |
+| CP/M 2.2 | Z180, HD64180S, Z280 | `z180/cpm80.hex` | A: and B:, sector disk at 0150H | [Z180](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80.cast), [Z280](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z280/cpm80.cast) |
+| CP/M 2.2 | Z380 | `z380/cpm80.hex` | A: and B:, sector disk at 0150H | [Z380](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z380/cpm80.cast) |
+| CP/M 2.2, in 8080 emulation | P8086 with a V20 or V30 | `v30/cpm80.hex` | A: and B:, sector disk at 50H | [V30](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/v30/cpm80.cast) |
 | [CP/M-86 1.1](#cpm-86-on-the-8086) | P8086, D8087 | `i8086/cpm86.hex` | A: and B:, sector disk at 50H | [80C86](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86.cast), [80C86 and 8087](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86_8087.cast) |
 | [CP/M-68K 1.3](#cpm-68k-on-the-68000) | MC68000P, MC68000FN, MC68008P, MC68008FN | `mc68000/cpm68k.s19` | A: and B:, sector disk at FFFFE0H | [MC68000P](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68000p.cast) |
 | [CP/M-8000 1.1](#cpm-8000-on-the-z8002) | Z8002 | `z8002/cpm8002.hex` | A: and B:, sector disk at 0150H | [Z8002](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/cpm8000.cast) |
@@ -64,15 +66,22 @@ disk, reached through port routines its harness supplies (`cpm80io.inc`).
 system from A:'s system tracks. [`scripts/cpm-disk.py`](../scripts/cpm-disk.py) builds
 and reads the disks.
 
-The disks: A: the system, an 8 MB `hd8` disk with the CP/M tools and MBASIC; B: the
-user disk, an 8 MB `hd8` with `fmandel.bas`. The BIOS has C: and D: too, for
-disks mounted with `O`, such as an `ibm-3740` floppy; an empty file is a blank one.
+The disks: A: the system, an 8 MB `hd8` disk with the CP/M tools, BDS C and MBASIC,
+and Manx's Aztec C in user 1; B: the user disk, an 8 MB `hd8` with `fmandel.bas`,
+`imandel.c` and `mandel.asm`, and `imandel.c` and `fmandel.c` in user 1. CP/M 2.2 has
+one current user for every drive, so each compiler's sources sit in its own user on B:.
+The BIOS has C: and D: too, for disks mounted with `O`, such as an `ibm-3740` floppy;
+an empty file is a blank one. What goes on them is in
+[`samples/i8080/cpm80/`](../samples/i8080/cpm80) and
+[`samples/arith/`](../samples/arith), and in [`samples/z80/cpm80/`](../samples/z80/cpm80)
+what needs a Z80.
 
 The CP/M binaries stay out of the repository: `make cpm80` downloads them
 with `debugger/i8080/tools/cpm80-fetch.py` into `samples/i8080/cpm80.fetch/`, checks
 each archive's sha256, and keeps the archives in its `dl/` so later builds work
 offline. It fetches CP/M 2.2 from [cpm.z80.de](http://www.cpm.z80.de/download/)
-([license](http://www.cpm.z80.de/license.html)), BDS C, HI-TECH C, and Microsoft's
+([license](http://www.cpm.z80.de/license.html)), BDS C, HI-TECH C, Aztec C80 1.06d from
+the [Aztec C museum](https://www.aztecmuseum.ca/compilers.htm), and Microsoft's
 MBASIC 5.21 from a [textfiles.com](https://discmaster.textfiles.com/) mirror of an old
 CP/M archive. Every port's downloads are in a `*.fetch/` folder,
 and `make distclean` removes them with the disks. Plain `make` builds the samples
@@ -87,21 +96,7 @@ make cpm80-sd
 makes `cpm80.hex`, `cpm80a.dsk` and `cpm80b.dsk`, and puts them in `i8080/` on the SD
 card of the bench the session holds, once `probe` finds one of their boards at its prompt;
 B: only onto a card without one, so files saved there stay (`NEWB=1` replaces it).
-`L i8080/cpm80.hex`, `R`, `G` boots to `A>`; `B>A:MBASIC FMANDEL` draws the set. The 8085, Z80, NSC800 and
-KL5C80 boot the same files.
-
-[A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/mbasic_kl5c80.cast)
-on the KL5C80: `L` loads `cpm80.hex` and mounts the disks beside it, CP/M boots, and
-MBASIC draws the set from `fmandel.bas` on B:.
-
-The Z180, HD64180S, Z280 and Z380 decode 16-bit ports, so `samples/z180` has their port
-routines (0140H, 0150H, `OUT (C)`); `make cpm80` there puts that BIOS on a copy of
-the 8080's A:, and `L z180/cpm80.hex` boots it. That boot also writes 16 to the
-Z380's address mask register, so its memory wraps at 64K as CP/M's programs expect.
-
-On a V20 or V30, `L v30/cpm80.hex` loads a native harness that enters 8080
-emulation at 1000:0000 with the 8080's cold boot, and mounts `v30/cpm80a.dsk`, a copy
-of the 8080's (`make cpm80` in `samples/v30`).
+`L i8080/cpm80.hex`, `R`, `G` boots to `A>`; `B>A:MBASIC FMANDEL` draws the set.
 
 **BDS C** (public domain, [bdsoft.com](https://www.bdsoft.com/resources/bdsc.html))
 compiles on the 8080; A: has `bdsc160/`'s files from `bdsc-all.zip` and
@@ -109,20 +104,55 @@ compiles on the 8080; A: has `bdsc160/`'s files from `bdsc-all.zip` and
 Z80 (`LBREXT`, `UNCRUNCH`). `imandel.c` on B: is the integer mandelbrot:
 `A>SUBMIT BDSC IMANDEL` (`bdsc.sub` on A:: `CC`, then `CLINK`), then `A>B:IMANDEL`.
 
+DRI's **ASM** and **LOAD** assemble `mandel.asm` on B:, the integer mandelbrot in 8080
+assembly: `A>ASM B:MANDEL`, `A>LOAD B:MANDEL`, then `A>B:MANDEL`.
+
+**Aztec C80** (Manx, `CC.COM` for 8080 code, which shares BDS C's name, hence user 1)
+compiles both mandelbrots: `A>USER 1`, `A>CC B:FMANDEL.C`, `A>AS B:FMANDEL.ASM`,
+`A>LN B:FMANDEL.O M.LIB C.LIB`, then `A>B:FMANDEL`. Its floating point is software double
+precision, so a frame takes many minutes; MBASIC draws `fmandel.bas` faster.
+
+Demos on [the P8080](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80.cast) and
+[the P8085](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80_p8085.cast): `U` uploads `cpm80.hex`, `O` mounts
+B: and A:, and CP/M boots; BDS C builds `imandel.c` and MBASIC runs `fmandel.bas`, and
+each draws the set.
+
+On a V20 or V30, `L v30/cpm80.hex` loads a native harness that enters 8080
+emulation at 1000:0000 with the 8080's cold boot, and mounts the 8080's disks, which
+`make cpm80-sd` in `samples/v30` puts beside it in `v30/`.
+[The same demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/v30/cpm80.cast) on the V30.
+
+### On the Z80
+
+The Z80, NSC800 and KL5C80 boot `samples/i8080`'s cold boot and BIOS unchanged, from
+`z80/` with disks of their own: `make cpm80` and `make cpm80-sd` in `samples/z80` add
+HI-TECH C in user 2 of A: and Aztec's Z80 compiler, `CZ.COM`, in user 1, and in user 2
+of B: `imandel.c`, `fmandel.c` and `mandel.asm` in Z80 assembly.
+
 **HI-TECH C 3.09** (free, copyright HI-TECH Software,
 [agn453/HI-TECH-Z80-C](https://github.com/agn453/HI-TECH-Z80-C)) needs a Z80. A: has
-the files of `htc-bin.lbr`, unpacked with `debugger/i8080/tools/lbr.py`. `fmandel.c` on B: is the floating-point mandelbrot:
-`A>SUBMIT HITECHC FMANDEL` (`hitechc.sub`: `C309 -LF`), then `A>FMANDEL`; `imandel.c`
-builds too. Its assembler and linker take `mandel.asm` on B:, the integer mandelbrot in
-Z80 assembly: `A>ZAS -OB:MANDEL.OBJ B:MANDEL.ASM`, `A>LINQ -C100H -OMANDEL.COM
-B:MANDEL.OBJ`, then `A>MANDEL`.
+the files of `htc-bin.lbr`, unpacked with `debugger/i8080/tools/lbr.py`. In user 2,
+`A>C309-21 -LF -EB:FMANDEL.COM B:FMANDEL.C` builds the floating-point mandelbrot and
+`A>C309-21 -EB:IMANDEL.COM B:IMANDEL.C` the integer one, onto B:; `C309`, which
+`hitechc.sub` runs, has no `-E` and leaves the program on A:. Its assembler and linker
+take `mandel.asm`: `A>ZAS -OB:MANDEL.OBJ B:MANDEL.ASM`, `A>LINQ -C100H -OB:MANDEL.COM
+B:MANDEL.OBJ`, then `A>B:MANDEL`.
 
-[A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80_kl5c80.cast)
-on the KL5C80: `U` uploads `cpm80.hex`, `O` mounts A: and B:, and CP/M boots; ZAS and
-LINQ build `mandel.asm`, BDS C builds `imandel.c`, and each draws the set. It's also on
-[asciinema.org](https://asciinema.org/a/9sj5kQMvBMyLDVnO).
-[The same on the Z380](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80_z380.cast),
-from `z180/`, and on [asciinema.org](https://asciinema.org/a/bZJg8ghJDnk8ugUM).
+Demos on [the Z80](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z80/cpm80.cast) and
+[the KL5C80](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z80/cpm80_kl5c80.cast): `U` uploads `cpm80.hex`, `O` mounts B: and A:,
+CP/M boots, and HI-TECH C builds `imandel.c` and `fmandel.c` in user 2, and each draws
+the set.
+
+### On the Z180, Z280 and Z380
+
+The Z180, HD64180S, Z280 and Z380 decode 16-bit ports, so `samples/z180` has their port
+routines (0140H, 0150H, `OUT (C)`); `make cpm80` there puts that BIOS on a copy of
+the Z80's A:, and `make cpm80-sd` puts it in `z180/` with the Z80's B:, for
+`L z180/cpm80.hex`. On the Z380, `L z380/cpm80.hex` boots the same disks, which
+`make cpm80-sd` in `samples/z380` puts beside it, with a cold boot that also writes 16
+to its address mask register, so its memory wraps at 64K as CP/M's programs expect.
+The Z80's demo on [the Z180](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80.cast), [the Z280](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z280/cpm80.cast) and
+[the Z380](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z380/cpm80.cast).
 
 ## CP/M-86 on the 8086
 
