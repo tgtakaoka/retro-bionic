@@ -60,13 +60,14 @@ cpm8001.hex: cpm8000bios.hex cpm8000.lst $(CPM8000)/.fetched $(LINK)
 	    --overlay cpm8000bios.hex -o $@ $(KERNEL)
 
 # A: holds DRI's tools, the files in $(CPM8000)/a/; B: is the user disk,
-# with samples/z8002's imandel.c and fmandel.c, which include
+# with samples/z8002/cpm8000's imandel.c and fmandel.c, which include
 # ../arith/imandel.c and fmandel.c as imandel.inc and fmandel.inc. Both
 # are 8 MB hd8 disks.
 cpm8001a.dsk: $(CPM8000)/.fetched
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000)/a/*
 
-CPM8000B = ../z8002/imandel.c imandel.inc ../z8002/fmandel.c fmandel.inc
+CPM8000B = ../z8002/cpm8000/imandel.c imandel.inc ../z8002/cpm8000/fmandel.c \
+	fmandel.inc
 cpm8001b.dsk: $(CPM8000B)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000B)
 
