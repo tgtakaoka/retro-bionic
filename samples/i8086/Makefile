@@ -65,7 +65,7 @@ cpm86b.dsk: $(CPM86B) $(CPM86)/.fetched $(wildcard $(CPM86)/b/*)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM86B) $(CPM86)/b/*
 	../../scripts/cpm-disk.py put $@ --user 1 fmandel.c
 
-fmandel.pb: ../i8080/fmandel.bas
+fmandel.pb: ../i8080/cpm80/fmandel.bas
 	cp $< $@
 
 imandel.inc: ../arith/imandel.c

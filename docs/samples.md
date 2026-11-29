@@ -158,7 +158,7 @@ and `CB86.L86` from
 BASIC, `BASIC.CMD` from [pbasic86.zip](http://www.cpm.z80.de/download/pbasic86.zip), on B:.
 A: also has `cb.sub`, and the `hd8` B: has
 [`fmandel.bas`](../samples/i8086/fmandel.bas), the `fmandel` program in CBASIC, and
-`samples/i8080/fmandel.bas` as `fmandel.pb` for Personal BASIC. On B:, `BASIC`, then
+`samples/i8080/cpm80/fmandel.bas` as `fmandel.pb` for Personal BASIC. On B:, `BASIC`, then
 `OLD FMANDEL.PB` and `RUN`, draws the set. CB86 reads its overlays from the current
 drive, so `cb.sub` compiles and links from A:, then runs it on B::
 `A>SUBMIT CB FMANDEL`.
