@@ -368,9 +368,9 @@ FAT12's 4084 and the BPB's 65535 sectors. `msdos-disk.py` lays it out on the hos
 DOS 2.0's FORMAT and FDISK are OEM utilities the kit leaves out.
 Demos on [the P80C86](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c86.cast)
 and [the P80C88](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c88.cast):
-`L` loads the BIOS and mounts the disks, DOS boots from A:, lists and
-checks A: and C:, copies to B: and keeps time; then, with A: unmounted, it boots from
-the hard disk.
+`U` uploads `rombios.hex`, `O` mounts C: and, as B:, the blank `msdos200b.dsk`; with
+no A:, DOS boots from C:, lists and checks it, copies its utilities to B: and checks
+that, then shows the clock.
 
 ### MS-DOS 2.11, assembled on the board
 
