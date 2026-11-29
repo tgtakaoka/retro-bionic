@@ -5,18 +5,20 @@
 
 Downloads each archive below into DIR/dl/ (kept, so later runs work
 offline), checks its sha256, and extracts the listed files: CPM.SYS
-into DIR/, the A: files into DIR/a/, the B: files into DIR/b/, and
-those for A:'s user 1 into DIR/a1/. Writes
-DIR/.fetched when done. pbasic86.zip is imploded, which Python's
+into DIR/, A:'s user 0 files, the system and DRI's BASICs, into DIR/a/,
+DRI's C for user 1 into DIR/a1/, Aztec C86 for user 2 into DIR/a2/,
+and the B: files into DIR/b/, each emptied first. Writes DIR/.fetched
+when done. pbasic86.zip is imploded, which Python's
 zipfile cannot read, so it takes Info-ZIP's unzip.
 
 DRI's come from http://www.cpm.z80.de/download/ (see
 http://www.cpm.z80.de/license.html); Manx's Aztec C86 3.2d, whose
 8087 library DRI's C lacks, from the Aztec C museum. Aztec's headers
-share names with DRI C's, so it goes in user 1.
+share names with DRI C's, so each C has a user of its own.
 """
 import hashlib
 import os
+import shutil
 import subprocess
 import sys
 import urllib.error
@@ -42,23 +44,24 @@ SOURCES = [
                        'CB86.L86')}),
     (CPM + 'pbasic86.zip',
      'e14abc10536dd2eb08f5f694dc6d926588f59056a12aa178fc13694395d822a7',
-     {'BASIC.CMD': 'b'}),
-    # DRC 1.11; DISK3's LINK86 1.4 links its objects, CBASIC's 1.02 does not.
+     {'BASIC.CMD': 'a'}),
+    # DRC 1.11; DISK3's LINK86 1.4 links its objects, CBASIC's 1.02 does not,
+    # so it goes in user 0 for CBASIC, and the Makefile puts it in user 1 too.
     (CPM + 'drc_86.zip',
      '136916513514e7aca68698688d5a0c2f7459e17d237d068270605db07e307f33',
-     {**{'V1-11/DISK1/' + n: 'a' for n in (
+     {**{'V1-11/DISK1/' + n: 'a1' for n in (
          'DRC.CMD', 'DRC860.CMD', 'DRC861.CMD', 'DRC862.CMD', 'DRCRPP.CMD',
          'R.CMD', 'DRC.ERR', 'CTYPE.H', 'ERRNO.H', 'PORTAB.H', 'SETJMP.H',
          'STDIO.H')},
-      'V1-11/DISK2/CLEARS.L86': 'a',
+      'V1-11/DISK2/CLEARS.L86': 'a1',
       'V1-11/DISK3/LINK86.CMD': 'a',
-      'V1-11/DISK3/RASM86.CMD': 'a'}),
+      'V1-11/DISK3/RASM86.CMD': 'a1'}),
     ('https://www.aztecmuseum.ca/AZCPM32d.zip',
      'be4148b5dc4a6e598bad5d848d6f5568f5ed501bd137025eb77dc0e951a2f428',
-     {**{AZTEC + 'CMD/' + n: 'a1' for n in ('CC.CMD', 'AS.CMD', 'LN.CMD')},
-      **{AZTEC + 'LIB/' + n: 'a1' for n in ('C.LIB', 'M.LIB', 'M87.LIB',
+     {**{AZTEC + 'CMD/' + n: 'a2' for n in ('CC.CMD', 'AS.CMD', 'LN.CMD')},
+      **{AZTEC + 'LIB/' + n: 'a2' for n in ('C.LIB', 'M.LIB', 'M87.LIB',
                                             'M87S.LIB')},
-      **{AZTEC + 'INCLUDE/' + n: 'a1' for n in (
+      **{AZTEC + 'INCLUDE/' + n: 'a2' for n in (
           'ASSERT.H', 'CTYPE.H', 'ERRNO.H', 'FCNTL.H', 'IO.H', 'LIBC.H',
           'MATH.H', 'MEMORY.H', 'SETJMP.H', 'SIGNAL.H', 'STDIO.H',
           'TIME.H')}}),
@@ -103,6 +106,8 @@ def main(argv):
     top = argv[0]
     cache = os.path.join(top, 'dl')
     os.makedirs(cache, exist_ok=True)
+    for sub in {s for _, _, files in SOURCES for s in files.values() if s}:
+        shutil.rmtree(os.path.join(top, sub), ignore_errors=True)
     for url, sha, files in SOURCES:
         path = download(url, sha, cache)
         for name, sub in files.items():
