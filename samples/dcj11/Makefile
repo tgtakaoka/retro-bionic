@@ -1,10 +1,11 @@
 ASM=asm
 
-.PHONY: clean distclean unix_v6 unix_v6-sd bsd211 bsd211-sd
+.PHONY: clean distclean unix_v6 unix_v6-sd bsd211 bsd211-sd bsd211_net bsd211_net-sd
 
 # The samples and the two systems' boot loaders; their disks are
-# `make unix_v6` and `make bsd211`.
-all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rk11.hex unix_v6.hex bsd211.hex
+# `make unix_v6`, `make bsd211` and `make bsd211_net`.
+all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rk11.hex unix_v6.hex bsd211.hex \
+	bsd211_net.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -65,6 +66,20 @@ bsd211-sd: bsd211
 BSDFILES = bsd211/fmandel.s ../arith/fmandel.c
 bsd211.dsk: $(BSD)/.fetched $(SIMH)/.fetched $(BSDINSTALL) $(BSDFILES)
 	$(BSDINSTALL) $(PDP11) $(BSD)/PL500.tap $@ $(BSDFILES)
+
+# 2.11BSD on the network over the second DL11's SLIP line: the BIONIC
+# kernel as /unix, on a disk of its own, as autoconfig reads /unix alone.
+# L bsd211_net.hex, the same loader, mounts it.
+bsd211_net: bsd211_net.hex bsd211_net.dsk
+
+bsd211_net-sd: bsd211_net
+	$(SD) --cpu $(CPUS) bsd211_net.hex $(if $(NEWB),,--keep) bsd211_net.dsk
+
+bsd211_net.hex: bsd211.hex
+	cp bsd211.hex $@
+
+bsd211_net.dsk: $(BSD)/.fetched $(SIMH)/.fetched $(BSDINSTALL) $(BSDFILES)
+	$(BSDINSTALL) --net $(PDP11) $(BSD)/PL500.tap $@ $(BSDFILES)
 
 clean:
 	-rm -f *.lst *.hex

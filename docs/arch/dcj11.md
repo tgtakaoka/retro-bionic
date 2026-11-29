@@ -68,6 +68,14 @@ packets against arrays on the host, and a flash tests the bus, not the
 protocol. `Rq` is its board side: the `Device`, the SD card images and
 the interrupt. **[doc][code]**
 
+**Second line.** DL11B at 176500, vectors 300 and 304, is carried on
+the Teensy's third USB serial (`AuxLine`), 2.11BSD's SLIP line. It
+takes the next USB byte only once RBUF has been read, so the host is
+held off by USB flow control and nothing is dropped, and it has no
+9600-baud pacing. Both DL11s request on IRQ0 (BR4): the vector read
+answers the console first, and the line is let go only when neither
+still requests. **[code]**
+
 **Entries and power-up.** The power-up configuration read is answered
 with 001017: POK, power-up mode 3 (start at 1000) and a kernel HALT that
 traps to 4. #PWRF halts through vector 24, BPT and the trace trap through

@@ -1,0 +1,102 @@
+# Scenario for scripts/record-scenario.py: 2.11BSD on the DCJ11 on the
+# network (docs/samples.md, "Networking over SLIP"). U uploads the MSCP
+# bootstrap and O mounts dcj11/bsd211_net.dsk as ra0; the BIONIC kernel
+# comes up multi-user with sl0 on the second DL11, and
+# bionic-slirp.py, started in the background, joins that line to the
+# host's network, through which /etc/rc sets the clock by ntp. The
+# PDP-11 pings 8.8.8.8, looks up a name and telnets to telehack.com; the
+# host pings and traceroutes the PDP-11 through the bridge and logs in
+# over telnet.
+#
+# Run from samples/dcj11 on a bench with the third USB serial. The
+# kernel sends each character with a parity bit, so the console is masked
+# to 7 bits for the recording.
+
+setup I DL11 177
+
+key ?
+pace 2.0
+
+# U uploads the bootstrap and O mounts the disk as ra0; the listing shows
+# the mount and the cache.
+key R
+upload samples/dcj11/bsd211_net.hex
+type O
+wait Disk?
+command ra0 dcj11/bsd211_net.dsk
+type O
+wait Disk?
+command
+pace 2.0
+key R
+pace 1.0
+
+# The bridge: the PDP-11 is 10.211.0.2 behind it, and the host's port
+# 2323 is its telnet.
+shell ../../scripts/bionic-slirp.py &
+pace 2.0
+
+# rauboot's Enter takes ra(0,0,0)unix; ^D goes on from single-user to
+# login:, and root has no password.
+type G 10\r
+waitfor 30 :
+type \r
+waitfor 300 intr ^C
+waitfor 30 #
+pace 1.5
+type \x04
+waitfor 400 login:
+type root\r
+waitfor 60 intr ^C
+waitfor 30 #
+pace 1.5
+# /etc/rc set the clock by ntp on the way, the board having none.
+type date\r
+waitfor 30 JST
+waitfor 10 #
+pace 1.5
+type ifconfig sl0\r
+waitfor 30 #
+pace 2.0
+
+# Out to the internet: the public name server answers the ping and the
+# lookup.
+type ping -c 4 8.8.8.8\r
+waitfor 60 round-trip
+waitfor 30 #
+pace 2.0
+type nslookup telehack.com\r
+waitfor 60 Address
+waitfor 30 #
+pace 2.0
+
+# Telehack shows its menu; phoon draws the moon. ^] and
+# quit close the connection.
+type telnet telehack.com\r
+waitfor 60 Type NEWUSER
+pace 3.0
+type phoon\r
+pace 8.0
+type \x1d
+waitfor 30 telnet>
+type quit\r
+waitfor 30 #
+pace 2.0
+
+# The host cannot ping a guest behind libslirp, so the bridge sends the
+# probes on the line itself.
+shell ../../scripts/bionic-slirp.py --ping 4
+shell ../../scripts/bionic-slirp.py --traceroute
+pace 1.0
+
+# telnetd answers on the host's port 2323; the piped keys log in as root.
+shell { sleep 8; echo root; sleep 10; echo who; sleep 6; echo exit; sleep 3; } | telnet 127.0.0.1 2323
+pace 2.0
+
+# halt syncs the disks and stops at the debugger's prompt.
+type \r
+waitfor 10 #
+type halt\r
+waitfor 120 >
+pace 3.0
+teardown I DL11 377
