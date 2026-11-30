@@ -681,9 +681,9 @@ to block 0. It builds `/unix` with the `hp` driver alone, the board's disk, and 
 changes to `machdep.c`: the memory sizing stops below 2 MB, as V7 counts memory in 64-byte
 clicks in an `int`, which overflows past that, and the board has 4 MB, and the
 11/70's UNIBUS map, which the board has not, is left alone. root's password is
-emptied, and `samples/arith`'s `fmandel.c` goes into `/usr/mandel`. Then it boots
-the disk from its block 0 on an 11/70 with 4 MB, takes it to multi-user, logs in as
-root and runs `fmandel`. No tape is emulated on the board: it boots the installed
+emptied, and `samples/dcj11/v7`'s `fmandel.s` and `samples/arith`'s `dmandel.c` go
+into `/usr/mandel`. Then it boots the disk from its block 0 on an 11/70 with 4 MB,
+takes it to multi-user, logs in as root and builds and runs both. No tape is emulated on the board: it boots the installed
 disk.
 
 ```sh
@@ -698,14 +698,16 @@ card as `make unix_v6-sd` does V6's, kept likewise unless `NEWB=1`.
 `L dcj11/unix_v7.hex`, `R`, `G`: the boot block reads the name of the file to load,
 without a prompt; `boot` loads `/boot`, which prompts `: `, and `hp(0,0)unix` boots
 the kernel single-user to `#`, the console in upper case until `stty -lcase`. `^D`
-runs `/etc/rc` to `login:`; `root` has no password. In `/usr/mandel`,
-`cc fmandel.c; a.out` draws the set on the FP11, its `float`s worked in double
-precision, as K&R C does.
+runs `/etc/rc` to `login:`; `root` has no password. V7 has no `uname`: the boot
+dialog and `ls -l /unix` tell the system. In `/usr/mandel`, `as fmandel.s` builds
+V6's `fmandel.s`, in single precision on the FP11, but for the system calls' names,
+which V7's `as` does not know, and `cc dmandel.c` builds the set in double; each
+`a.out` draws it.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast):
 `U` uploads the bootstrap and `O` mounts the pack as hp0, `boot` and `hp(0,0)unix`
-bring V7 up single-user, `^D` takes it to multi-user and root logs in; in
-`/usr/mandel` `cat` shows `fmandel.c` and `cc` builds it, `a.out` drawing the set and
-`time` telling how long it took. The kernel's load and the compile are cut.
+bring V7 up single-user, `^D` takes it to multi-user, root logs in and `ls -l /unix`
+shows the kernel; in `/usr/mandel` `cat` shows `fmandel.s` and `as` builds it, then
+`dmandel.c` and `cc`, each drawing the set and `time` telling how long it took. The kernel's load and the compile are cut.
 
 ## 2.11BSD on the DCJ11
 

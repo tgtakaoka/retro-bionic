@@ -61,8 +61,9 @@ unix_v7: unix_v7.hex unix_v7.dsk
 unix_v7-sd: unix_v7
 	$(SD) --cpu $(CPUS) unix_v7.hex $(if $(NEWB),,--keep) unix_v7.dsk
 
-# /usr/mandel holds fmandel.c for V7's cc.
-V7FILES = ../arith/fmandel.c
+# /usr/mandel holds fmandel.s for V7's as, in single precision, and
+# dmandel.c for its cc, in double.
+V7FILES = v7/fmandel.s ../arith/dmandel.c
 unix_v7.dsk: $(V7)/.fetched $(SIMH)/.fetched $(V7INSTALL) $(V7FILES)
 	$(V7INSTALL) $(PDP11) $(V7)/v7.tap $@ $(V7FILES)
 
