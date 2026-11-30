@@ -39,9 +39,9 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>✅</td><td><code>MC6809E</code></td><td><code>HD6309E</code></td><td></td></tr>
 <tr><td rowspan="8"><code>mc68000</code></td><td rowspan="5"><code>mc68000</code></td><td>✅</td><td><code>MC68008P</code></td><td></td><td>20-bit address</td></tr>
 <tr><td>✅</td><td><code>MC68008FN</code></td><td></td><td>22-bit address</td></tr>
-<tr><td>✅</td><td><code>MC68000P</code></td><td><code>MC68HC000</code>, <code>MC68010</code></td><td></td></tr>
-<tr><td>🚧</td><td><code>HD68000PS</code></td><td><code>HD68HC000</code></td><td></td></tr>
-<tr><td>✅</td><td><code>MC68000FN</code></td><td><code>MC68HC001</code>, <code>MC68010</code></td><td>MC68HC001 run on its 16-bit and 8-bit bus</td></tr>
+<tr><td>✅</td><td><code>MC68000P</code></td><td><code>MC68HC000P</code>, <code>MC68010P</code></td><td></td></tr>
+<tr><td>✅</td><td><code>HD68000PS</code></td><td><code>HD68HC000PS</code></td><td></td></tr>
+<tr><td>✅</td><td><code>MC68000FN</code></td><td><code>MC68HC001FN</code>, <code>MC68010FN</code></td><td>MC68HC001FN run on its 16-bit and 8-bit bus</td></tr>
 <tr><td rowspan="3"></td><td>🚧</td><td><code>MC68020</code></td><td></td><td></td></tr>
 <tr><td>🚧</td><td><code>MC68030</code></td><td></td><td></td></tr>
 <tr><td>🚧</td><td><code>MC68040</code></td><td></td><td>With MC68150 bus sizer</td></tr>
