@@ -28,6 +28,9 @@ The boards that boot an operating system from the SD card are listed in
 </thead>
 <tbody>
 <tr><td><code>am29000</code></td><td></td><td>🚧</td><td><code>Am29205</code></td><td></td><td><code>AM29205-16KC</code>; external 16-bit bus variant of Am29k</td></tr>
+<tr><td rowspan="3"><code>c166</code></td><td rowspan="3"></td><td>🚧</td><td><code>SAB80C166</code></td><td></td><td><code>SAB-80C166-M-T3</code></td></tr>
+<tr><td>🚧</td><td><code>C167CR</code></td><td></td><td><code>SAB-C167CR-LM</code></td></tr>
+<tr><td>🚧</td><td><code>XC164CS</code></td><td></td><td><code>SAK-XC164CS-16F40F</code>; 2.5 V core rail</td></tr>
 <tr><td><code>cdp1802</code></td><td><code>cdp1802</code></td><td>✅</td><td><code>CDP1802</code></td><td><code>CDP1804A</code></td><td></td></tr>
 <tr><td><code>cp1600</code></td><td><code>cp1600</code></td><td>✅</td><td><code>CP1610</code></td><td></td><td><code>CP1610</code>; +11 V and −2.2 V, and a non-overlapping two-phase +11 V clock from FlexPWM at 2.0 MHz</td></tr>
 <tr><td><code>f3850</code></td><td><code>f3850</code></td><td>✅</td><td><code>F3850</code></td><td></td><td>Fairchild F8</td></tr>
