@@ -195,7 +195,7 @@ at 8 bits: HLDA moves from `P36` to the unconnected `P33`, and `P36` takes a cop
 
 Every adapter carries a Microchip **11AA010** UNI/O serial EEPROM holding a 16-byte name.
 At boot the firmware bit-bangs the UNI/O protocol on pin 34 (`PIN_ID`), reads the string,
-and instantiates the matching target — this is why one firmware image serves all 61 targets.
+and instantiates the matching target — this is why one firmware image serves all 62 targets.
 Holding the user switch low during reset forces the null target instead. The `W` command
 writes a new identity string.
 
