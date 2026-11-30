@@ -34,7 +34,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td><code>cdp1802</code></td><td><code>cdp1802</code></td><td>✅</td><td><code>CDP1802</code></td><td><code>CDP1804A</code></td><td></td></tr>
 <tr><td><code>cp1600</code></td><td><code>cp1600</code></td><td>✅</td><td><code>CP1610</code></td><td></td><td><code>CP1610</code>; +11 V and −2.2 V, and a non-overlapping two-phase +11 V clock from FlexPWM at 2.0 MHz</td></tr>
 <tr><td><code>f3850</code></td><td><code>f3850</code></td><td>✅</td><td><code>F3850</code></td><td></td><td>Fairchild F8</td></tr>
-<tr><td rowspan="4"><code>h8300</code></td><td rowspan="4"></td><td>🚧</td><td><code>H8/300</code></td><td></td><td>No part in hand yet</td></tr>
+<tr><td rowspan="4"><code>h8300</code></td><td rowspan="4"></td><td>🚧</td><td><code>H8/300</code></td><td></td><td><code>HD6413238F10</code></td></tr>
 <tr><td>🚧</td><td><code>H8/300H</code></td><td></td><td><code>HD6413002F16</code>, <code>HD6433048F16</code></td></tr>
 <tr><td>🚧</td><td><code>H8S/2000</code></td><td></td><td><code>HD64F2148FA20V</code></td></tr>
 <tr><td>🚧</td><td><code>H8S/2600</code></td><td></td><td><code>HD64F2633F25V</code></td></tr>
@@ -114,9 +114,10 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>✅</td><td><code>TMS99105</code></td><td><code>TMS99110</code></td><td>A TMS99110 is recognised by its Macrostore ROM</td></tr>
 <tr><td rowspan="2"><code>z8</code></td><td rowspan="2"><code>z8</code></td><td>✅</td><td><code>Z86C91</code></td><td></td><td></td></tr>
 <tr><td>✅</td><td><code>Z88C00</code></td><td></td><td>Super8; differs from Z86C91 only in clock phase</td></tr>
-<tr><td rowspan="3"><code>z80</code></td><td rowspan="3"><code>z80</code></td><td>✅</td><td><code>Z80</code></td><td></td><td></td></tr>
+<tr><td rowspan="4"><code>z80</code></td><td rowspan="4"><code>z80</code></td><td>✅</td><td><code>Z80</code></td><td></td><td></td></tr>
 <tr><td>✅</td><td><code>NSC800</code></td><td></td><td>Multiplexed bus held across refresh cycles</td></tr>
 <tr><td>✅</td><td><code>KL5C80A12</code></td><td></td><td>Improved bus, runs zero-wait so <code>READY</code> is unusable</td></tr>
+<tr><td>🚧</td><td><code>KL5C8400</code></td><td></td><td><code>KL5C8400C</code>; Z80 or KC80 mode chosen by <code>CNFG</code></td></tr>
 <tr><td rowspan="2"><code>z180</code></td><td rowspan="2"><code>z80</code></td><td>✅</td><td><code>Z180</code></td><td></td><td>PLCC and QFP boards</td></tr>
 <tr><td>✅</td><td><code>HD64180S</code></td><td></td><td>Hitachi original of the Z180</td></tr>
 <tr><td><code>z280</code></td><td><code>z280</code></td><td>✅</td><td><code>Z280</code></td><td></td><td><code>Z8028012VSC</code></td></tr>
