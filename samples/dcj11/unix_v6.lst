@@ -35,42 +35,48 @@
           0 :                    ;;; The DCJ11 only: the disk is its board's.
           0 :                            cpu     j11
           0 :
-          0 :                    ;;; RK11 Disk Controller
-          0 : =177400            RK11    =       177400
-          0 :                            include "rk11.inc"
+          0 :                    ;;; RH70 Massbus Controller
+          0 : =176700            RH70    =       176700
+          0 :                            include "rh70.inc"
 (1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(1)       0 :                    ;;; RK11 Disk Controller
-(1)       0 : =177400            RK11_RKDS       =       RK11+0  ; Drive status
-(1)       0 : =177402            RK11_RKER       =       RK11+2  ; Error
-(1)       0 : =177404            RK11_RKCS       =       RK11+4  ; Control status
-(1)       0 : =177406            RK11_RKWC       =       RK11+6  ; Word count, negative
-(1)       0 : =177410            RK11_RKBA       =       RK11+10 ; Bus address
-(1)       0 : =177412            RK11_RKDA       =       RK11+12 ; Disk address: drive, cylinder, surface, sector
+(1)       0 :                    ;;; RH70 Massbus Controller with RP06 drives
+(1)       0 : =176700            RH70_CS1        =       RH70+0  ; Control and status 1
+(1)       0 : =176702            RH70_WC         =       RH70+2  ; Word count, negative
+(1)       0 : =176704            RH70_BA         =       RH70+4  ; Bus address
+(1)       0 : =176706            RH70_DA         =       RH70+6  ; Desired track and sector
+(1)       0 : =176710            RH70_CS2        =       RH70+10 ; Control and status 2: drive
+(1)       0 : =176712            RH70_DS         =       RH70+12 ; Drive status
+(1)       0 : =176714            RH70_ER1        =       RH70+14 ; Error 1
+(1)       0 : =176716            RH70_AS         =       RH70+16 ; Attention summary
+(1)       0 : =176734            RH70_DC         =       RH70+34 ; Desired cylinder
+(1)       0 : =176750            RH70_BAE        =       RH70+50 ; Bus address, bits 21-16
+(1)       0 :                    ;;; Control and status 1
+(1)       0 : =100000            CS1_SC_bm       =       100000  ; Special condition
+(1)       0 : =40000             CS1_TRE_bm      =       40000   ; Transfer error
+(1)       0 : =200               CS1_RDY_bm      =       200     ; Ready
+(1)       0 : =100               CS1_IE_bm       =       100     ; Interrupt enable
+(1)       0 : =30                CS1_SEARCH      =       30      ; Search function: ends with an attention
+(1)       0 : =20                CS1_PRESET      =       20      ; Read-in preset function: volume valid, sector 0
+(1)       0 : =60                CS1_WRITE       =       60      ; Write function
+(1)       0 : =70                CS1_READ        =       70      ; Read function
+(1)       0 : =1                 CS1_GO_bm       =       1       ; Go
 (1)       0 :                    ;;; Drive status
-(1)       0 : =200               RKDS_DRY_bm     =       200     ; Drive Ready
-(1)       0 :                    ;;; Error
-(1)       0 : =20000             RKER_WLO_bm     =       20000   ; Write to a locked drive
-(1)       0 : =1                 RKER_WCE_bm     =       1       ; Write check: memory and disk differ
-(1)       0 :                    ;;; Control status
-(1)       0 : =100000            RKCS_ERR_bm     =       100000  ; Error
-(1)       0 : =200               RKCS_RDY_bm     =       200     ; Control Ready
-(1)       0 : =100               RKCS_IE_bm      =       100     ; Interrupt Enable
-(1)       0 : =2                 RKCS_WRITE      =       2       ; Write function
-(1)       0 : =4                 RKCS_READ       =       4       ; Read function
-(1)       0 : =6                 RKCS_WCHK       =       6       ; Write check function
-(1)       0 : =12                RKCS_RCHK       =       12      ; Read check function
-(1)       0 : =14                RKCS_DRESET     =       14      ; Drive reset function
-(1)       0 : =16                RKCS_WLOCK      =       16      ; Write lock function
-(1)       0 : =1                 RKCS_GO_bm      =       1       ; Go
+(1)       0 : =100000            DS_ATA_bm       =       100000  ; Attention
+(1)       0 : =40000             DS_ERR_bm       =       40000   ; Error
+(1)       0 : =10000             DS_MOL_bm       =       10000   ; Medium online
+(1)       0 : =200               DS_DRY_bm       =       200     ; Drive ready
+(1)       0 : =100               DS_VV_bm        =       100     ; Volume valid
           0 :
-          0 :                    ;;; The RK05 bootstrap: drive 0's first sector to 0, then run it. On the
+          0 :                    ;;; The RP06 bootstrap: drive 0's first sector to 0, then run it. On the
           0 :                    ;;; SD card beside unix_v6.dsk, loading it mounts that disk.
        1000 :                            org     1000
        1000 :                    boot:
-       1000 : 000005                     reset                   ; RKBA and RKDA to 0
-       1002 : 012700 177406              mov     #RK11_RKWC, r0
-       1006 : 012710 177400              mov     #-256., (r0)
-       1012 : 012740 000005              mov     #RKCS_READ|RKCS_GO_bm, -(r0)
-       1016 : 105710             wait:   tstb    (r0)            ; RKCS_RDY_bm
-       1020 : 100376                     bpl     wait
-       1022 : 005007                     clr     pc
+       1000 : 000005                     reset                   ; drive 0, BA and BAE to 0
+       1002 : 012700 176700              mov     #RH70_CS1, r0
+       1006 : 012710 000021              mov     #CS1_PRESET|CS1_GO_bm, (r0) ; DC and DA to 0
+       1012 : 012760 177400              mov     #-256., RH70_WC-RH70_CS1(r0)
+       1016 : 000002
+       1020 : 012710 000071              mov     #CS1_READ|CS1_GO_bm, (r0)
+       1024 : 105710             wait:   tstb    (r0)            ; CS1_RDY_bm
+       1026 : 100376                     bpl     wait
+       1030 : 005007                     clr     pc

@@ -55,11 +55,11 @@ select (BS 01, as 17777740-17777750 are; User's Guide, Table 2-1), reads
 000020, a KDJ11-A module id, which that boot reports as an 11/73. The
 rest of the I/O page outside its devices still reads 0. **[doc][code]**
 
-**Disks.** The RK11, the RH70 and the MSCP controller all interrupt at
-level 5 on IRQ1: `DevsPdp11::vector(5)` asks each whether it requests,
-and the line is let go only when none does. A transfer is done whole
-inside the register access that starts it, the RK11's or the RH70's GO
-write or the MSCP poll's service, so the kernel sees it complete as the interrupt comes;
+**Disks.** The RH70 and the MSCP controller both interrupt at level 5
+on IRQ1: `DevsPdp11::vector(5)` asks each whether it requests, and the
+line is let go only when neither does. A transfer is done whole inside
+the register access that starts it, the RH70's GO write or the MSCP
+poll's service, so the kernel sees it complete as the interrupt comes;
 the DCJ11 is static and waits, and the line clock drops the ticks it
 would have made meanwhile, so the kernel sees no time pass. `Mscp` is the controller without the
 board: it reads and writes the host's memory and drives through
@@ -126,22 +126,17 @@ while the CPU was halted is not made up. Only the DCJ11 has the clock.
 which starts Unix single-user; `I SWR value` sets it, and any setting
 but 0 lets the Unix kernel print. **[doc][code]**
 
-**Disk.** The RK11's registers are at 177400, and its request is IRQ1,
-level 5 with vector 220: an IACK carries its level on DAL3-DAL0 (DCJ11
+**Disk.** The RH70's registers are at 176700, and its request is IRQ1,
+level 5 with vector 254: an IACK carries its level on DAL3-DAL0 (DCJ11
 User's Guide, Table 3-4), which picks the disk's vector or the
 console's. A transfer is done whole in the write that sets GO, with the
 CPU held in that cycle's stretch, between the image on the SD card and
-the memory at RKBA on the 18-bit bus; READY and the interrupt come at
-the next service. A byte write goes into its half of the register's
-word; the other devices' high bytes hold nothing a program writes, and
-a high byte reaches them at its odd address. A write check compares
-the memory with the disk and a read check only reads; a write lock
-holds until a drive reset or a bus reset. The sector counter steps on
-each read of RKDS. A disk comes with its bootstrap: `L` of a file from
-the card mounts the slots of the image of the same name with `.dsk`, as
-far as the file reaches, and nothing is mounted before, so no disk is
-written by chance. The drives are the shared disk layer's units, one
-file handle among them, flushed once a transfer. **[doc][code]**
+memory at BAE and BA, 22 bits; DONE and the interrupt come at the next
+service. A disk comes with its bootstrap: `L` of a file from the card
+mounts the pack of the same name with `.dsk`, and nothing is mounted
+before, so no disk is written by chance. The drives are the shared disk
+layer's units, one file handle among them, flushed once a transfer.
+**[doc][code]**
 
 **Stack limit.** A kernel stack reference below 400, a trap's push
 among them, takes a yellow stack trap through vector 4 (DCJ11 User's

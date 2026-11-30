@@ -53,7 +53,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 | [CP/M-8000 1.2](#cpm-8000-12-on-the-z8001), built on the board | Z8001 | `z8001/pcpm8001.hex` | A: and B:, sector disk at 0150H | [Z8001](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000.cast) |
 | [NitrOS-9 Level 1](#nitros-9-on-the-6809) | MC6809, MC6809E, HD6309, HD6309E | `mc6809/nitros9.s19` | /DD and /D1, RAM disk at DF10 | [MC6809](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast) |
 | NitrOS-9 Level 1, 6309 build | HD6309, HD6309E | `hd6309/nitros9.s19` | /DD and /D1, RAM disk at DF10 | [HD6309](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast) |
-| [Unix V6](#unix-v6-on-the-dcj11) | DCJ11 | `dcj11/unix_v6.hex` | rk0-rk2, RK11 | [V6](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast) |
+| [Unix V6](#unix-v6-on-the-dcj11) | DCJ11 | `dcj11/unix_v6.hex` | hp0, RH70 | [V6](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast) |
 | [2.11BSD](#211bsd-on-the-dcj11) | DCJ11 | `dcj11/bsd211.hex` | ra0, MSCP | [2.11BSD](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast) |
 
 ## CP/M 2.2 on the 8080
@@ -610,10 +610,11 @@ of the build on the Z8001, from the host shell, booting the result at its end, r
 
 ## Unix V6 on the DCJ11
 
-[`samples/dcj11/unix_v6.asm`](../samples/dcj11/unix_v6.asm) is the RK05 bootstrap: it
+[`samples/dcj11/unix_v6.asm`](../samples/dcj11/unix_v6.asm) is the RP06 bootstrap: it
 reads drive 0's first block into memory and runs it. `L dcj11/unix_v6.hex` loads it and
-mounts `dcj11/unix_v6.dsk` beside it on the debugger's RK11 as rk0, rk1 and rk2 (see
-[I/O devices](debugger.md#io-devices)). V6 also wants the KW11-L line clock and the
+mounts `dcj11/unix_v6.dsk` beside it as hp0 on the debugger's RH70 (see
+[I/O devices](debugger.md#io-devices)), which V6's `hp` driver, the RP04's, runs. V6
+also wants the KW11-L line clock and the
 switch register, which the board emulates, and the bit-banged clock: at 10 MHz its
 compiler misread the bus now and then.
 
@@ -625,11 +626,13 @@ is distributed under [Caldera's license](https://www.tuhs.org/Archive/Caldera-li
 for ancient UNIX. `debugger/pdp11/tools/simh-fetch.py` builds open-simh's PDP-11
 simulator into `samples/dcj11/simh.fetch/` from a pinned commit, and `v6-install.py`
 installs the system under it, on an 11/40 with those disks on an RK11: it boots the
-tape's `rkunix` single-user, builds `/unix` for the 11/40 with the `rk`, `rp` and `tm`
-drivers, makes `/dev`'s nodes, boots that kernel, adds the mounts of rk1 and rk2 to
-`/etc/rc`, types the DCJ11 samples into `/usr/mandel`, checks the root with `icheck`
-and `dcheck`, boots the disk again from its first block, and puts the three disks in
-the image's slots.
+tape's `rkunix` single-user, builds `/unix` for the 11/40 with the `hp` driver alone,
+its root and swap on hp0, makes `/dev`'s nodes for hp0-hp2, adds the mounts of hp1 on
+`/usr/source` and hp2 on `/usr/doc` to `/etc/rc`, types the DCJ11 samples into
+`/usr/mandel`, puts the tape's RP04 boot block in block 0 and checks the root with
+`icheck` and `dcheck`. The three disks then go on an RP06 pack where `hp.c`'s
+partitions 0-2 start, at cylinders 0, 44 and 201, and the pack boots from its first
+block on the simulator's RP06 alone.
 
 ```sh
 cd samples/dcj11
@@ -651,7 +654,7 @@ is. The
 console sends each character with a parity bit, as V6's DL11 driver does; `I DL11 177`
 drops it, as the terminal of the time did.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast):
-`U` uploads the bootstrap and `O` mounts the disk as rk0, V6 boots single-user, `cat`
+`U` uploads the bootstrap and `O` mounts the pack as hp0, V6 boots single-user, `cat`
 shows `fmandel.s` and `dmandel.c`, and `as` and `cc` build them, `mv` naming each
 `a.out` (neither has `-o`), which draws the set, `time` telling how long it took; the
 compile is cut.

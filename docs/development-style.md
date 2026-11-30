@@ -731,8 +731,8 @@ mode (`samples/v30/mandelbrot_8080emu.asm`):
 
 `debugger/pdp11/tools/v6-install.py` types V6's setup at the console of
 open-simh's PDP-11, an 11/40 with the tape's disks `v6-fetch.py` cut on
-an RK11, checks each step's output, and puts the disks in the board's
-image slots. It first ran on the board, which took seven minutes; under
+an RK11, checks each step's output, and puts the disks on the RP06 pack
+the board's RH70 reads. It first ran on the board, which took seven minutes; under
 the simulator it takes seconds. What V6's console taught it:
 
 - The switch register must hold 173030, the board's default, for V6 to
