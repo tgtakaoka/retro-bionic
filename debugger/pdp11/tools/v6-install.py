@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Install Unix V6 from its distribution tape's disks onto an RK11 image.
+"""Install Unix V6 from its distribution tape's disks onto an RP06 image.
 
     debugger/pdp11/tools/v6-install.py PDP11 DISKS IMAGE [FILE...]
 
@@ -8,17 +8,21 @@ RK11 holding the tape's three RK05 disks from DISKS (v6-fetch.py's
 rk0.dsk-rk2.dsk), and types V6's setup at its console:
 
   - boots the tape's rkunix single-user;
-  - builds /unix from /usr/sys for the 11/40 (m40.s) with the rk, rp
-    and tm drivers, and makes /dev's nodes for them;
-  - boots the new /unix and adds the mounts of rk1 on /usr/source and
-    rk2 on /usr/doc to /etc/rc;
+  - builds /unix from /usr/sys for the 11/40 (m40.s) with the hp driver
+    alone, the RP04's, which runs an RP06 too, its root and swap on
+    hp0, and makes /dev's nodes for hp0-hp2;
+  - adds the mounts of hp1 on /usr/source and hp2 on /usr/doc to
+    /etc/rc;
   - types each FILE into /usr/mandel, reading it back to check it;
-  - checks rk0 with icheck and dcheck;
-  - boots the disk again from its block 0, as the board will.
+  - puts the RP04 boot block, hpuboot, in block 0 and checks the root
+    with icheck and dcheck.
 
-Each step's output is checked before the next. IMAGE gets the drives in
-the slots the board's RK11 reads, 1024 blocks for a drum and then 6144
-a drive; IMAGE.log is the console's transcript.
+The three disks then go into the pack where hp.c's partitions start:
+the root at cylinder 0, /usr/source at 44 and /usr/doc at 201. Then
+boots the pack on an RP06 alone from its block 0, as the board will,
+and checks the mounts and the root. Each step's output is checked
+before the next. IMAGE is the RP06's 340670 blocks; IMAGE.log is the
+console's transcript.
 """
 import os
 import re
@@ -29,14 +33,16 @@ import pexpect
 
 BLOCK = 512
 RK05_BLOCKS = 4872
-DRUM_BLOCKS = 1024
-SLOT_BLOCKS = 6144
 DRIVES = 3
+RP06_BLOCKS = 815 * 19 * 22
+CYLINDER_BLOCKS = 19 * 22
+# hp.c's partitions 0-2, where the tape's disks go.
+PARTITIONS = [0, 44, 201]
 SAMPLES = '/usr/mandel'
-CONF = ['rk', 'rp', 'tm']
-NODES = ['rk0 b 0 0', 'rk1 b 0 1', 'rk2 b 0 2', 'rp0 b 1 0', 'mt0 b 3 0',
-         'rrk0 c 9 0', 'rrk1 c 9 1', 'rrk2 c 9 2', 'rrp0 c 11 0', 'rmt0 c 12 0']
-RC = ['/etc/mount /dev/rk1 /usr/source', '/etc/mount /dev/rk2 /usr/doc']
+CONF = ['hp']
+NODES = ['hp0 b 6 0', 'hp1 b 6 1', 'hp2 b 6 2',
+         'rhp0 c 14 0', 'rhp1 c 14 1', 'rhp2 c 14 2']
+RC = ['/etc/mount /dev/hp1 /usr/source', '/etc/mount /dev/hp2 /usr/doc']
 # After a newline the console sends a CR and DELs as fill.
 PROMPT = rb'\n[\r\x7f]*# '
 
@@ -50,10 +56,10 @@ class V6:
         self.c = pexpect.spawn(pdp11, [ini], timeout=60, logfile=log, echo=False)
         self.c.expect(rb'sim> ')
 
-    def boot(self, kernel):
-        """Drive 0's block 0, then |kernel| single-user to its # prompt."""
+    def boot(self, drive, kernel):
+        """|drive|'s block 0, then |kernel| single-user to its # prompt."""
         c = self.c
-        c.sendline(b'boot rk0')
+        c.sendline(b'boot ' + drive.encode())
         c.expect(rb'@')
         c.sendline(kernel.encode())
         c.expect(rb'mem = ')
@@ -132,6 +138,17 @@ def put_file(v6, path):
         fail('%s: reads back different' % name)
 
 
+def simh_ini(path, attach):
+    with open(path, 'w') as f:
+        f.write('set cpu 11/40\nset cpu 256k\n')
+        # V6 sends a parity bit; 173030 in the switches boots single-user.
+        f.write('set tto 7b\ndeposit sr 173030\n')
+        for dev in ('rl', 'rk', 'rp', 'rx', 'tm', 'hk', 'rq', 'tq', 'ts', 'xq',
+                    'dz'):
+            f.write('set %s disable\n' % dev)
+        f.write(attach)
+
+
 def main(argv):
     if len(argv) < 3:
         sys.exit(__doc__)
@@ -145,15 +162,8 @@ def main(argv):
         with open(path, 'wb') as f:
             f.write(data.ljust(RK05_BLOCKS * BLOCK, b'\0'))
     ini = os.path.abspath(image + '.ini')
-    with open(ini, 'w') as f:
-        f.write('set cpu 11/40\nset cpu 256k\n')
-        # V6 sends a parity bit; 173030 in the switches boots single-user.
-        f.write('set tto 7b\ndeposit sr 173030\n')
-        for dev in ('rl', 'rp', 'rx', 'tm', 'hk', 'rq', 'tq', 'ts', 'xq', 'dz'):
-            f.write('set %s disable\n' % dev)
-        f.write('set rk enable\n')
-        for d, path in enumerate(drives):
-            f.write('attach rk%d %s\n' % (d, path))
+    simh_ini(ini, 'set rk enable\n' + ''.join(
+        'attach rk%d %s\n' % (d, path) for d, path in enumerate(drives)))
     log = open(image + '.log', 'wb')
     t0 = time.time()
 
@@ -161,14 +171,10 @@ def main(argv):
         print(f'{time.time() - t0:6.0f} s  {what}', flush=True)
 
     v6 = V6(pdp11, ini, log)
-    v6.boot('rkunix')
+    v6.boot('rk0', 'rkunix')
     mark('rkunix up single-user')
     build_kernel(v6)
     mark('/unix built')
-    v6.halt()
-
-    v6.boot('unix')
-    mark('/unix up single-user')
     v6.sh('mkdir /usr/doc')
     v6.c.sendline(b'cat >>/etc/rc')
     time.sleep(0.5)
@@ -179,26 +185,46 @@ def main(argv):
         for path in files:
             put_file(v6, path)
         mark(f'{len(files)} file(s) in {SAMPLES}')
+    # The root's own node while it is on the RK11, gone before the board
+    # sees it.
+    v6.sh('/etc/mknod /dev/rrk0 c 9 0')
+    v6.sh('dd if=/usr/mdec/hpuboot of=/dev/rrk0 count=1', expect='records out',
+          quiet=False)
     v6.sh('sync')
     v6.sh('icheck /dev/rrk0', expect='free', quiet=False)
     v6.sh('dcheck /dev/rrk0', quiet=False)
+    v6.sh('rm /dev/rrk0')
     v6.halt()
+    v6.exit()
     mark('installed')
 
-    # From block 0 to the new kernel, as the board boots it.
-    v6.boot('unix')
+    new = os.path.abspath(image + '.new')
+    with open(new, 'wb') as out:
+        out.truncate(RP06_BLOCKS * BLOCK)
+        for path, cylinder in zip(drives, PARTITIONS):
+            with open(path, 'rb') as f:
+                out.seek(cylinder * CYLINDER_BLOCKS * BLOCK)
+                out.write(f.read())
+    simh_ini(ini, 'set rp enable\nset rp0 rp06\nset rp1 disable\n'
+             'attach rp0 %s\n' % new)
+
+    # From block 0 to the new kernel on the RP06 alone, as the board
+    # boots it.
+    v6 = V6(pdp11, ini, log)
+    v6.boot('rp0', 'unix')
+    mark('/unix up single-user from the RP06')
+    for line in RC:
+        v6.sh(line)
+    v6.sh('ls /usr/source /usr/doc', expect='sys', quiet=False)
+    v6.sh('/etc/umount /dev/hp1')
+    v6.sh('/etc/umount /dev/hp2')
     v6.sh('ls ' + SAMPLES, quiet=False)
+    v6.sh('icheck /dev/rhp0', expect='free', quiet=False)
     v6.halt()
     v6.exit()
     log.close()
     mark('booted from the disk')
 
-    new = image + '.new'
-    with open(new, 'wb') as out:
-        out.write(bytes(DRUM_BLOCKS * BLOCK))
-        for path in drives:
-            with open(path, 'rb') as f:
-                out.write(f.read().ljust(SLOT_BLOCKS * BLOCK, b'\0'))
     os.replace(new, image)
     for path in drives + [ini]:
         os.remove(path)

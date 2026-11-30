@@ -4,7 +4,6 @@
 #include "devs.h"
 #include "dl11.h"
 #include "kw11l.h"
-#include "rk11.h"
 #include "rp.h"
 #include "rq.h"
 #include "swr.h"
@@ -14,25 +13,23 @@
 // The line clock's address.
 #define KW11L_BASE 0177546
 // The disk controllers' addresses.
-#define RK11_BASE 0177400
 #define RQ_BASE 0172150
 #define RP_BASE 0176700
 
 namespace debugger {
 namespace pdp11 {
 
-// The RK11's drives, the RH70's and the MSCP controller's units, as one
-// set for O and L: a name picks the controller, and an image's size picks
-// which mounts it beside a bootstrap.
+// The RH70's drives and the MSCP controller's units, as one set for O
+// and L: a name picks the controller, and an image's size picks which
+// mounts it beside a bootstrap.
 struct DisksPdp11 final : Disk {
-    DisksPdp11(Rk11 *rk11, Rp *rp, Rq *rq) : _rk11(rk11), _rp(rp), _rq(rq) {}
+    DisksPdp11(Rp *rp, Rq *rq) : _rp(rp), _rq(rq) {}
     Mounted mount(const char *name, const char *path) override;
     bool unmount(const char *name) override;
     void mountBeside(const char *path) override;
     void printDrives() const override;
 
 private:
-    Rk11 *const _rk11;
     Rp *const _rp;
     Rq *const _rq;
 };
@@ -49,8 +46,7 @@ struct DevsPdp11 final : Devs {
     // A byte's address selects its word.
     bool isSelected(uint32_t addr) const override {
         return _dl11->isSelected(addr & ~1) || _kw11l->isSelected(addr & ~1) ||
-               _rk11->isSelected(addr & ~1) || _rp->isSelected(addr & ~1) ||
-               _rq->isSelected(addr & ~1) ||
+               _rp->isSelected(addr & ~1) || _rq->isSelected(addr & ~1) ||
                _swr->isSelected(addr & ~1);
     }
     uint16_t read(uint32_t addr) const override;
@@ -58,8 +54,7 @@ struct DevsPdp11 final : Devs {
     uint16_t peek(uint32_t addr) const;
     void write(uint32_t addr, uint16_t data) const override;
     // A byte write: a high byte keeps its odd address, except on the
-    // RK11, whose registers take the byte into the word, and the RH70,
-    // whose registers take each byte their own way.
+    // RH70, whose registers take each byte their own way.
     void writeByte(uint32_t addr, uint8_t data) const;
     // The vector an interrupt acknowledge reads; it drops that request.
     uint16_t vector() const override;
@@ -79,7 +74,6 @@ struct DevsPdp11 final : Devs {
 private:
     Dl11 *_dl11;
     Kw11l *_kw11l;
-    Rk11 *_rk11;
     Rp *_rp;
     Rq *_rq;
     Swr *_swr;
@@ -89,8 +83,6 @@ private:
     Device *select(uint32_t addr) const {
         if (_kw11l->isSelected(addr & ~1))
             return _kw11l;
-        if (_rk11->isSelected(addr & ~1))
-            return _rk11;
         if (_rp->isSelected(addr & ~1))
             return _rp;
         if (_rq->isSelected(addr & ~1))

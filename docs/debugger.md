@@ -135,21 +135,13 @@ alone; a reset clears only the device's own registers and pending interrupts.
   bit, which the terminal would have ignored. `I DL11 377` passes all 8 again.
 - **KW11-L** (DCJ11) — `debugger/pdp11/kw11l.cpp`: `KW11L`, the 60 Hz line clock at
   177546, which `I -KW11L` turns off and `I KW11L` on. Its interrupt is the CPU's #EVENT.
-- **RK11** (DCJ11) — `debugger/pdp11/rk11.cpp`: `RK11`, a disk controller at 177400
-  with eight RK05 drives, vector 220, which `I -RK11` turns off and `I RK11` on. The drives are
-  image files on the Teensy's SD card. `L dcj11/unix_v6.hex` loads a bootstrap and
-  mounts the slots of `unix_v6.dsk` beside it as rk0 up: 1024 blocks of 512 bytes for
-  a drum, then 6144 blocks a drive, the layout of TangConsoleDCJ11MEM's disk images,
-  and only that layout, with one to eight drives. `O rk1 pack.dsk` mounts a single
-  RK05 pack's file, up to 2494464 bytes, on a drive and `O rk1` unmounts it. [Unix V6](samples.md#unix-v6-on-the-dcj11) is
-  installed on that disk under a simulator.
 - **MSCP** (DCJ11) — `debugger/pdp11/rq.cpp`: `MSCP`, an RQDX3 disk controller at
   172150, vector 154, which `I -MSCP` turns off and `I MSCP` on; `debugger/pdp11/mscp.cpp` is
   the controller itself, which `test/test_mscp` runs on the host. Its four units,
   ra0-ra3, are image files on the SD card, each as large as its file, which the
   controller reports as the unit's size; `O ra0 disk.dsk` mounts one and `O ra0`
   unmounts it. `L x.hex` mounts `x.dsk` as ra0 and `x<n>.dsk` as ra<n> beside it, as
-  an image of any other size than the RK11's and the RH70's goes to the MSCP controller; the other
+  an image of any other size than the RH70's goes to the MSCP controller; the other
   controller's drives are unmounted. [2.11BSD](samples.md#211bsd-on-the-dcj11) boots
   from `L dcj11/bsd211.hex`.
 - **RH70** (DCJ11) — `debugger/pdp11/rp.cpp`: `RH70`, a Massbus disk controller at
@@ -158,8 +150,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
   the host. It addresses 22 bits. Its drives, hp0 and hp1, take image files of a whole
   RP06 pack, 174423040 bytes; `O hp0 pack.dsk` mounts one and `O hp0` unmounts it.
   `L x.hex` mounts `x.dsk` as hp0 and `x1.dsk` as hp1 beside it when `x.dsk` is that
-  size; the other controllers' drives are unmounted. `samples/dcj11/rh70.asm` writes
-  and reads back hp0's last block.
+  size; the MSCP controller's drives are unmounted. `samples/dcj11/rh70.asm` writes
+  and reads back hp0's last block. [Unix V6](samples.md#unix-v6-on-the-dcj11) boots from
+  `L dcj11/unix_v6.hex`.
 - **SWR** (DCJ11) — `debugger/pdp11/swr.h`: `SWR`, the console switch register at
   177570. `I SWR 173030` sets what it reads; that value, the default, starts Unix
   single-user.
@@ -270,7 +263,7 @@ boards' RAM disk sets write-back as it mounts, since its CPU cannot wait for the
 - `O cache back`: a written block stays in memory, dirty, and reaches the card
   when the CPU stops (the halt switch, a breakpoint, `S`), when a full set has
   to evict it, when its drive is unmounted, or on `O sync`. The controller's own
-  flush, after each CP/M sector or RK11, RH70 and MSCP command, writes nothing then,
+  flush, after each CP/M sector or RH70 and MSCP command, writes nothing then,
   so an OS `sync` followed by the halt switch still leaves everything on the
   card by the time the prompt returns. Power loss, a watchdog reboot or a reflash
   before the CPU stops loses the dirty blocks: use write-back for a session you
