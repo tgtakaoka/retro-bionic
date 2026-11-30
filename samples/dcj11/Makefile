@@ -4,7 +4,7 @@ ASM=asm
 
 # The samples and the two systems' boot loaders; their disks are
 # `make unix_v6` and `make bsd211`.
-all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rk11.hex rh70.hex unix_v6.hex bsd211.hex
+all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rh70.hex unix_v6.hex bsd211.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -27,9 +27,8 @@ CPUS = DCJ11
 # Unix V6 for L unix_v6.hex: the root, /usr/source and /usr/doc from
 # the V6 distribution tape, which v6-fetch.py downloads once into
 # $(V6)/, installed by v6-install.py typing V6's setup at the
-# simulator's console, in the slots the RK11 reads: 1024 blocks for a
-# drum, then 6144 blocks a drive from rk0. `make unix_v6` fetches and
-# installs.
+# simulator's console, on an RP06 pack where hp.c's partitions 0-2
+# start. `make unix_v6` fetches and installs.
 V6 ?= unix_v6.fetch
 V6FETCH = ../../debugger/pdp11/tools/v6-fetch.py
 V6INSTALL = ../../debugger/pdp11/tools/v6-install.py

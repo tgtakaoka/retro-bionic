@@ -16,7 +16,6 @@ using pdp11::Kw11l;
 using pdp11::InstPdp11;
 using pdp11::MemsDcj11;
 using pdp11::RegsPdp11;
-using pdp11::Rk11;
 using pdp11::Rp;
 using pdp11::Rq;
 
@@ -844,7 +843,7 @@ void PinsDcj11::setBreakInst(uint32_t addr) const {
 namespace {
 // The disks share IRQ1, level 5; the console has IRQ0.
 inline bool level5(uint8_t name) {
-    return name == Rk11::VECTOR || name == Rp::VECTOR || name == Rq::VECTOR;
+    return name == Rp::VECTOR || name == Rq::VECTOR;
 }
 }  // namespace
 
