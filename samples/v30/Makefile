@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm80 cpm80-sd
+.PHONY: clean distclean cpm80 cpm80-dsk
 
 # The samples and the CP/M 2.2 cold boot.
 all: mandelbrot_8080emu.hex cpm80.hex
@@ -25,15 +25,10 @@ cpm80.hex: cpm80.asm ../i8080/cpm80.hex
 # emulation unchanged.
 cpm80: cpm80.hex
 
-# `make cpm80-sd`, with a bench locked or the only one on USB and a V20
-# or V30 at its prompt, puts it in v30/ on its SD card with those disks,
-# for L to mount beside it; B: only onto a card without one, so files
-# saved there stay, unless NEWB=1.
-SD = ../../scripts/sample-sd.py
-CPUS = V20,V30
-cpm80-sd: cpm80 ../i8080/cpm80a.dsk ../i8080/cpm80b.dsk
-	$(SD) --cpu $(CPUS) cpm80.hex ../i8080/cpm80a.dsk $(if $(NEWB),,--keep) \
-	    ../i8080/cpm80b.dsk
+# `make cpm80-dsk` makes them with i8080's A: and B:, and `make -C ..
+# sync-sd CARD=<card> DISKS=1` puts them in v30/ on an SD card, for
+# L to mount beside the cold boot.
+cpm80-dsk: cpm80 ../i8080/cpm80a.dsk ../i8080/cpm80b.dsk
 
 ../i8080/cpm80a.dsk ../i8080/cpm80b.dsk:
 	$(MAKE) -C ../i8080 $(notdir $@)

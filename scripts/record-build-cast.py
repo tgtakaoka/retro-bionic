@@ -12,7 +12,8 @@ absolute host paths, which a cast must not show: each hit is printed
 and the exit status is 1.
 
     ../../scripts/record-build-cast.py msdos211_build_80c86.cast \\
-        'make msdos211 msdos211-sd' \\
+        'make msdos211-dsk' \\
+        '../../scripts/sample-sd.py --cpu 8086 msdos211.hex msdos211a.dsk msdos211c.dsk' \\
         '../../scripts/record-scenario.py msdos211_boot.scenario --nopace'
 """
 import os

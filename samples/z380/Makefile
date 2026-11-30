@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm80 cpm80-sd
+.PHONY: clean distclean cpm80 cpm80-dsk
 
 # The samples and the CP/M 2.2 cold boot.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex cpm80.hex
@@ -13,15 +13,10 @@ all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex cpm80.hex
 # B:. `make cpm80` makes the cold boot.
 cpm80: cpm80.hex
 
-# `make cpm80-sd`, with a bench locked or the only one on USB and a Z380
-# at its prompt, puts it in z380/ on its SD card with those disks, for L
-# to mount beside it; B: only onto a card without one, so files saved
-# there stay, unless NEWB=1.
-SD = ../../scripts/sample-sd.py
-CPUS = Z380
-cpm80-sd: cpm80 ../z180/cpm80a.dsk ../z80/cpm80b.dsk
-	$(SD) --cpu $(CPUS) cpm80.hex ../z180/cpm80a.dsk $(if $(NEWB),,--keep) \
-	    ../z80/cpm80b.dsk
+# `make cpm80-dsk` makes them with z180's A: and z80's B:, and
+# `make -C .. sync-sd CARD=<card> DISKS=1` puts them in z380/ on an SD
+# card, for L to mount beside the cold boot.
+cpm80-dsk: cpm80 ../z180/cpm80a.dsk ../z80/cpm80b.dsk
 
 ../z180/cpm80a.dsk:
 	$(MAKE) -C ../z180 $(notdir $@)

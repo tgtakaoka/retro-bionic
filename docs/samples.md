@@ -89,13 +89,13 @@ and `cpm80.hex` alone, offline. Then:
 
 ```sh
 cd samples/i8080
-make cpm80
-make cpm80-sd
+make cpm80-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 makes `cpm80.hex`, `cpm80a.dsk` and `cpm80b.dsk`, and puts them in `i8080/` on the SD
-card of the bench the session holds, once `probe` finds one of their boards at its prompt;
-B: only onto a card without one, so files saved there stay (`NEWB=1` replaces it).
+card mounted on the host; B: only onto a card without one, so files saved there stay
+(`DISKS=new` replaces it).
 `L i8080/cpm80.hex`, `R`, `G` boots to `A>`; `B>A:MBASIC FMANDEL` draws the set.
 
 **BDS C** (public domain, [bdsoft.com](https://www.bdsoft.com/resources/bdsc.html))
@@ -119,13 +119,13 @@ each draws the set.
 
 On a V20 or V30, `L v30/cpm80.hex` loads a native harness that enters 8080
 emulation at 1000:0000 with the 8080's cold boot, and mounts the 8080's disks, which
-`make cpm80-sd` in `samples/v30` puts beside it in `v30/`.
+`make cpm80-dsk` in `samples/v30` and `sync-sd` put beside it in `v30/`.
 [The same demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/v30/cpm80.cast) on the V30.
 
 ### On the Z80
 
 The Z80, NSC800 and KL5C80 boot `samples/i8080`'s cold boot and BIOS unchanged, from
-`z80/` with disks of their own: `make cpm80` and `make cpm80-sd` in `samples/z80` add
+`z80/` with disks of their own: `make cpm80-dsk` in `samples/z80` and `sync-sd` add
 HI-TECH C in user 2 of A: and Aztec's Z80 compiler, `CZ.COM`, in user 1, and in user 2
 of B: `imandel.c`, `fmandel.c` and `mandel.asm` in Z80 assembly.
 
@@ -147,9 +147,9 @@ the set.
 
 The Z180, HD64180S, Z280 and Z380 decode 16-bit ports, so `samples/z180` has their port
 routines (0140H, 0150H, `OUT (C)`); `make cpm80` there puts that BIOS on a copy of
-the Z80's A:, and `make cpm80-sd` puts it in `z180/` with the Z80's B:, for
+the Z80's A:, and `make cpm80-dsk` and `sync-sd` put it in `z180/` with the Z80's B:, for
 `L z180/cpm80.hex`. On the Z380, `L z380/cpm80.hex` boots the same disks, which
-`make cpm80-sd` in `samples/z380` puts beside it, with a cold boot that also writes 16
+`make cpm80-dsk` in `samples/z380` and `sync-sd` put beside it, with a cold boot that also writes 16
 to its address mask register, so its memory wraps at 64K as CP/M's programs expect.
 The Z80's demo on [the Z180](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80.cast), [the Z280](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z280/cpm80.cast) and
 [the Z380](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z380/cpm80.cast).
@@ -169,14 +169,13 @@ offline. It fetches `CPM.SYS` and the A: tools, such as `PIP.CMD`, `STAT.CMD` an
 
 ```sh
 cd samples/i8086
-make cpm86
-make cpm86-sd
+make cpm86-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 makes `cpm86.hex`, `cpm86a.dsk` and `cpm86b.dsk`, and puts them in `i8086/` on the SD
-card of the bench the session holds, once `probe` finds an 8086-family board at its
-prompt; B: only onto a card without one, so files saved there stay (`NEWB=1` replaces
-it). `L i8086/cpm86.hex` mounts both disks beside it; `R`, then `G` boots to `A>`.
+card mounted on the host; B: only onto a card without one, so files saved there stay
+(`DISKS=new` replaces it). `L i8086/cpm86.hex` mounts both disks beside it; `R`, then `G` boots to `A>`.
 DDT86's breakpoints and trace stop in the debugger, which owns INT 1-3.
 CP/M-86's CCP has no `SAVE`; DDT86's `W` writes back what `R` read, header and all, so
 `-RB:PROG.CMD`, a patch with `S` or `A`, then `-WB:PROG.CMD` keeps a loadable `.CMD`.
@@ -258,16 +257,15 @@ Then:
 
 ```sh
 cd samples/mc6809
-make nitros9     # the kernel and its disks; `make` alone builds the samples
-make nitros9-sd  # puts them in mc6809/ on the SD card of the 6809 bench
+make nitros9-dsk  # the kernel and its disks; `make` alone builds the samples
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1  # into mc6809/
 ```
 
 `make nitros9` makes `nitros9.s19`, the kernel track (Krn, KrnP2, Init and Boot at E000)
 with REL and the vectors at FF00, `nitros9d0.dsk`, /DD, an 8 MB `os9-8m` disk with
 `OS9Boot`, `CMDS`, `SYS` and the `startup`, and `nitros9d1.dsk`, /D1, an empty 4 MB
-`os9-4m` disk; `make nitros9-sd`, with the bench locked or the only one on USB and a 6809 at
-its prompt, puts them in `mc6809/` on its card, /D1 only onto a card without one so that files
-saved there stay (`NEWD1=1` replaces it). Memory from 0500 to DEFF is NitrOS-9's: the kernel
+`os9-4m` disk; `sync-sd` puts them in `mc6809/` on the card, /D1 only onto a card without
+one so that files saved there stay (`DISKS=new` replaces it). Memory from 0500 to DEFF is NitrOS-9's: the kernel
 region begins at the I/O page, DF00, so no page of it is ever handed out.
 `L mc6809/nitros9.s19`, `R`, then `G` boots to the shell prompt on the console, after the
 `startup` script's `setime`, which asks for the date and time.
@@ -279,8 +277,8 @@ boot on the MC68B09, a look around and fmandel in BASIC09, `scripts/record-scena
 the kernel and the modules with 6309 code (IOMan, RBF, SCF, `sc6850`, the drivers) take the
 native instructions, REL switches the chip to native mode, Init reports a 6309 system, and
 BASIC09 is its 6309 build.
-`cd samples/hd6309; make nitros9` makes its `nitros9.s19`, `nitros9d0.dsk` and
-`nitros9d1.dsk`, `make nitros9-sd` puts them in `hd6309/` on the card of an HD6309 bench,
+`cd samples/hd6309; make nitros9-dsk` makes its `nitros9.s19`, `nitros9d0.dsk` and
+`nitros9d1.dsk`, `sync-sd` puts them in `hd6309/` on the card,
 and `L hd6309/nitros9.s19`, `R`, `G` boots it;
 [`samples/hd6309/nitros9_hd6309.cast`](../samples/hd6309/nitros9_hd6309.cast) is its
 recording on the HD63C09.
@@ -305,13 +303,13 @@ of 1.3 converts floating constants wrongly, and CBASIC from
 
 ```sh
 cd samples/mc68000
-make cpm68k     # the system and its disks; `make` alone builds the samples and the BIOS
-make cpm68k-sd  # puts them in mc68000/ on the SD card of the 68000 bench
+make cpm68k-dsk  # the system and its disks; `make` alone builds the samples and the BIOS
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1  # into mc68000/
 ```
 
-`make cpm68k` makes `cpm68k.s19`, `cpm68ka.dsk` and `cpm68kb.dsk`; `make cpm68k-sd`, with the
-bench locked or the only one on USB and a 68000 at its prompt, puts them in `mc68000/` on its
-card, B: only onto a card without one so that files saved there stay (`NEWB=1` replaces it).
+`make cpm68k-dsk` makes `cpm68k.s19`, `cpm68ka.dsk` and `cpm68kb.dsk`; `sync-sd` puts them
+in `mc68000/` on the card, B: only onto a card without one so that files saved there stay
+(`DISKS=new` replaces it).
 A: and B: are 8 MB hd8 disks, which `L` mounts beside `cpm68k.s19`.
 `L mc68000/cpm68k.s19`, `R`, then `G` boots to `A>` on the MC68000, the MC68HC001 on its
 16-bit and 8-bit bus, the MC68008P and the MC68008FN. ILLEGAL stops in the debugger, which
@@ -337,7 +335,7 @@ files on the card, boots, runs the steps of [`cpm68k10.sub`](../samples/mc68000/
 at `A>` (LO68's `-UM68010` adds the BDOS's handler that runs such instructions as `MOVE from
 CCR`), and takes `CPM68010.SYS` off A: into `cpm68k.fetch/`; the Makefile then wraps it with
 the BIOS as `cpm68k10.s19` and copies A: and B: as `cpm68k10a.dsk` and `cpm68k10b.dsk`.
-`make cpm68k10-sd` puts the three on the card, and `L mc68000/cpm68k10.s19`, `R`, `G` boot
+`sync-sd` puts the three on the card, and `L mc68000/cpm68k10.s19`, `R`, `G` boot
 the MC68010 to `A>`, where AS68 and Alcyon C run.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k10_build_mc68000p.cast)
 on the MC68000P10, with the long silences cut, runs it all from the host shell: make builds
@@ -381,12 +379,12 @@ writes the FAT12 images, and lists, reads and adds to them.
 Microsoft's files stay out of the repository: `make msdos200` downloads them once with
 `debugger/i8086/tools/msdos-fetch.py` into `samples/i8086/msdos.fetch/`, pinned to a
 commit and checked by sha256, and builds `msdos200.hex` and the disks with them;
-`make msdos200-sd` puts them in `i8086/` on the card, B: only onto a card without one:
+`sync-sd` puts them in `i8086/` on the card, B: only onto a card without one:
 
 ```sh
 cd samples/i8086
-make msdos200
-make msdos200-sd
+make msdos200-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 `msdos200.hex` is the ROM BIOS under
@@ -425,10 +423,9 @@ SYSIMES.OBJ the board assembled.
 
 ```sh
 cd samples/i8086
-make msdos200-sd             # the card needs 2.0's A: and C:
+make msdos200-dsk            # the card needs 2.0's A: and C: (sync-sd)
 ../../scripts/bionic-bench.py lock bench1
-make msdos211                # builds on the board, then the system and its disks
-make msdos211-sd             # onto the card
+make msdos211-dsk            # builds on the board, then the system and its disks
 ```
 
 `make msdos211` fetches the sources first, pinned and checked by sha256
@@ -503,13 +500,12 @@ DRI's files stay out of the repository: `make cpm8000` downloads
 
 ```sh
 cd samples/z8002
-make cpm8000
-make cpm8000-sd
+make cpm8000-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
-`make cpm8000-sd`, with the Z8002's bench locked or the only one on USB, puts them in
-`z8002/` on its SD card, B: only onto a card without one, so files saved there stay,
-unless `NEWB=1`; or copy them there by hand. `L z8002/cpm8002.hex` mounts both disks
+`sync-sd` puts them in `z8002/` on the card, B: only onto a card without one, so files
+saved there stay, unless `DISKS=new`. `L z8002/cpm8002.hex` mounts both disks
 beside it; `R`, then `G` boots to `A>`. A: is an 8 MB `hd8` with DRI's tools, B: one
 with `imandel.c` and `fmandel.c`. `make` alone builds the samples and the BIOSes, `make clean` removes
 what it built, and `make distclean` everything not in the repository, and nothing that
@@ -546,15 +542,14 @@ of Kontron's port, compiled on the board by DRI's compiler, with the same BIOS t
 With the Z8002's bench locked, or the only one on USB,
 
 ```sh
-make pcpm8000
-make pcpm8000-sd
+make pcpm8000-dsk
 ```
 
 fetches the sources and makes a build disk, the sources, patched by
 [`debugger/z8000/tools/pcpm8000-build.py`](../debugger/z8000/tools/pcpm8000-build.py),
 with the compiler and assembler; boots 1.1 on that disk alone, compiles there, in
 about five minutes, checks the objects against the known build, and links the kernel;
-`make pcpm8000-sd` puts it and its disks on the card. Its A: and B: are 1.1's.
+`sync-sd` puts it and its disks on the card. Its A: and B: are 1.1's.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000_build.cast)
 of the build on the Z8002, from the host shell, booting the result at its end, recorded in
 `samples/z8002` by
@@ -573,8 +568,8 @@ the system runs nonsegmented in segment 0, traps enter segmented, and each progr
 debugger's split I/D device (see [docs/arch/z8000.md](arch/z8000.md)). In `samples/z8001`,
 
 ```sh
-make cpm8000
-make cpm8000-sd
+make cpm8000-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 makes and puts on the card `z8001/cpm8001.hex`, `cpm8001a.dsk` with DRI's tools and
@@ -594,12 +589,11 @@ Z8001 itself and linked with the same BIOS through
 the only one on USB,
 
 ```sh
-make pcpm8000
-make pcpm8000-sd
+make pcpm8000-dsk
 ```
 
 boots 1.1 on a build disk alone, compiles there, checks the objects against the known
-build, and links the kernel; `make pcpm8000-sd` puts it and its disks, 1.1's, on the card.
+build, and links the kernel; `sync-sd` puts it and its disks, 1.1's, on the card.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000_build.cast)
 of the build on the Z8001, from the host shell, booting the result at its end, recorded in
 `samples/z8001` by
@@ -636,14 +630,13 @@ block on the simulator's RP06 alone.
 
 ```sh
 cd samples/dcj11
-make unix_v6
-make unix_v6-sd
+make unix_v6-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 does all of it in under a minute, and puts `unix_v6.hex` and the image in `dcj11/` on
-the SD card of the bench the session holds, once `probe` finds a DCJ11 at its prompt.
-The disk holds the user's files too, so it goes only onto a card without one; `NEWB=1`
-replaces it.
+the SD card mounted on the host. The disk holds the user's files too, so it goes only
+onto a card without one; `DISKS=new` replaces it.
 
 `L dcj11/unix_v6.hex`, `R`, `G`, Enter, then `unix` at the bootstrap's `@` boots single-user to `#`; `stty
 -lcase` makes the console lower-case. `/usr/mandel` holds
@@ -688,12 +681,12 @@ disk.
 
 ```sh
 cd samples/dcj11
-make unix_v7
-make unix_v7-sd
+make unix_v7-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 does it in about a minute, and puts `unix_v7.hex` and the image in `dcj11/` on the
-card as `make unix_v6-sd` does V6's, kept likewise unless `NEWB=1`.
+card as for V6, kept likewise unless `DISKS=new`.
 
 `L dcj11/unix_v7.hex`, `R`, `G`: the boot block reads the name of the file to load,
 without a prompt; `boot` loads `/boot`, which prompts `: `, and `hp(0,0)unix` boots
@@ -736,12 +729,12 @@ installed disk.
 
 ```sh
 cd samples/dcj11
-make bsd211
-make bsd211-sd
+make bsd211-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
 ```
 
 does it in a few minutes, and puts `bsd211.hex` and the image in `dcj11/` on the card as
-`make unix_v6-sd` does V6's, kept likewise unless `NEWB=1`.
+for V6, kept likewise unless `DISKS=new`.
 Plain `make` builds the samples and the loaders alone, offline; `make clean` undoes it,
 and `make distclean` removes the disks, the tapes and the simulator.
 
@@ -826,6 +819,37 @@ to the on-chip serial port. That traffic shares the debugger console, so whateve
 goes to the running program and its output comes straight back at you. The second USB serial
 port is not involved; it is the software HALT (see [build.md](build.md)), which is how you
 stop the program afterwards.
+
+## Putting them on an SD card
+
+`L` loads an image from the board's SD card and `F` lists it, one folder
+per sample directory: `L i8080/mandelbrot.hex`. With the card mounted on
+the host,
+
+```sh
+cd samples
+make sync-sd CARD=/run/media/$USER/BENCH2
+```
+
+copies every directory's `.hex`, `.s19`, `.s28` and `.s37` images, the
+vintage ROMs and the boot images `make <os>-dsk` built included, into its
+folder on the card. It writes only the images that differ. `DELETE=1` also
+deletes everything else in those folders, sources, casts, `bench/` and the
+images `samples/` no longer has, but keeps their `.dsk` disks and the boot
+images, which the directory's `.gitignore` names; the card's other folders
+and files stay. Listings, casts, scenarios, `bench/` and downloads
+stay on the host. `CARD` has to be the mount point of a vfat card under
+`/run/media` or `/media`; anything else is refused.
+
+`DISKS=1` also copies the operating systems' `.dsk` images that are built,
+including the ones a directory shares with another (`v30/cpm80a.dsk` is
+`i8080/cpm80a.dsk`). It copies only the disks the card doesn't have, so a
+user disk with saved files is never overwritten; `DISKS=new` also replaces
+the disks that differ, user disks included.
+
+`make` in `samples/` lists these targets and every directory's `<os>-dsk`.
+The build casts were recorded when `make <os>-sd` put a system on the
+bench's card over USB, as `scripts/sample-sd.py` still does.
 
 ## Why Mandelbrot
 

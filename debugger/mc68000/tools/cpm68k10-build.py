@@ -12,7 +12,7 @@ the BDOS's handler for it. No host linker reads CPMLIB, so the link runs
 on the bench the bench tools pick: BIONIC_BENCH, the one the session
 holds (scripts/bionic-bench.py lock NAME) or the only one on USB, where
 an MC68000, an MC68008P or an MC68008FN must answer. The script puts
-cpm68k.s19 and the disks on the card as `make cpm68k-sd` does, boots
+cpm68k.s19 and the disks on the card with sample-sd.py, boots
 CP/M-68K and runs samples/mc68000/cpm68k10_build.scenario, the steps of
 cpm68k10.sub at A>, then copies A: back and takes CPM68010.SYS off it
 into FETCHED/, for the Makefile's cpm68k10.s19. A minute or two.
