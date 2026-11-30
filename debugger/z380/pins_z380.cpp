@@ -572,7 +572,7 @@ const Signals *readPush(const Signals *s, int &i, int last, bool extended,
         seen |= 1 << off;
         pc |= static_cast<uint32_t>(byte[k]) << (off * 8);
     }
-    if (seen != (1 << size) - 1)
+    if (seen != (1U << size) - 1)
         return nullptr;
     frame.valid = true;
     frame.pc = pc;
