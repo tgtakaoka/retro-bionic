@@ -151,8 +151,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
   RP06 pack, 174423040 bytes; `O hp0 pack.dsk` mounts one and `O hp0` unmounts it.
   `L x.hex` mounts `x.dsk` as hp0 and `x1.dsk` as hp1 beside it when `x.dsk` is that
   size; the MSCP controller's drives are unmounted. `samples/dcj11/rh70.asm` writes
-  and reads back hp0's last block. [Unix V6](samples.md#unix-v6-on-the-dcj11) boots from
-  `L dcj11/unix_v6.hex`.
+  and reads back hp0's last block. [Unix V6](samples.md#unix-v6-on-the-dcj11) and
+  [Unix V7](samples.md#unix-v7-on-the-dcj11) boot from `L dcj11/unix_v6.hex` and
+  `L dcj11/unix_v7.hex`.
 - **SWR** (DCJ11) — `debugger/pdp11/swr.h`: `SWR`, the console switch register at
   177570. `I SWR 173030` sets what it reads; that value, the default, starts Unix
   single-user.

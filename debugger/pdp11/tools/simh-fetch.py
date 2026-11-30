@@ -4,9 +4,9 @@
     debugger/pdp11/tools/simh-fetch.py DIR
 
 Clones open-simh at a pinned commit into DIR/open-simh/ and builds its
-PDP-11 simulator, DIR/open-simh/BIN/pdp11, which v6-install.py and
-bsd211-install.py run the installations on; cmake and a C compiler do
-that. Writes DIR/.fetched when done.
+PDP-11 simulator, DIR/open-simh/BIN/pdp11, which v6-install.py,
+v7-install.py and bsd211-install.py run the installations on; cmake and
+a C compiler do that. Writes DIR/.fetched when done.
 """
 import os
 import subprocess

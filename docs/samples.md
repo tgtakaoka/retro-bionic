@@ -54,6 +54,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 | [NitrOS-9 Level 1](#nitros-9-on-the-6809) | MC6809, MC6809E, HD6309, HD6309E | `mc6809/nitros9.s19` | /DD and /D1, RAM disk at DF10 | [MC6809](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast) |
 | NitrOS-9 Level 1, 6309 build | HD6309, HD6309E | `hd6309/nitros9.s19` | /DD and /D1, RAM disk at DF10 | [HD6309](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast) |
 | [Unix V6](#unix-v6-on-the-dcj11) | DCJ11 | `dcj11/unix_v6.hex` | hp0, RH70 | [V6](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast) |
+| [Unix V7](#unix-v7-on-the-dcj11) | DCJ11 | `dcj11/unix_v7.hex` | hp0, RH70 | [V7](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast) |
 | [2.11BSD](#211bsd-on-the-dcj11) | DCJ11 | `dcj11/bsd211.hex` | ra0, MSCP | [2.11BSD](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast) |
 
 ## CP/M 2.2 on the 8080
@@ -658,6 +659,54 @@ drops it, as the terminal of the time did.
 shows `fmandel.s` and `dmandel.c`, and `as` and `cc` build them, `mv` naming each
 `a.out` (neither has `-o`), which draws the set, `time` telling how long it took; the
 compile is cut.
+
+## Unix V7 on the DCJ11
+
+[`samples/dcj11/unix_v7.asm`](../samples/dcj11/unix_v7.asm) is the RP06 bootstrap: it
+reads drive 0's first block into memory and runs it. `L dcj11/unix_v7.hex` loads it and
+mounts `dcj11/unix_v7.dsk` beside it as hp0 on the debugger's RH70 (see
+[I/O devices](debugger.md#io-devices)), the Massbus controller V7's `hp` driver runs.
+V7 takes the DCJ11 for an 11/70, whose 22-bit memory management it has, so the
+kernel is the separate I/D one and the RH70 reaches all of memory. V7 also wants the
+KW11-L line clock, which the board emulates.
+
+The system is not in the repository. `debugger/pdp11/tools/v7-fetch.py` downloads
+Keith Bostic's V7 distribution tape from [TUHS](https://www.tuhs.org/Archive/Distributions/Research/Keith_Bostic_v7/)
+into `samples/dcj11/unix_v7.fetch/` and checks its sha256; the tape is distributed
+under [Caldera's license](https://www.tuhs.org/Archive/Caldera-license.pdf) for ancient
+UNIX. `v7-install.py` installs it under the simulator V6's install uses, as V7's
+setup document has it, on an 11/45 with an RP06, as the tape's standalone programs
+load on an 11/45 and not on an 11/70: `mkfs` and `restor` put the root on the pack,
+`/usr` goes on the rest of it from the tape's second dump, and the boot block goes
+to block 0. It builds `/unix` with the `hp` driver alone, the board's disk, and two
+changes to `machdep.c`: the memory sizing stops below 2 MB, as V7 counts memory in 64-byte
+clicks in an `int`, which overflows past that, and the board has 4 MB, and the
+11/70's UNIBUS map, which the board has not, is left alone. root's password is
+emptied, and `samples/arith`'s `fmandel.c` goes into `/usr/mandel`. Then it boots
+the disk from its block 0 on an 11/70 with 4 MB, takes it to multi-user, logs in as
+root and runs `fmandel`. No tape is emulated on the board: it boots the installed
+disk.
+
+```sh
+cd samples/dcj11
+make unix_v7
+make unix_v7-sd
+```
+
+does it in about a minute, and puts `unix_v7.hex` and the image in `dcj11/` on the
+card as `make unix_v6-sd` does V6's, kept likewise unless `NEWB=1`.
+
+`L dcj11/unix_v7.hex`, `R`, `G`: the boot block reads the name of the file to load,
+without a prompt; `boot` loads `/boot`, which prompts `: `, and `hp(0,0)unix` boots
+the kernel single-user to `#`, the console in upper case until `stty -lcase`. `^D`
+runs `/etc/rc` to `login:`; `root` has no password. In `/usr/mandel`,
+`cc fmandel.c; a.out` draws the set on the FP11, its `float`s worked in double
+precision, as K&R C does.
+[A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast):
+`U` uploads the bootstrap and `O` mounts the pack as hp0, `boot` and `hp(0,0)unix`
+bring V7 up single-user, `^D` takes it to multi-user and root logs in; in
+`/usr/mandel` `cat` shows `fmandel.c` and `cc` builds it, `a.out` drawing the set and
+`time` telling how long it took. The kernel's load and the compile are cut.
 
 ## 2.11BSD on the DCJ11
 

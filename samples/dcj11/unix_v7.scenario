@@ -1,0 +1,77 @@
+# Scenario for scripts/record-scenario.py: Unix V7 on the DCJ11, from the
+# RH70's RP06 pack on the SD card (docs/samples.md, "Unix V7 on the DCJ11").
+# U uploads the RP06 bootstrap and O mounts dcj11/unix_v7.dsk as hp0; the
+# boot block loads /boot, which brings /unix up single-user, ^D goes on
+# to multi-user and root logs in; in /usr/mandel V7's cc builds
+# fmandel.c, which draws the set on the FP11.
+#
+# The line is masked to 7 bits for the recording, as for V6. Addresses
+# are octal, the target's radix.
+#
+# Starts from the installed disk (make unix_v7.dsk) freshly synced onto
+# the card: the run leaves a.out in /usr/mandel.
+
+setup I DL11 177
+
+key ?
+pace 2.0
+
+# U uploads the bootstrap and O mounts the pack; the listing shows the
+# mount and the cache.
+key R
+upload samples/dcj11/unix_v7.hex
+type O
+wait Disk?
+command hp0 dcj11/unix_v7.dsk
+type O
+wait Disk?
+command
+pace 2.0
+key R
+pace 1.0
+
+# The bootstrap reads block 0, which reads the name of the file to load
+# without a prompt: boot loads /boot, whose : prompt takes the kernel.
+# Keys typed while /boot starts are lost, so it is given a moment.
+type G 5\r
+pace 3.0
+type boot\r
+waitfor 30 :
+pace 2.0
+type hp(0,0)unix\r
+waitfor 60 #
+pace 1.5
+type stty -lcase\r
+waitfor 10 #
+
+# ^D runs /etc/rc to login:, and root has no password.
+type \x04
+waitfor 120 login:
+pace 1.0
+type root\r
+waitfor 60 #
+pace 1.5
+type cd /usr/mandel\r
+waitfor 10 #
+pace 2.0
+
+# V7's cc, its floats worked in double precision as K&R C does; time
+# tells how long the set took.
+type cat fmandel.c\r
+waitfor 30 #
+pace 3.0
+type cc fmandel.c\r
+waitfor 300 #
+type time a.out\r
+waitfor 300 real
+waitfor 10 #
+pace 3.0
+
+# The disk written out, then the halt.
+type sync\r
+waitfor 10 #
+type sync\r
+waitfor 10 #
+pace 1.0
+halt
+teardown I DL11 377
