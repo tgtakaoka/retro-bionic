@@ -6,19 +6,28 @@ namespace debugger {
 namespace pdp11 {
 
 Disk::Mounted DisksPdp11::mount(const char *name, const char *path) {
-    const auto mounted = _rk11->mount(name, path);
+    auto mounted = _rk11->mount(name, path);
+    if (mounted == MOUNT_NO_UNIT)
+        mounted = _rp->mount(name, path);
     return mounted == MOUNT_NO_UNIT ? _rq->mount(name, path) : mounted;
 }
 
 bool DisksPdp11::unmount(const char *name) {
-    return _rk11->unmount(name) || _rq->unmount(name);
+    return _rk11->unmount(name) || _rp->unmount(name) || _rq->unmount(name);
 }
 
-// An RK05 pack or a slotted image goes on the RK11, any other on the
-// MSCP controller, and the other's units are cleared.
+// An RK05 pack or a slotted image goes on the RK11, an RP06 pack on the
+// RH70, any other on the MSCP controller, and the others' units are
+// cleared.
 void DisksPdp11::mountBeside(const char *path) {
     _rk11->mountBeside(path);
     if (_rk11->anyMounted()) {
+        _rp->unmountAll();
+        _rq->unmountAll();
+        return;
+    }
+    _rp->mountBeside(path);
+    if (_rp->anyMounted()) {
         _rq->unmountAll();
     } else {
         _rq->mountBeside(path);
@@ -26,12 +35,14 @@ void DisksPdp11::mountBeside(const char *path) {
 }
 
 void DisksPdp11::printDrives() const {
-    if (!_rk11->anyMounted() && !_rq->anyMounted()) {
+    if (!_rk11->anyMounted() && !_rp->anyMounted() && !_rq->anyMounted()) {
         cli.println("  no disk mounted");
         return;
     }
     if (_rk11->anyMounted())
         _rk11->printDrives();
+    if (_rp->anyMounted())
+        _rp->printDrives();
     if (_rq->anyMounted())
         _rq->printDrives();
 }
@@ -40,13 +51,15 @@ DevsPdp11::DevsPdp11(const Mems *dma)
     : _dl11(new Dl11()),
       _kw11l(new Kw11l()),
       _rk11(new Rk11(dma)),
+      _rp(new Rp(dma)),
       _rq(new Rq(dma)),
       _swr(new Swr()),
-      _disks(new DisksPdp11(_rk11, _rq)),
+      _disks(new DisksPdp11(_rk11, _rp, _rq)),
       _system(dma != nullptr) {
     _dl11->setBaseAddr(DL11_BASE);
     _kw11l->setBaseAddr(KW11L_BASE);
     _rk11->setBaseAddr(RK11_BASE);
+    _rp->setBaseAddr(RP_BASE);
     _rq->setBaseAddr(RQ_BASE);
 }
 
@@ -55,6 +68,7 @@ DevsPdp11::~DevsPdp11() {
     delete _dl11;
     delete _kw11l;
     delete _rk11;
+    delete _rp;
     delete _rq;
     delete _swr;
 }
@@ -63,6 +77,7 @@ void DevsPdp11::reset() {
     _dl11->reset();
     _kw11l->reset();
     _rk11->reset();
+    _rp->reset();
     _rq->reset();
 }
 
@@ -70,6 +85,7 @@ void DevsPdp11::begin() {
     enableDevice(_dl11);
     _kw11l->enable(_system);
     _rk11->enable(_system);
+    _rp->enable(_system);
     _rq->enable(_system);
     _swr->enable(_system);
 }
@@ -81,6 +97,7 @@ Disk *DevsPdp11::disk() const {
 bool DevsPdp11::loopDevices() {
     _kw11l->loop();
     _rk11->loop();
+    _rp->loop();
     _rq->loop();
     return _dl11->loop();
 }
@@ -99,6 +116,10 @@ void DevsPdp11::write(uint32_t addr, uint16_t data) const {
 
 void DevsPdp11::writeByte(uint32_t addr, uint8_t data) const {
     const auto dev = select(addr);
+    if (dev == _rp) {
+        _rp->writeByte(addr, data);
+        return;
+    }
     if (dev != _rk11) {
         dev->write(addr, data);
         return;
@@ -119,6 +140,10 @@ uint16_t DevsPdp11::vector(uint_fast8_t level) const {
             _rk11->acknowledge();
             return Rk11::VECTOR;
         }
+        if (_rp->requesting()) {
+            _rp->acknowledge();
+            return Rp::VECTOR;
+        }
         if (_rq->requesting()) {
             _rq->acknowledge();
             return Rq::VECTOR;
@@ -128,7 +153,8 @@ uint16_t DevsPdp11::vector(uint_fast8_t level) const {
 }
 
 bool DevsPdp11::requesting(uint_fast8_t level) const {
-    return level == 5 && (_rk11->requesting() || _rq->requesting());
+    return level == 5 &&
+           (_rk11->requesting() || _rp->requesting() || _rq->requesting());
 }
 
 Device *DevsPdp11::parseDevice(const char *name) const {
@@ -138,6 +164,8 @@ Device *DevsPdp11::parseDevice(const char *name) const {
         return _kw11l;
     if (_system && strcasecmp(name, _rk11->name()) == 0)
         return _rk11;
+    if (_system && strcasecmp(name, _rp->name()) == 0)
+        return _rp;
     if (_system && strcasecmp(name, _rq->name()) == 0)
         return _rq;
     if (_system && strcasecmp(name, _swr->name()) == 0)
@@ -148,7 +176,8 @@ Device *DevsPdp11::parseDevice(const char *name) const {
 // I dev turns the line clock, a disk or the switches on, and the console
 // stays as it is; the DL11 is the only console.
 void DevsPdp11::enableDevice(Device *dev) {
-    if (dev == _kw11l || dev == _rk11 || dev == _rq || dev == _swr) {
+    if (dev == _kw11l || dev == _rk11 || dev == _rp || dev == _rq ||
+            dev == _swr) {
         dev->enable(true);
         return;
     }
@@ -160,6 +189,7 @@ void DevsPdp11::printDevices() const {
     if (_system) {
         printDevice(_kw11l);
         printDevice(_rk11);
+        printDevice(_rp);
         printDevice(_rq);
         printDevice(_swr);
     }

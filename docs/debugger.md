@@ -149,9 +149,17 @@ alone; a reset clears only the device's own registers and pending interrupts.
   ra0-ra3, are image files on the SD card, each as large as its file, which the
   controller reports as the unit's size; `O ra0 disk.dsk` mounts one and `O ra0`
   unmounts it. `L x.hex` mounts `x.dsk` as ra0 and `x<n>.dsk` as ra<n> beside it, as
-  an image of any other size than the RK11's goes to the MSCP controller; the other
+  an image of any other size than the RK11's and the RH70's goes to the MSCP controller; the other
   controller's drives are unmounted. [2.11BSD](samples.md#211bsd-on-the-dcj11) boots
   from `L dcj11/bsd211.hex`.
+- **RH70** (DCJ11) — `debugger/pdp11/rp.cpp`: `RH70`, a Massbus disk controller at
+  176700, vector 254, with two RP06 drives, which `I -RH70` turns off and `I RH70` on;
+  `debugger/pdp11/rh70.cpp` is the controller itself, which `test/test_rh70` runs on
+  the host. It addresses 22 bits. Its drives, hp0 and hp1, take image files of a whole
+  RP06 pack, 174423040 bytes; `O hp0 pack.dsk` mounts one and `O hp0` unmounts it.
+  `L x.hex` mounts `x.dsk` as hp0 and `x1.dsk` as hp1 beside it when `x.dsk` is that
+  size; the other controllers' drives are unmounted. `samples/dcj11/rh70.asm` writes
+  and reads back hp0's last block.
 - **SWR** (DCJ11) — `debugger/pdp11/swr.h`: `SWR`, the console switch register at
   177570. `I SWR 173030` sets what it reads; that value, the default, starts Unix
   single-user.
@@ -262,7 +270,7 @@ boards' RAM disk sets write-back as it mounts, since its CPU cannot wait for the
 - `O cache back`: a written block stays in memory, dirty, and reaches the card
   when the CPU stops (the halt switch, a breakpoint, `S`), when a full set has
   to evict it, when its drive is unmounted, or on `O sync`. The controller's own
-  flush, after each CP/M sector or RK11 and MSCP command, writes nothing then,
+  flush, after each CP/M sector or RK11, RH70 and MSCP command, writes nothing then,
   so an OS `sync` followed by the halt switch still leaves everything on the
   card by the time the prompt returns. Power loss, a watchdog reboot or a reflash
   before the CPU stops loses the dirty blocks: use write-back for a session you
