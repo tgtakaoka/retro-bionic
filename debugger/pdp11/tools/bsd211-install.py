@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install 2.11BSD from its distribution tape onto an MSCP disk image.
 
-    debugger/pdp11/tools/bsd211-install.py [--net] PDP11 TAPE IMAGE [FILE...]
+    debugger/pdp11/tools/bsd211-install.py PDP11 TAPE IMAGE [FILE...]
 
 Runs open-simh's PDP11 (simh-fetch.py's), an 11/73 with 4 MB, an RQDX3 with an RD54 and a
 TS11 holding TAPE (bsd211-fetch.py's), and types the installation at
@@ -10,11 +10,7 @@ of 15884 blocks, a swap of 16720, the rest /usr), mkfs, the root from
 the tape, the boot block, /usr and the sources by tar, the mounts in
 /etc/fstab, and /etc/dtab cut to the MSCP controller, the one device
 the kernel is to look for. Each FILE goes into /usr/root, from a tar on
-a second tape. With --net the kernel the board boots is BIONIC, built
-from the sources with TCP/IP and SLIP, GENERIC staying as /genunix,
-and the system comes up on the network over the SLIP line, which dtab
-lists too, its clock set by ntp, in JST. Then boots the disk from its
-block 0 as the board will,
+a second tape. Then boots the disk from its block 0 as the board will,
 to the single-user prompt, and halts. IMAGE is the RD54's 311200
 blocks; IMAGE.log is the console's transcript, which goes to stdout
 too.
@@ -71,68 +67,8 @@ class Tee:
 ROOT_BLOCKS = 15884
 SWAP_BLOCKS = 16720
 
-# The SLIP link: the board's second DL11 (176500, vector 300, tty unit 1)
-# to the host, where scripts/bionic-slirp.py routes it through libslirp.
-ADDRESS = '10.211.0.2'
-GATEWAY = '10.211.0.1'
-NAMESERVER = '8.8.8.8'
-HOSTNAME = 'pdp11.home.arpa'
-ZONE = 'Japan'  # JST, UTC+9
-# GENERIC's settings BIONIC changes: the J11's CPU type, TCP/IP with one
-# SLIP line, a second DL11, ptys for telnetd, and none of the drivers the
-# board lacks, which would overflow the kernel's text.
-BIONIC = (('IDENT', 'BIONIC'), ('PDP11', '73'), ('NKL', '2'),
-          ('INET', 'YES'), ('NSL', '1'), ('NPTY', '8'), ('SOFUB_MAP', 'NO'),
-          ('NHK', '0'), ('NRK', '0'), ('NRL', '0'), ('NXPC', '0'),
-          ('NXPD', '0'), ('NHT', '0'), ('NTM', '0'), ('AVIVTM', 'NO'),
-          ('NTS', '0'), ('NTMSCP', '0'), ('NTMS', '0'))
-
-
-
-def install_net(sh, mark):
-    """BIONIC as /unix and the network over the SLIP line."""
-    # One setting a line: the console takes no more than 256 characters.
-    sh(b'cd /sys/conf; cp GENERIC BIONIC')
-    for k, v in BIONIC:
-        sh(b'sed -e "s/^%s[ \t][ \t]*[^ \t]*/%s\t\t%s/" BIONIC > B; mv B BIONIC'
-           % (k.encode(), k.encode(), v.encode()))
-    sh(b'./config BIONIC; cd ../BIONIC; make > make.log 2>&1; tail -3 make.log',
-       timeout=3600)
-    sh(b'size unix netnix')
-    sh(b'cp /unix /genunix; cp unix netnix /; cd /')
-    mark('BIONIC kernel built')
-    # The board emulates the console, the line clock, the MSCP disk and
-    # the SLIP line, so autoconfig is to look for those alone.
-    sh(b'grep "^ra" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
-    sh(b'echo "cn\t1 176500 300\t5\tcnrint\tcnxint\t# dl-11, SLIP" '
-       b'>> /etc/dtab')
-    sh(b'cat /etc/dtab')
-    sh(b'cd /dev; ./MAKEDEV dl1 pty0 > /dev/null 2>&1; cd /')
-    # netstart brings sl0 up on the SLIP line, with the host as the
-    # default route; then /etc/rc sets the clock, which the board lacks,
-    # with ntp.
-    sh(b'sed -e "s/^ntp=NO/ntp=YES/" /etc/rc.conf > /tmp/r; '
-       b'mv /tmp/r /etc/rc.conf')
-    for line in (f'hostname={HOSTNAME}', f'address={ADDRESS}',
-                 f'gateway={GATEWAY}'):
-        sh(f'echo "{line}" >> /etc/rc.conf'.encode())
-    sh(f'cp /usr/share/zoneinfo/{ZONE} /etc/localtime'.encode())
-    sh(b"sed -e 's|ifconfig $interface inet netmask $netmask $address up|"
-       b"ifconfig sl0 inet $address $gateway -arp up >/dev/console 2>\\&1; "
-       b"slattach /dev/ttyl1 9600|' /etc/netstart > /tmp/n")
-    sh(b'mv /tmp/n /etc/netstart; grep sl0 /etc/netstart')
-    sh(f'echo "{ADDRESS} {HOSTNAME} pdp11" >> /etc/hosts'.encode())
-    sh(f'echo "{GATEWAY} host.home.arpa host" >> /etc/hosts'.encode())
-    sh(b'echo "domain home.arpa" > /etc/resolv.conf')
-    sh(f'echo "nameserver {NAMESERVER}" >> /etc/resolv.conf'.encode())
-    # telnetd and the other tcpd services answer the host.
-    sh(f'echo "ALL: {GATEWAY}" >> /etc/hosts.allow'.encode())
-
 
 def main(argv):
-    net = argv[:1] == ['--net']
-    if net:
-        argv = argv[1:]
     if len(argv) < 3:
         sys.exit(__doc__)
     pdp11, tape, image = argv[:3]
@@ -302,13 +238,10 @@ set dz disable
         sh(b'mkdir ' + HOME.encode() + b'; cd ' + HOME.encode() +
            b'; mt rew; tar xpbf 20 /dev/rmt12; ls -l; cd /')
         mark(f'{len(files)} file(s) in {HOME}')
-    if net:
-        install_net(sh, mark)
-    else:
-        # The board emulates the console, the line clock and the MSCP
-        # disk, so autoconfig is to look for that disk alone.
-        sh(b'grep "^ra" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
-        sh(b'cat /etc/dtab')
+    # The board emulates the console, the line clock and the MSCP disk,
+    # so autoconfig is to look for that disk alone.
+    sh(b'grep "^ra" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
+    sh(b'cat /etc/dtab')
     sh(b'umount /dev/ra0g; sync; sync')
     c.sendline(b'halt')
     c.expect(rb'sim> ', timeout=120)

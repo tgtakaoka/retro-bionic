@@ -1,7 +1,6 @@
 #ifndef __DL11_H__
 #define __DL11_H__
 
-#include <Stream.h>
 #include "uart_base.h"
 
 namespace debugger {
@@ -18,12 +17,7 @@ namespace pdp11 {
  * `I DL11 377` passes all 8 again; any other number is the base address.
  */
 struct Dl11 final : UartBase {
-    // The console.
     Dl11();
-    // A line on |line|, as 2.11BSD's SLIP line: a byte is taken only once
-    // the program read the last, so the USB holds the rest and none is
-    // lost.
-    Dl11(const char *name, Stream &line, uint8_t rxVec, uint8_t txVec);
 
     const char *name() const override;
     const char *description() const override;
@@ -39,8 +33,6 @@ struct Dl11 final : UartBase {
     uint16_t acknowledge();
 
 private:
-    const char *const _name;
-    Stream *const _line;  // nullptr on the console
     bool _rxDone;
     bool _rxIe;
     bool _rxRequest;
@@ -61,7 +53,6 @@ private:
 
     void resetUart() override;
     void loopUart() override;
-    void loopLine();
     void negateIntreq(uint8_t name) override;
     void requestRx();
     void cancelRx();
