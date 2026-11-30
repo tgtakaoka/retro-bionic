@@ -141,8 +141,8 @@ alone; a reset clears only the device's own registers and pending interrupts.
   the host. It addresses 22 bits. Its drives, hp0 and hp1, take image files of a whole
   RP06 pack, 174423040 bytes; `O hp0 pack.dsk` mounts one and `O hp0` unmounts it.
   `L x.hex` mounts `x.dsk` as hp0 and `x1.dsk` as hp1 beside it. `samples/dcj11/rh70.asm`
-  writes and reads back hp0's last block. [Unix V6](samples.md#unix-v6-on-the-dcj11),
-  [Unix V7](samples.md#unix-v7-on-the-dcj11) and [2.11BSD](samples.md#211bsd-on-the-dcj11)
+  writes and reads back hp0's last block. [Unix V6](operating-systems.md#unix-v6-on-the-dcj11),
+  [Unix V7](operating-systems.md#unix-v7-on-the-dcj11) and [2.11BSD](operating-systems.md#211bsd-on-the-dcj11)
   boot from `L dcj11/unix_v6.hex`, `L dcj11/unix_v7.hex` and `L dcj11/bsd211.hex`.
 - **SWR** (DCJ11) — `debugger/pdp11/swr.h`: `SWR`, the console switch register at
   177570. `I SWR 173030` sets what it reads; that value, the default, starts Unix

@@ -18,7 +18,7 @@ the missing half.
 report several parts.
 
 The boards that boot an operating system from the SD card are listed in
-[samples.md](samples.md#operating-systems).
+[operating-systems.md](operating-systems.md).
 
 ## All targets
 
@@ -50,11 +50,11 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>✅</td><td><code>MC9S12X</code></td><td></td><td><code>MC9S12XDP512MAG</code></td></tr>
 <tr><td><code>mc68hc16</code></td><td><code>mc68hc16</code></td><td>✅</td><td><code>MC68HC16Z</code></td><td></td><td><code>MC68HC16Z1PV16</code></td></tr>
 <tr><td><code>mos6502</code></td><td><code>mos6502</code></td><td>✅</td><td><code>MOS6502</code></td><td><code>G65SC02</code>, <code>R65C02</code>, <code>W65C02S</code>, <code>W65C816S</code></td><td>W65C816S needs a data bus holder for the multiplexed bank address</td></tr>
-<tr><td rowspan="5"><code>z80</code></td><td rowspan="5"><code>z80</code></td><td>✅</td><td><code>Z80</code></td><td></td><td></td></tr>
-<tr><td>✅</td><td><code>Z180</code></td><td></td><td>PLCC and QFP boards</td></tr>
-<tr><td>✅</td><td><code>HD64180S</code></td><td></td><td>Hitachi original of the Z180</td></tr>
+<tr><td rowspan="3"><code>z80</code></td><td rowspan="3"><code>z80</code></td><td>✅</td><td><code>Z80</code></td><td></td><td></td></tr>
 <tr><td>✅</td><td><code>NSC800</code></td><td></td><td>Multiplexed bus held across refresh cycles</td></tr>
 <tr><td>✅</td><td><code>KL5C80A12</code></td><td></td><td>Improved bus, runs zero-wait so <code>READY</code> is unusable</td></tr>
+<tr><td rowspan="2"><code>z180</code></td><td rowspan="2"><code>z80</code></td><td>✅</td><td><code>Z180</code></td><td></td><td>PLCC and QFP boards</td></tr>
+<tr><td>✅</td><td><code>HD64180S</code></td><td></td><td>Hitachi original of the Z180</td></tr>
 <tr><td rowspan="2"><code>z8</code></td><td rowspan="2"><code>z8</code></td><td>✅</td><td><code>Z86C91</code></td><td></td><td></td></tr>
 <tr><td>✅</td><td><code>Z88C00</code></td><td></td><td>Super8; differs from Z86C91 only in clock phase</td></tr>
 <tr><td rowspan="2"><code>z8000</code></td><td rowspan="2"><code>z8000</code></td><td>✅</td><td><code>Z8001</code></td><td></td><td>Segmented samples; runs on <code>Z16C0110PSC</code></td></tr>
@@ -63,21 +63,22 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td><code>z380</code></td><td><code>z380</code></td><td>✅</td><td><code>Z380</code></td><td></td><td><code>Z8038018FSC</code></td></tr>
 <tr><td><code>i8048</code></td><td><code>i8048</code></td><td>✅</td><td><code>P8048</code></td><td><code>P8039</code>, <code>MSM80C39</code></td><td>Runs on <code>P8039</code>, <code>MSM80C39</code>; a <code>P8048</code> is untried. No absolute addressing, subtract or compare</td></tr>
 <tr><td><code>i8051</code></td><td><code>i8051</code></td><td>✅</td><td><code>P8051</code></td><td><code>P80C51</code></td><td>Runs on <code>P8051</code>, <code>P80C51</code>. Clock-to-control-signal delay is about half a cycle</td></tr>
-<tr><td rowspan="2"><code>i8080</code></td><td rowspan="2"><code>i8080</code></td><td>✅</td><td><code>P8080</code></td><td></td><td>Non-overlapping two-phase 12 V clock; <code>RESET</code> resumes from a HALT breakpoint</td></tr>
+<tr><td rowspan="3"><code>i8080</code></td><td rowspan="2"><code>i8080</code></td><td>✅</td><td><code>P8080</code></td><td></td><td>Non-overlapping two-phase 12 V clock; <code>RESET</code> resumes from a HALT breakpoint</td></tr>
 <tr><td>✅</td><td><code>P8085</code></td><td></td><td></td></tr>
+<tr><td><code>i8086</code></td><td>✅</td><td><code>P8086</code></td><td><code>V30</code>, <code>V20</code></td><td>8080 emulation mode of the V30 and V20</td></tr>
+<tr><td rowspan="8"><code>i8086</code></td><td><code>i8086</code></td><td>✅</td><td><code>P8086</code></td><td><code>8086</code>, <code>8088</code>, <code>V30</code>, <code>V20</code></td><td>Runs on <code>P80C86A-2</code>, <code>P80C88A-2</code>, <code>D70116C-8</code>, <code>D70108HCZ-16</code></td></tr>
+<tr><td><code>i8086</code></td><td>✅</td><td><code>D8087</code></td><td><code>8086</code>, <code>8088</code></td><td>Runs on <code>P80C86A-2</code>, <code>P80C88A-2</code> with a <code>D8087</code> in maximum mode; the 8087's registers print at each stop, and an empty 8087 socket is detected</td></tr>
+<tr><td></td><td>🚧</td><td><code>80C186XL</code></td><td></td><td><code>N80C186XL20</code>, <code>S80C186XL20</code>; PLCC and QFP boards</td></tr>
+<tr><td></td><td>🚧</td><td><code>V35</code></td><td><code>V25</code></td><td><code>D70330L-8</code>, <code>D70320GJ-8</code>; PLCC and QFP boards</td></tr>
+<tr><td></td><td>🚧</td><td><code>V53</code></td><td></td><td><code>D70236AGC-16</code></td></tr>
+<tr><td></td><td>🚧</td><td><code>80C286</code></td><td></td><td><code>N80C286-12</code></td></tr>
+<tr><td></td><td>🚧</td><td><code>80386SX</code></td><td></td><td><code>NG80386SX-25</code></td></tr>
+<tr><td></td><td>🚧</td><td><code>80486DX4</code></td><td></td><td><code>FC80486DX4-75</code>; 3.3 V core with 5 V-tolerant I/O</td></tr>
 <tr><td rowspan="5"><code>i8096</code></td><td rowspan="2"><code>i8096</code></td><td>✅</td><td><code>P8095BH</code></td><td></td><td>16-bit bus; prefetches up to 4 bytes, so stepping uses TRAP</td></tr>
 <tr><td>✅</td><td><code>N8097BH</code></td><td></td><td>16-bit bus; INST marks each fetch in the bus trace</td></tr>
 <tr><td></td><td>✅</td><td><code>S80C196K</code></td><td><code>S80C196KB</code>, <code>S80C196KC</code></td><td>Runs on <code>S80C196KC20</code>; the KB is told apart at reset but untried</td></tr>
 <tr><td><code>i8096</code></td><td>✅</td><td><code>S80296SA</code></td><td></td><td>16-bit bus, 64-Kbyte mode; prefetches up to 12 bytes</td></tr>
 <tr><td></td><td>🚧</td><td><code>80C196NP</code></td><td></td><td><code>S80C196NP</code>; shares the S80296SA board, 64-Kbyte mode</td></tr>
-<tr><td rowspan="8"><code>i8086</code></td><td><code>i8086</code></td><td>✅</td><td><code>P8086</code></td><td><code>8086</code>, <code>8088</code>, <code>V30</code>, <code>V20</code></td><td>Runs on <code>P80C86A-2</code>, <code>P80C88A-2</code>, <code>D70116C-8</code>, <code>D70108HCZ-16</code></td></tr>
-<tr><td><code>i8086</code></td><td>✅</td><td><code>D8087</code></td><td><code>8086</code>, <code>8088</code></td><td>Runs on <code>P80C86A-2</code>, <code>P80C88A-2</code> with a <code>D8087</code> in maximum mode; the 8087's registers print at each stop, and an empty 8087 socket is detected</td></tr>
-<tr><td></td><td>🚧</td><td><code>V35</code></td><td><code>V25</code></td><td><code>D70330L-8</code>, <code>D70320GJ-8</code>; PLCC and QFP boards</td></tr>
-<tr><td></td><td>🚧</td><td><code>V53</code></td><td></td><td><code>D70236AGC-16</code></td></tr>
-<tr><td></td><td>🚧</td><td><code>80186</code></td><td></td><td><code>N80C186XL20</code>, <code>S80C186XL20</code>; PLCC and QFP boards</td></tr>
-<tr><td></td><td>🚧</td><td><code>80286</code></td><td></td><td><code>N80C286-12</code></td></tr>
-<tr><td></td><td>🚧</td><td><code>80386SX</code></td><td></td><td><code>NG80386SX-25</code></td></tr>
-<tr><td></td><td>🚧</td><td><code>80486DX4</code></td><td></td><td><code>FC80486DX4-75</code>; 3.3 V core with 5 V-tolerant I/O</td></tr>
 <tr><td><code>i960</code></td><td></td><td>🚧</td><td><code>80960SA</code></td><td></td><td><code>N80960SA16</code></td></tr>
 <tr><td rowspan="5"><code>tms9900</code></td><td rowspan="5"><code>tms9900</code></td><td>✅</td><td><code>TMS9900</code></td><td></td><td>Needs a non-overlapping four-phase 12 V clock</td></tr>
 <tr><td>✅</td><td><code>TMS9980</code></td><td></td><td></td></tr>
@@ -129,9 +130,9 @@ Floating-point and support chips collected alongside the CPUs:
 | Coprocessor | Role | Pairs with |
 |---|---|---|
 | `8087` | FPU | `8086` / `8088` |
-| `80287` | FPU | `80286` |
+| `80C187` | FPU | `80C186XL` |
+| `80287XL` | FPU | `80C286` |
 | `80387SX` | FPU | `80386SX` |
-| `80C187` | FPU | `80186` |
 | `MC68881` | FPU | `MC68020`, `MC68030` |
 | `MC68882` | FPU | `MC68020`, `MC68030` |
 | `NS32081` | FPU | `NS32016` |

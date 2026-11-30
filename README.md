@@ -1,6 +1,6 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.md)
 [![PlatformIO CI](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml/badge.svg)](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml)
-[![Targets](https://img.shields.io/badge/CPU%20targets-59-orange.svg)](docs/supported-cpus.md)
+[![Targets](https://img.shields.io/badge/CPU%20targets-62-orange.svg)](docs/supported-cpus.md)
 [![Boards](https://img.shields.io/badge/KiCad%20boards-73-green.svg)](schematics)
 
 <div align="center">
@@ -17,12 +17,11 @@
 
 - [CPUs](docs/supported-cpus.md) — every target supported and planned, with the variants each detects
 - [Hardware](docs/hardware.md) — the board stack, signal naming and the awkward chips
-- [3.3 V base](docs/3v3-base.md) — planned second base board, its keying and what it unlocks
 - [Debugger](docs/debugger.md) — full command reference
 - [Build & run](docs/build.md) — toolchain, flashing, serial ports
 - [Samples](docs/samples.md) — the programs and how to run them
+- [Operating systems](docs/operating-systems.md) — CP/M, MS-DOS, NitrOS-9 and Unix booted from SD-card disk images
 - [CPU speed by an assembly-language Mandelbrot](docs/mandelbrot.md) — the benchmark's seconds per frame on each chip
-- [Demos](docs/demos.md) — recorded terminal sessions, and what to watch for in them
 
 ## What is this?
 
@@ -33,7 +32,7 @@ cycle at a time, from a terminal on your desk.
 [Teensy 4.1](https://www.pjrc.com/store/teensy41.html) is wired to every pin of the target
 CPU and drives the whole system around it: the clock, every bus cycle, and the memory and
 peripherals the chip thinks it is talking to. One firmware image — about 470 kB including
-every assembler, disassembler and debugger — covers all **57 supported targets**, and the
+every assembler, disassembler and debugger — covers all **62 supported targets**, and the
 board tells the controller which one it is.
 
 <div align="center">
@@ -68,7 +67,7 @@ its own pinout in a small TOML file. See **[docs/hardware.md](docs/hardware.md)*
 - **Emulated peripherals** — MC6850 ACIA and i8251 USART — and on-chip serial ports of MCU
   targets bridged to your terminal (`I`).
 - **Disk images on the SD card** behind emulated disk controllers (`L`, `O`), enough to
-  boot [CP/M 2.2, CP/M-86, CP/M-68K, NitrOS-9, Unix V6 and 2.11BSD](docs/samples.md#operating-systems).
+  boot [CP/M 2.2, CP/M-86, MS-DOS, CP/M-68K, CP/M-8000, NitrOS-9, Unix V6, Unix V7 and 2.11BSD](docs/operating-systems.md).
 - **Automatic board identification** from a UNI/O serial EEPROM, plus **runtime variant
   detection**: one 6502 board reports `MOS6502`, `G65SC02`, `R65C02`, `W65C02S` or
   `W65C816S` depending on which die actually responds.
@@ -103,7 +102,7 @@ All 62 targets, grouped by vendor and architecture:
 <tr><td>Z8</td><td>Z86C91, Z88C00</td></tr>
 <tr><td rowspan="5">Intel</td><td>MCS-48</td><td>P8039 <em>MSM80C39</em></td></tr>
 <tr><td>MCS-51</td><td>P8051 <em>P80C51</em></td></tr>
-<tr><td>MCS-80/85</td><td>P8080, P8085</td></tr>
+<tr><td>MCS-80/85</td><td>P8080, P8085, <em>V30, V20</em> (8080 emulation)</td></tr>
 <tr><td>x86</td><td>P8086 <em>P8088, V30, V20</em>, D8087</td></tr>
 <tr><td>MCS-96</td><td>P8095BH, N8097BH, S80C196KC, S80296SA</td></tr>
 <tr><td rowspan="4">Texas Instruments</td><td>TMS9900</td><td>TMS9900, TMS9980, TMS9981, TMS9995, TMS99105 <em>TMS99110</em></td></tr>

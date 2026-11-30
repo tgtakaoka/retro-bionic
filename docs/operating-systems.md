@@ -1,0 +1,280 @@
+# Operating systems
+
+The boards below boot an operating system from disk images on the SD card. `L` of the
+system's `.hex` loads it and mounts the `.dsk` images beside it on the debugger's disk
+controller; `O` mounts or unmounts a single drive and lists them, and `U`, an upload,
+mounts nothing, so the demos mount their disks with `O`. Images go through the
+[disk cache](debugger.md#disk-cache) on a target that lends it memory.
+
+<table>
+<thead>
+<tr><th>System</th><th>Boards</th><th><code>L</code></th><th>Disks</th><th>Demo</th></tr>
+</thead>
+<tbody>
+<tr><td rowspan="5"><a href="#cpm-22-on-the-8080">CP/M 2.2</a></td><td>P8080, P8085</td><td><code>i8080/cpm80.hex</code></td><td>A: and B:, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80.cast">P8080</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8080/cpm80_p8085.cast">P8085</a></td></tr>
+<tr><td>Z80, NSC800, KL5C80A12</td><td><code>z80/cpm80.hex</code></td><td>A: and B:, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z80/cpm80.cast">Z80</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z80/cpm80_kl5c80.cast">KL5C80</a></td></tr>
+<tr><td>Z180, HD64180S, Z280</td><td><code>z180/cpm80.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z180/cpm80.cast">Z180</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z280/cpm80.cast">Z280</a></td></tr>
+<tr><td>Z380</td><td><code>z380/cpm80.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z380/cpm80.cast">Z380</a></td></tr>
+<tr><td>P8086 with a V20 or V30, in 8080 emulation</td><td><code>v30/cpm80.hex</code></td><td>A: and B:, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/v30/cpm80.cast">V30</a></td></tr>
+<tr><td><a href="#cpm-86-on-the-8086">CP/M-86 1.1</a></td><td>P8086, D8087</td><td><code>i8086/cpm86.hex</code></td><td>A: and B:, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c88.cast">80C88</a></td></tr>
+<tr><td><a href="#ms-dos-20-on-the-8086">MS-DOS 2.0</a></td><td>P8086, D8087</td><td><code>i8086/msdos200.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c86.cast">80C86</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c88.cast">80C88</a></td></tr>
+<tr><td><a href="#ms-dos-211-assembled-on-the-board">MS-DOS 2.11</a>, built on the board</td><td>P8086, D8087</td><td><code>i8086/msdos211.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast">80C88</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_build_80c86.cast">build</a></td></tr>
+<tr><td rowspan="2"><a href="#cpm-68k-on-the-68000">CP/M-68K 1.3</a></td><td>MC68000P, MC68000FN, MC68008P, MC68008FN</td><td><code>mc68000/cpm68k.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68000p.cast">MC68000P</a></td></tr>
+<tr><td>MC68010P, MC68010FN</td><td><code>mc68000/cpm68k10.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k10_mc68010p.cast">MC68010P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k10_build_mc68000p.cast">build</a></td></tr>
+<tr><td rowspan="2"><a href="#cpm-8000-on-the-z8002">CP/M-8000 1.1</a></td><td>Z8002</td><td><code>z8002/cpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/cpm8000.cast">Z8002</a></td></tr>
+<tr><td>Z8001</td><td><code>z8001/cpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/cpm8000.cast">Z8001</a></td></tr>
+<tr><td rowspan="2"><a href="#cpm-8000-12-from-source">CP/M-8000 1.2</a>, built on the board</td><td>Z8002</td><td><code>z8002/pcpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000.cast">Z8002</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000_build.cast">build</a></td></tr>
+<tr><td>Z8001</td><td><code>z8001/pcpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000.cast">Z8001</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000_build.cast">build</a></td></tr>
+<tr><td rowspan="2"><a href="#nitros-9-on-the-6809">NitrOS-9 Level 1</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast">MC6809</a></td></tr>
+<tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast">HD6309</a></td></tr>
+<tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
+<tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
+<tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
+</tbody>
+</table>
+
+## Building and booting
+
+The systems are not in the repository. `make <os>-dsk` in the sample directory downloads
+what it needs once, pinned and checked by sha256, into a `*.fetch/` folder there,
+builds the boot image and the disks, and works offline afterwards; plain `make` builds
+only the samples, and `make distclean` removes the downloads and the disks. Then
+[`sync-sd`](samples.md#putting-them-on-an-sd-card) puts them on the SD card mounted on
+the host:
+
+```sh
+cd samples/i8080
+make cpm80-dsk
+make -C .. sync-sd CARD=/run/media/$USER/<label> DISKS=1
+```
+
+A user disk goes only onto a card without one, so files saved there stay; `DISKS=new`
+replaces it. On the board, `L` of the image in the table, `R`, then `G` boots the system.
+
+The build demos run everything from the host shell, recorded with
+`scripts/record-build-cast.py`. They were recorded when `make <os>-sd` put a system on
+the bench's card over USB, as `scripts/sample-sd.py` still does.
+
+## CP/M 2.2 on the 8080
+
+[`samples/i8080/cpm80bios.inc`](../samples/i8080/cpm80bios.inc) is a CP/M 2.2 BIOS in
+8080 instructions: the console on the i8251 and four drives on the sector disk.
+[`cpm80.asm`](../samples/i8080/cpm80.asm) is the cold boot that `L` loads; it reads the
+system from A:'s system tracks. [`scripts/cpm-disk.py`](../scripts/cpm-disk.py) builds
+and reads the disks. CP/M 2.2 comes from [cpm.z80.de](http://www.cpm.z80.de/download/)
+([license](http://www.cpm.z80.de/license.html)).
+
+`make cpm80-dsk` in `samples/i8080` makes `cpm80.hex`, `cpm80a.dsk` and `cpm80b.dsk`.
+A: is an 8 MB `hd8` disk with the CP/M tools, BDS C, MBASIC and, in user 1, Aztec C80.
+B: is the user disk with `fmandel.bas`, `imandel.c` and `mandel.asm`; each compiler's
+sources sit in its own user. C: and D: take disks mounted with `O`.
+
+- MBASIC: `B>A:MBASIC FMANDEL`.
+- BDS C: `A>SUBMIT BDSC IMANDEL`, then `A>B:IMANDEL`.
+- DRI's ASM: `A>ASM B:MANDEL`, `A>LOAD B:MANDEL`, then `A>B:MANDEL`.
+- Aztec C80: `A>USER 1`, `A>CC B:FMANDEL.C`, `A>AS B:FMANDEL.ASM`,
+  `A>LN B:FMANDEL.O M.LIB C.LIB`, then `A>B:FMANDEL`.
+
+On a V20 or V30, `v30/cpm80.hex` enters 8080 emulation with the 8080's cold boot and
+disks; `make cpm80-dsk` in `samples/v30` puts them beside it.
+
+### On the Z80
+
+The Z80, NSC800 and KL5C80 boot the same cold boot and BIOS from `z80/`, whose
+`make cpm80-dsk` adds HI-TECH C 3.09
+([agn453/HI-TECH-Z80-C](https://github.com/agn453/HI-TECH-Z80-C)) in user 2 of A:,
+Aztec's Z80 compiler `CZ.COM` in user 1, and the Z80 sources in user 2 of B:. In user 2:
+
+- `A>C309-21 -LF -EB:FMANDEL.COM B:FMANDEL.C` and
+  `A>C309-21 -EB:IMANDEL.COM B:IMANDEL.C` build the mandelbrots onto B:.
+- `A>ZAS -OB:MANDEL.OBJ B:MANDEL.ASM`, `A>LINQ -C100H -OB:MANDEL.COM B:MANDEL.OBJ`, then
+  `A>B:MANDEL`.
+
+### On the Z180, Z280 and Z380
+
+The Z180, HD64180S, Z280 and Z380 decode 16-bit ports, so `samples/z180` has a BIOS
+with their port routines on a copy of the Z80's A:. The Z380 boots the same disks from
+`samples/z380`, with a cold boot that makes its memory wrap at 64K as CP/M's programs
+expect.
+
+## CP/M-86 on the 8086
+
+[`samples/i8086/cpm86bios.asm`](../samples/i8086/cpm86bios.asm) is a CP/M-86 1.1 BIOS on
+the same console and sector disk. `L` loads CCP, BDOS and BIOS together in segment F000H;
+no system tracks are read. `make cpm86-dsk` in `samples/i8086` makes `cpm86.hex`,
+`cpm86a.dsk` and `cpm86b.dsk`, from DRI's
+[CPM-86.zip](http://www.cpm.z80.de/download/CPM-86.zip) and its languages.
+DDT86's breakpoints and trace stop in the debugger, which owns INT 1-3.
+
+A:'s user 0 holds the system, CBASIC and Personal BASIC, user 1 DRI's C 1.11 and user 2
+Aztec C86 3.2d; each program on B: sits in the user of what builds it.
+
+- Personal BASIC, on B:: `A:BASIC`, `OLD FMANDEL.PB`, `RUN`.
+- CBASIC: `A>CB86 B:FMANDEL`, `A>LINK86 B:FMANDEL=B:FMANDEL,CB86.L86[S]`, then
+  `A>B:FMANDEL`.
+- DRI C: `A>USER 1`, `A>DRC B:IMANDEL`, `A>LINK86 B:IMANDEL=IMANDEL`, then `A>B:IMANDEL`.
+- Aztec C on the 8087: `A>USER 2`, `A>CC -I2/A: B:FMANDEL.C`,
+  `A>LN -O B:FMANDEL.CMD B:FMANDEL.O M87.LIB C.LIB`, then `A>B:FMANDEL`. `M87S.LIB`
+  falls back to software floating point without an 8087.
+- ASM86: `A>ASM86 B:FMANDEL`, `A>GENCMD B:FMANDEL`, then `A>B:FMANDEL`.
+
+## MS-DOS 2.0 on the 8086
+
+[`samples/i8086/rombios.asm`](../samples/i8086/rombios.asm) is a PC-style ROM BIOS: INT
+10H and 16H on the USART, INT 13H on the sector disk, INT 1AH from the debugger's timer,
+and INT 19H, which boots A: when it is mounted and the hard disk otherwise. MS-DOS 2.0
+runs on it from [microsoft/MS-DOS](https://github.com/microsoft/MS-DOS) (MIT), with
+[`msdosbio.asm`](../samples/i8086/msdosbio.asm) as the OEM's IO.SYS.
+`scripts/msdos-disk.py` writes, lists, reads and adds to the FAT12 images.
+
+`make msdos200-dsk` in `samples/i8086` makes `msdos200.hex`, `msdos200a.dsk`, a 360K boot
+floppy, as A:, `msdos200b.dsk`, a blank floppy, as B:, and `msdos200c.dsk`, a 32 MB hard
+disk with every utility, as C:. The boot asks the date and time and prompts `A>`; with A:
+unmounted (`O A`) it boots the hard disk to `C>`.
+
+### MS-DOS 2.11, assembled on the board
+
+Microsoft's repository has no 2.11 binaries, so the board assembles them under MS-DOS
+2.0, with MASM 5.10 and LINK 3.65 from the same repository. The kernel is
+[John Elliott's tree](https://www.seasip.info/DOS/) (MIT), which completes Microsoft's
+sources; `debugger/i8086/tools/msdos-build.py` sets them up as the generic OEM MS-DOS.
+With 2.0's disks on the card and the bench locked:
+
+```sh
+cd samples/i8086
+make msdos200-dsk
+../../scripts/bionic-bench.py lock bench1
+make msdos211-dsk
+```
+
+boots a build disk on the board, runs `BUILD`, checks the objects against the known
+build, and makes `msdos211.hex` and its disks. C: also has MASM, LINK and Microsoft C
+5.10; B: has `fmandel.c` and `imandel.c`. `MSC` sets the compiler's paths, then
+`CL FMANDEL.C` on B: builds `FMANDEL.EXE`, which uses an 8087 when the board has one.
+`COUNTRY=081` in CONFIG.SYS gives Japan's date format, `044` the UK's.
+
+## CP/M-68K on the 68000
+
+[`samples/mc68000/cpm68kbios.asm`](../samples/mc68000/cpm68kbios.asm) is a CP/M-68K 1.3
+BIOS on the ACIA and the sector disk. `L` loads DRI's CCP and BDOS with the BIOS; no
+system tracks are read. `make cpm68k-dsk` in `samples/mc68000` makes `cpm68k.s19`,
+`cpm68ka.dsk` and `cpm68kb.dsk`, with the tools of
+[68kv1_3.zip](http://www.cpm.z80.de/download/68kv1_3.zip), the Alcyon C of 1.2 and
+CBASIC. It boots on the MC68000, the MC68HC001 on either bus width and the MC68008.
+
+On the first boot, `AS68 -I AS68INIT` at `A>` initialises the assembler. Then at `B>`:
+
+- `CBASIC FMANDEL` compiles and runs `fmandel.bas`.
+- `CCFFP FMANDEL` and `CCIEEE FMANDEL` build `fmandel.c` in Motorola's fast floating
+  point and in IEEE single precision.
+- `CC MANDEL` builds the integer `mandel.c`.
+
+DRI's system traps on the MC68010, where `MOVE from SR` is privileged, and its 68010
+BDOS links only on CP/M-68K itself. With a 68000 or 68008 board at the bench,
+`make cpm68k10-dsk` links it on the board and makes `cpm68k10.s19` and its disks, for
+`L mc68000/cpm68k10.s19` on the MC68010.
+
+## CP/M-8000 on the Z8002
+
+[`samples/z8002/cpm8000bios.inc`](../samples/z8002/cpm8000bios.inc) is a CP/M-8000 BIOS
+for the Z8002: the console on the i8251 and four drives on the sector disk. For 1.1 it is
+linked with DRI's kernel from
+[cpm8k11.zip](http://www.cpm.z80.de/download/cpm8k11.zip) and the Z8002 form of its trap
+glue (see [docs/arch/z8000.md](arch/z8000.md)); `L` loads kernel and BIOS together.
+`make cpm8000-dsk` in `samples/z8002` makes `cpm8002.hex`, `cpm8002a.dsk` with DRI's
+tools, and `cpm8002b.dsk` with `imandel.c` and `fmandel.c`.
+
+A program is linked at 0, where the reset vector is: after a program has run, `L` the
+system again before `R`. The compiler, assembler and linker run in a split code and data
+space through the debugger's split I/D device, so C programs build on the board:
+
+```
+A>ZCC -C -M1 B:IMANDEL.C
+A>LD8K -W -I -O B:IMANDEL.Z8K STARTUP.O B:IMANDEL.O -LCPM
+A>B:IMANDEL
+```
+
+`float` compiles to Z8070 instructions, which the BIOS hands to Zilog's floating-point
+emulator, so `fmandel.c` builds the same way. DDT does not fit in the TPA.
+
+### CP/M-8000 1.2 from source
+
+`z8002/pcpm8002.hex` is CP/M-8000 1.2: DRI's 1983 P-CP/M-Z8K sources,
+[8k0583.zip](http://www.cpm.z80.de/download/8k0583.zip), with the Z8002 glue of Kontron's
+port, compiled on the board with the same BIOS. With the Z8002's bench locked, or the only
+one on USB, `make pcpm8000-dsk` boots 1.1 on a build disk, compiles there, checks the
+objects against the known build, and links the kernel. Its A: and B: are 1.1's.
+
+## CP/M-8000 on the Z8001
+
+[`samples/z8001/cpm8000bios.asm`](../samples/z8001/cpm8000bios.asm) is the BIOS for DRI's
+1.1 kernel on the Z8001, as DRI shipped it for the Olivetti M20: the system runs
+nonsegmented in segment 0, and each program gets a 64K segment of its own. `make
+cpm8000-dsk` in `samples/z8001` makes `cpm8001.hex` and its disks, the same as the
+Z8002's, and the C compiler and floating-point emulator work as there. DDT loads but
+stops while it lists a program.
+
+### CP/M-8000 1.2 on the Z8001
+
+`z8001/pcpm8001.hex` is the 1.2 kernel built as on the Z8002, with the M20's Z8001 glue:
+`make pcpm8000-dsk` in `samples/z8001`, with the Z8001's bench locked.
+
+## NitrOS-9 on the 6809
+
+[`samples/mc6809/nitros9/`](../samples/mc6809/nitros9/) is a NitrOS-9 Level 1 port for
+the MC6809, MC6809E and HD6309 boards: the console on the ACIA at DF00, the clock on the
+tick timer at DF08 and the disks on the RAM disk at DF10. The 6809 cannot wait for the SD
+card, so the images live whole in the debugger's memory; written blocks reach the card
+when the CPU stops, on `O sync` or at an unmount. NitrOS-9 is the NitrOS-9 Project's,
+under the GNU GPL version 2, and so are the port's files; the rest of this repository
+stays under its own license.
+
+`make nitros9-dsk` in `samples/mc6809` fetches
+[nitros9project/nitros9](https://github.com/nitros9project/nitros9), LWTOOLS and
+ToolShed, and makes `nitros9.s19`, `nitros9d0.dsk` (/DD, with `CMDS`, BASIC09 and RunB)
+and `nitros9d1.dsk` (/D1, empty). The boot runs the `startup` script, which asks for the
+date and time, and gives the shell prompt; `basic09 fmandel` draws the set.
+
+`samples/hd6309` builds the same port for the HD6309 in native mode, with
+`make nitros9-dsk` there.
+
+## Unix V6 on the DCJ11
+
+[`samples/dcj11/unix_v6.asm`](../samples/dcj11/unix_v6.asm) is the RP06 bootstrap, which
+runs drive 0's first block; the disk is hp0 on the debugger's RH70 (see
+[I/O devices](debugger.md#io-devices)). `make unix_v6-dsk` in `samples/dcj11` downloads
+Ken Wellsch's V6 tape from
+[TUHS](https://www.tuhs.org/Archive/Distributions/Research/Ken_Wellsch_v6/)
+([Caldera's license](https://www.tuhs.org/Archive/Caldera-license.pdf)), builds open-simh's
+PDP-11 simulator, and installs the system with the `hp` driver onto an RP06 pack under it.
+
+`L dcj11/unix_v6.hex`, `R`, `G`, Enter, then `unix` at `@` boots single-user to `#`;
+`stty -lcase` makes the console lower-case, and `I DL11 177` drops the parity bit the
+console sends. In `/usr/mandel`, `as fmandel.s` and `cc -f dmandel.c` each build an
+`a.out` that draws the set.
+
+## Unix V7 on the DCJ11
+
+[`samples/dcj11/unix_v7.asm`](../samples/dcj11/unix_v7.asm) is the same bootstrap for V7,
+which takes the DCJ11 for an 11/70 with a separate I/D kernel. `make unix_v7-dsk`
+downloads Keith Bostic's V7 tape from
+[TUHS](https://www.tuhs.org/Archive/Distributions/Research/Keith_Bostic_v7/) and installs
+it under the simulator, with the `hp` driver and an empty root password.
+
+`L dcj11/unix_v7.hex`, `R`, `G`, then `boot` and `hp(0,0)unix` at `: ` boots single-user
+to `#`; `^D` goes to `login:`, where `root` has no password. In `/usr/mandel`,
+`as fmandel.s` and `cc dmandel.c` each build an `a.out` that draws the set.
+
+## 2.11BSD on the DCJ11
+
+[`samples/dcj11/bsd211.asm`](../samples/dcj11/bsd211.asm) is the bootstrap for 2.11BSD,
+whose `xp` driver takes the RH70 for 22-bit addressing. `make bsd211-dsk` downloads the
+2.11BSD PL500 tape from
+[TUHS](https://www.tuhs.org/Archive/Distributions/UCB/2BSD/2.11BSD/Patches/) and installs
+it under the simulator, with the BIONIC kernel: GENERIC without the drivers the board has
+no device for.
+
+`L dcj11/bsd211.hex`, `R`, `I DL11 177`, `G`, then Enter at `: ` boots single-user to `#`;
+`^D` goes to `login:`, where `root` has no password. `halt` syncs the disks and stops at
+the debugger's prompt. In `/usr/root`, `as fmandel.s; ./a.out` and
+`cc -O -o fmandel fmandel.c; ./fmandel` each draw the set.
