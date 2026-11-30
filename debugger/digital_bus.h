@@ -35,12 +35,16 @@
             PDDR(name) &= ~PORT_gm(name); \
         }                                 \
     } while (0)
-#define readPort(name, val)                                                  \
-    (BUS_gp(name) >= BUS_vp(name) ? ((val) >> (BUS_gp(name) - BUS_vp(name))) \
-                                  : ((val) << (BUS_vp(name) - BUS_gp(name))))
-#define writePort(name, val)                                                 \
-    (BUS_gp(name) >= BUS_vp(name) ? ((val) << (BUS_gp(name) - BUS_vp(name))) \
-                                  : ((val) >> (BUS_vp(name) - BUS_gp(name))))
+// One of the two shifts is zero; neither count is ever negative, which
+// templates would otherwise warn about in the unused branch.
+#define __PORT_SHR__(name) \
+    (BUS_gp(name) >= BUS_vp(name) ? BUS_gp(name) - BUS_vp(name) : 0)
+#define __PORT_SHL__(name) \
+    (BUS_vp(name) >= BUS_gp(name) ? BUS_vp(name) - BUS_gp(name) : 0)
+#define readPort(name, val) \
+    (((val) >> __PORT_SHR__(name)) << __PORT_SHL__(name))
+#define writePort(name, val) \
+    (((val) >> __PORT_SHL__(name)) << __PORT_SHR__(name))
 // A bus's value out of |val|, its port as already read.
 #define busValue(name, val) (readPort(name, val) & VALUE_gm(name))
 #define busRead(name) busValue(name, PIN(name))
