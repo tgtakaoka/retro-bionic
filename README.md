@@ -1,7 +1,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.md)
 [![PlatformIO CI](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml/badge.svg)](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml)
 [![Targets](https://img.shields.io/badge/CPU%20targets-59-orange.svg)](docs/supported-cpus.md)
-[![Boards](https://img.shields.io/badge/KiCad%20boards-51-green.svg)](schematics)
+[![Boards](https://img.shields.io/badge/KiCad%20boards-73-green.svg)](schematics)
 
 <div align="center">
 
@@ -81,7 +81,7 @@ disassembly, single-stepping with the bus trace, then drawing the Mandelbrot set
 
 ## Supported CPUs
 
-All 58 targets, grouped by vendor and architecture:
+All 62 targets, grouped by vendor and architecture:
 
 <table>
 <thead>
@@ -93,7 +93,7 @@ All 58 targets, grouped by vendor and architecture:
 <tr><td>6809</td><td>MC6809 <em>HD6309</em>, MC6809E <em>HD6309E</em></td></tr>
 <tr><td>68HC12</td><td>MC68HC12B, MC9S12D, MC9S12X</td></tr>
 <tr><td>68HC16</td><td>MC68HC16Z</td></tr>
-<tr><td>68000</td><td>MC68008P, MC68008FN, MC68000P <em>MC68HC000, MC68010</em>, MC68000FN <em>MC68HC001, MC68010</em></td></tr>
+<tr><td>68000</td><td>MC68008P, MC68008FN, MC68000P <em>MC68HC000, MC68010</em>, HD68000PS <em>HD68HC000</em>, MC68000FN <em>MC68HC001</em></td></tr>
 <tr><td>MOS Technology</td><td>6502</td><td>MOS6502 <em>G65SC02, R65C02, W65C02S, W65C816S</em></td></tr>
 <tr><td rowspan="6">Zilog</td><td>Z80</td><td>Z80, NSC800, KL5C80A12</td></tr>
 <tr><td>Z180</td><td>Z180, HD64180S</td></tr>
@@ -135,7 +135,7 @@ CPUs still to be supported.
 | Path | Contents |
 |---|---|
 | [`debugger/`](debugger) | Teensy 4.1 firmware — shared framework plus 30 per-family back ends |
-| [`schematics/`](schematics) | KiCad projects: base, mezzanine, PLCC adapter and 54 CPU adapter boards, with gerbers and PDFs |
+| [`schematics/`](schematics) | KiCad projects: base, mezzanine, PLCC adapter and 73 CPU adapter boards, with gerbers and PDFs |
 | [`pinout/`](pinout) | Pin-map definitions consumed by [dip](https://github.com/tgtakaoka/dip) |
 | [`samples/`](samples) | Test programs — Mandelbrot, arithmetic suites, serial echo — ported to every CPU |
 | [`scripts/`](scripts) | Bench control, regression, cycle recording and timing scripts, and the PlatformIO `compile_commands.json` helper |
