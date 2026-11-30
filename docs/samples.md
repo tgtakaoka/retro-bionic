@@ -55,7 +55,6 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 | NitrOS-9 Level 1, 6309 build | HD6309, HD6309E | `hd6309/nitros9.s19` | /DD and /D1, RAM disk at DF10 | [HD6309](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast) |
 | [Unix V6](#unix-v6-on-the-dcj11) | DCJ11 | `dcj11/unix_v6.hex` | rk0-rk2, RK11 | [V6](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast) |
 | [2.11BSD](#211bsd-on-the-dcj11) | DCJ11 | `dcj11/bsd211.hex` | ra0, MSCP | [2.11BSD](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast) |
-| [2.11BSD on the network](#networking-over-slip) | DCJ11 | `dcj11/bsd211_net.hex` | ra0, MSCP; sl0 on the second DL11 | [SLIP](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_net.cast) |
 
 ## CP/M 2.2 on the 8080
 
@@ -727,56 +726,6 @@ multi-user and root's login before `halt`. It is recorded in `samples/dcj11`, wi
 ```sh
 ../../scripts/record-build-cast.py bsd211_build.cast 'make bsd211' 'make bsd211-sd NEWB=1' \
     '../../scripts/record-scenario.py bsd211_build.scenario'
-```
-
-### Networking over SLIP
-
-The board's second DL11, at 176500 with vectors 300 and 304, is carried on the Teensy's
-third USB serial. A disk of its own, `bsd211_net.dsk`, puts 2.11BSD on the network
-over it:
-
-```sh
-cd samples/dcj11
-make bsd211_net
-make bsd211_net-sd
-```
-
-installs the system as `make bsd211` does, then builds from the sources the kernel it
-boots, BIONIC (TCP/IP, a SLIP line and ptys, without GENERIC's other drivers; GENERIC
-stays as `/genunix`), and adds the line to `/etc/dtab` as `/dev/ttyl1`. It is a second
-disk because autoconfig reads the running kernel's names from `/unix` alone, so a disk
-boots one kernel cleanly. `L dcj11/bsd211_net.hex`, the same loader, mounts it. In
-multi-user `/etc/netstart` brings `sl0` up as 10.211.0.2 (`pdp11.home.arpa`), with
-10.211.0.1 as its default route and 8.8.8.8 as its name server, and `/etc/rc` sets
-the clock, which the board lacks, from `pool.ntp.org`, in JST. On the host, Linux or
-macOS,
-
-```sh
-scripts/bionic-slirp.py
-```
-
-joins the line to the network through [libslirp](https://gitlab.freedesktop.org/slirp/libslirp)
-(`apt install libslirp0`, `brew install libslirp`), QEMU's user-mode NAT: no root, no
-interface on the host, no firewall rules; started before `^D`, it lets the boot set the
-clock. 2.11BSD then pings, looks up names and telnets out, and `telnet 127.0.0.1 2323`
-on the host reaches its telnetd (`-f HOSTPORT:GUESTPORT` forwards other ports;
-`/etc/hosts.allow` lets the bridge's address alone in). Behind the NAT the PDP-11 has
-no route from the host, so the host's own `ping` and `traceroute` cannot reach it;
-`scripts/bionic-slirp.py --ping` and `--traceroute` have the running bridge send the
-probes on the line and print what 2.11BSD answers. The DL11 takes a character from the USB only once 2.11BSD has read the
-last, so the link loses nothing however fast the host sends.
-
-[A network demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_net.cast):
-`U` uploads the bootstrap, `O` mounts `bsd211_net.dsk` and the bridge starts; 2.11BSD
-boots to multi-user, sets its clock by ntp, pings 8.8.8.8, looks up `telehack.com` and
-telnets there; the host then pings and traceroutes the PDP-11 through the bridge and
-logs in over telnet before `halt`. The boot's long silences are cut, as in the demo
-above. It is recorded in `samples/dcj11`, from the card `make bsd211_net-sd NEWB=1`
-wrote, by
-
-```sh
-../../scripts/record-scenario.py bsd211_net.scenario --save bsd211_net.cast
-../../scripts/cut-cast.py bsd211_net.cast bsd211_net.cast --gap 10 --note ...
 ```
 
 ## The reference implementation
