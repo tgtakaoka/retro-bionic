@@ -55,18 +55,25 @@ select (BS 01, as 17777740-17777750 are; User's Guide, Table 2-1), reads
 000020, a KDJ11-A module id, which that boot reports as an 11/73. The
 rest of the I/O page outside its devices still reads 0. **[doc][code]**
 
-**Disks.** The RK11 and the MSCP controller both interrupt at level 5
-on IRQ1: `DevsPdp11::vector(5)` asks each whether it requests, and the
-line is let go only when neither does. A transfer is done whole inside
-the register access that starts it, the RK11's GO write or the MSCP
-poll's service, so the kernel sees it complete as the interrupt comes;
+**Disks.** The RK11, the RH70 and the MSCP controller all interrupt at
+level 5 on IRQ1: `DevsPdp11::vector(5)` asks each whether it requests,
+and the line is let go only when none does. A transfer is done whole
+inside the register access that starts it, the RK11's or the RH70's GO
+write or the MSCP poll's service, so the kernel sees it complete as the interrupt comes;
 the DCJ11 is static and waits, and the line clock drops the ticks it
 would have made meanwhile, so the kernel sees no time pass. `Mscp` is the controller without the
 board: it reads and writes the host's memory and drives through
 `MscpHost`, so `test/test_mscp` runs 2.11BSD's init handshakes and
 packets against arrays on the host, and a flash tests the bus, not the
 protocol. `Rq` is its board side: the `Device`, the SD card images and
-the interrupt. **[doc][code]**
+the interrupt. `Rh70` and `Rp` split the RH70 the same way, and
+`test/test_rh70` runs V7's boot block and driver sequences on the host.
+The RH70's request is recomputed after every register access, as the
+Massbus has it: DONE coming with IE, or IE, DONE and an attention or a
+transfer error standing together; V7 sets IE while a search's attention
+is still up, and writing AS takes the request away. Its byte writes are
+its own: CS1's low byte takes IE and the function, its high byte TRE and
+the address bits 17-16. **[doc][code]**
 
 **Entries and power-up.** The power-up configuration read is answered
 with 001017: POK, power-up mode 3 (start at 1000) and a kernel HALT that

@@ -1,0 +1,270 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "../pdp11/pdp11.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; PDP-11: the samples use only the DCT11's instructions, which the
+(1)       0 :                    ;;; DCJ11 also has, so one image runs on both.
+(1)       0 :                            cpu     t11
+(1)       0 :
+(1)       0 :                    ;;; Processor Status Word
+(1)       0 : =340               PSW_PRI_gm      =       340     ; Priority
+(1)       0 : =340               PSW_PRI7        =       340     ; Priority 7, interrupts disabled
+(1)       0 : =0                 PSW_PRI0        =       000     ; Priority 0, interrupts enabled
+(1)       0 : =20                PSW_T           =       020     ; Trace trap
+(1)       0 : =10                PSW_N           =       010     ; Negative
+(1)       0 : =4                 PSW_Z           =       004     ; Zero
+(1)       0 : =2                 PSW_V           =       002     ; Overflow
+(1)       0 : =1                 PSW_C           =       001     ; Carry
+(1)       0 :
+(1)       0 :                    ;;; Trap vectors: a PC, then a PSW
+(1)       0 : =4                 VEC_BUS         =       004     ; Bus error, odd address
+(1)       0 : =10                VEC_RESINST     =       010     ; Reserved instruction
+(1)       0 : =14                VEC_BPT         =       014     ; BPT instruction, T bit
+(1)       0 : =20                VEC_IOT         =       020     ; IOT instruction
+(1)       0 : =24                VEC_PWRFAIL     =       024     ; Power fail
+(1)       0 : =30                VEC_EMT         =       030     ; EMT instruction
+(1)       0 : =34                VEC_TRAP        =       034     ; TRAP instruction
+(1)       0 :
+(1)       0 :                    ;;; The DCT11 starts at 173000 with PSW 340, mode register start address
+(1)       0 :                    ;;; 6. The DCJ11 starts at 1000 with PSW 340, power-up mode 3: with the MMU
+(1)       0 :                    ;;; off its 173000 is in the I/O page, not in memory. Its power-up mode 0
+(1)       0 :                    ;;; reads the PC and PSW from VEC_PWRFAIL instead.
+(1)       0 : =173000            ORG_RESET       =       173000
+(1)       0 :
+(1)       0 :                    ;;; BPT hands control back to the debugger: HALT acts differently on the
+(1)       0 :                    ;;; two chips.
+          0 :                    ;;; The DCJ11 only: the disk is its board's.
+          0 :                            cpu     j11
+          0 :
+          0 :                    ;;; DL11 Asynchronous Line Interface
+          0 : =177560            DL11    =       177560
+          0 : =60                DL11_VEC =      60
+          0 :                            include "../pdp11/dl11.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; DL11 Asynchronous Line Interface
+(1)       0 :                    ;;; One register per word; the status and data are in the low byte.
+(1)       0 : =177560            DL11_RCSR       =       DL11+0  ; Receiver status
+(1)       0 : =177562            DL11_RBUF       =       DL11+2  ; Receiver buffer
+(1)       0 : =177564            DL11_XCSR       =       DL11+4  ; Transmitter status
+(1)       0 : =177566            DL11_XBUF       =       DL11+6  ; Transmitter buffer
+(1)       0 :                    ;;; Receiver status
+(1)       0 : =200               RCSR_DONE_bm    =       200     ; Receiver Done
+(1)       0 : =100               RCSR_IE_bm      =       100     ; Receiver Interrupt Enable
+(1)       0 :                    ;;; Transmitter status
+(1)       0 : =200               XCSR_READY_bm   =       200     ; Transmitter Ready
+(1)       0 : =100               XCSR_IE_bm      =       100     ; Transmitter Interrupt Enable
+(1)       0 :                    ;;; Interrupt vectors
+(1)       0 : =60                DL11_RVEC       =       DL11_VEC+0      ; Receiver
+(1)       0 : =64                DL11_XVEC       =       DL11_VEC+4      ; Transmitter
+          0 :
+          0 :                    ;;; RH70 Massbus Controller
+          0 : =176700            RH70    =       176700
+          0 : =254               RH70_VEC =      254
+          0 :                            include "rh70.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; RH70 Massbus Controller with RP06 drives
+(1)       0 : =176700            RH70_CS1        =       RH70+0  ; Control and status 1
+(1)       0 : =176702            RH70_WC         =       RH70+2  ; Word count, negative
+(1)       0 : =176704            RH70_BA         =       RH70+4  ; Bus address
+(1)       0 : =176706            RH70_DA         =       RH70+6  ; Desired track and sector
+(1)       0 : =176710            RH70_CS2        =       RH70+10 ; Control and status 2: drive
+(1)       0 : =176712            RH70_DS         =       RH70+12 ; Drive status
+(1)       0 : =176714            RH70_ER1        =       RH70+14 ; Error 1
+(1)       0 : =176716            RH70_AS         =       RH70+16 ; Attention summary
+(1)       0 : =176734            RH70_DC         =       RH70+34 ; Desired cylinder
+(1)       0 : =176750            RH70_BAE        =       RH70+50 ; Bus address, bits 21-16
+(1)       0 :                    ;;; Control and status 1
+(1)       0 : =100000            CS1_SC_bm       =       100000  ; Special condition
+(1)       0 : =40000             CS1_TRE_bm      =       40000   ; Transfer error
+(1)       0 : =200               CS1_RDY_bm      =       200     ; Ready
+(1)       0 : =100               CS1_IE_bm       =       100     ; Interrupt enable
+(1)       0 : =30                CS1_SEARCH      =       30      ; Search function: ends with an attention
+(1)       0 : =20                CS1_PRESET      =       20      ; Read-in preset function: volume valid, sector 0
+(1)       0 : =60                CS1_WRITE       =       60      ; Write function
+(1)       0 : =70                CS1_READ        =       70      ; Read function
+(1)       0 : =1                 CS1_GO_bm       =       1       ; Go
+(1)       0 :                    ;;; Drive status
+(1)       0 : =100000            DS_ATA_bm       =       100000  ; Attention
+(1)       0 : =40000             DS_ERR_bm       =       40000   ; Error
+(1)       0 : =10000             DS_MOL_bm       =       10000   ; Medium online
+(1)       0 : =200               DS_DRY_bm       =       200     ; Drive ready
+(1)       0 : =100               DS_VV_bm        =       100     ; Volume valid
+          0 :
+         14 :                            org     VEC_BPT
+         14 : 000014 000340              .word   VEC_BPT, PSW_PRI7 ; for halt to system
+         20 :
+         24 :                            org     VEC_PWRFAIL
+         24 : 001000 000340              .word   initialize, PSW_PRI7
+         30 :
+        254 :                            org     RH70_VEC
+        254 : 001472 000340              .word   isr_rh70, PSW_PRI7
+        260 :
+     173000 :                            org     ORG_RESET
+     173000 : 000137 001000              jmp     @#initialize
+     173004 :
+     173004 :                    ;;; Drive 0's last block: cylinder 814., track 18., sector 21.
+     173004 : =1456              last_cylinder   =       814.
+     173004 : =11025             last_block      =       18.*256.+21.
+     173004 : =400               sector_words    =       256.
+     173004 :
+       4000 :                            org     4000
+       4000 :                    saved:  .blkw   sector_words    ; the block as it was
+       5000 :                    pattern:
+       5000 :                            .blkw   sector_words    ; what is written
+       6000 :                    readback:
+       6000 :                            .blkw   sector_words    ; what is read back
+       7000 :
+       1000 :                            org     1000
+       1000 : =1000              stack   =       .
+       1000 :                    initialize:
+       1000 : 012706 001000              mov     #stack, sp
+       1004 : 005067 000456              clr     interrupts
+       1010 : 005037 176710              clr     @#RH70_CS2      ; drive 0
+       1014 : 032737 010000              bit     #DS_MOL_bm, @#RH70_DS
+       1020 : 176712
+       1022 : 001003                     bne     ready
+       1024 : 012701 001533              mov     #msg_nodisk, r1
+       1030 : 000552                     br      report
+       1032 :                    ready:
+       1032 : 012737 000021              mov     #CS1_PRESET|CS1_GO_bm, @#RH70_CS1 ; volume valid
+       1036 : 176700
+       1040 :                            ;; Keep the block, by polling
+       1040 : 012701 004000              mov     #saved, r1
+       1044 : 012702 000071              mov     #CS1_READ|CS1_GO_bm, r2
+       1050 : 004767 000316              jsr     pc, transfer
+       1054 : 100536                     bmi     error
+       1056 :                            ;; Write a pattern, by an interrupt
+       1056 : 012701 005000              mov     #pattern, r1
+       1062 : 012700 000400              mov     #sector_words, r0
+       1066 : 010021             fill:   mov     r0, (r1)+
+       1070 : 000361 177776              swab    -2(r1)
+       1074 : 060061 177776              add     r0, -2(r1)
+       1100 : 005300                     dec     r0
+       1102 : 001371                     bne     fill
+       1104 : 106427 000000              mtps    #PSW_PRI0       ; Enable interrupt
+       1110 : 012701 005000              mov     #pattern, r1
+       1114 : 012702 000161              mov     #CS1_IE_bm|CS1_WRITE|CS1_GO_bm, r2
+       1120 : 004767 000246              jsr     pc, transfer
+       1124 : 100512                     bmi     error
+       1126 :                            ;; Read it back, by an interrupt
+       1126 : 012701 006000              mov     #readback, r1
+       1132 : 012702 000171              mov     #CS1_IE_bm|CS1_READ|CS1_GO_bm, r2
+       1136 : 004767 000230              jsr     pc, transfer
+       1142 : 100503                     bmi     error
+       1144 :                            ;; A search ends with the drive's attention, which interrupts;
+       1144 :                            ;; writing its bit to AS clears it
+       1144 : 005067 000320              clr     done
+       1150 : 012737 001456              mov     #last_cylinder, @#RH70_DC
+       1154 : 176734
+       1156 : 012737 011025              mov     #last_block, @#RH70_DA
+       1162 : 176706
+       1164 : 012737 000131              mov     #CS1_IE_bm|CS1_SEARCH|CS1_GO_bm, @#RH70_CS1
+       1170 : 176700
+       1172 :                    search_wait:
+       1172 : 005767 000272              tst     done
+       1176 : 001775                     beq     search_wait
+       1200 : 106427 000340              mtps    #PSW_PRI7       ; Disable interrupt
+       1204 : 023727 176716              cmp     @#RH70_AS, #1
+       1210 : 000001
+       1212 : 001057                     bne     error
+       1214 : 012737 000001              mov     #1, @#RH70_AS
+       1220 : 176716
+       1222 : 005737 176716              tst     @#RH70_AS
+       1226 : 001051                     bne     error
+       1230 :                            ;; A byte write changes its half of a register
+       1230 : 012737 001234              mov     #001234, @#RH70_BA
+       1234 : 176704
+       1236 : 112737 000056              movb    #056, @#RH70_BA+1
+       1242 : 176705
+       1244 : 023727 176704              cmp     @#RH70_BA, #027234
+       1250 : 027234
+       1252 : 001037                     bne     error
+       1254 : 112737 000176              movb    #176, @#RH70_BA
+       1260 : 176704
+       1262 : 023727 176704              cmp     @#RH70_BA, #027176
+       1266 : 027176
+       1270 : 001030                     bne     error
+       1272 :                            ;; Put the block back, by polling
+       1272 : 012701 004000              mov     #saved, r1
+       1276 : 012702 000061              mov     #CS1_WRITE|CS1_GO_bm, r2
+       1302 : 004767 000064              jsr     pc, transfer
+       1306 : 100421                     bmi     error
+       1310 :                            ;; Compare
+       1310 : 026727 000152              cmp     interrupts, #3
+       1314 : 000003
+       1316 : 001015                     bne     error
+       1320 : 012701 005000              mov     #pattern, r1
+       1324 : 012702 006000              mov     #readback, r2
+       1330 : 012700 000400              mov     #sector_words, r0
+       1334 :                    compare:
+       1334 : 022122                     cmp     (r1)+, (r2)+
+       1336 : 001005                     bne     error
+       1340 : 005300                     dec     r0
+       1342 : 001374                     bne     compare
+       1344 : 012701 001504              mov     #msg_ok, r1
+       1350 : 000402                     br      report
+       1352 :                    error:
+       1352 : 012701 001516              mov     #msg_error, r1
+       1356 :                    report:
+       1356 : 112100                     movb    (r1)+, r0
+       1360 : 001403                     beq     halt_to_system
+       1362 : 004767 000062              jsr     pc, putchar
+       1366 : 000773                     br      report
+       1370 :                    halt_to_system:
+       1370 : 000003                     bpt
+       1372 :
+       1372 :                    ;;; Transfer the last block
+       1372 :                    ;;; @param R1 buffer
+       1372 :                    ;;; @param R2 CS1 function, with CS1_IE_bm to wait for the interrupt
+       1372 :                    ;;; @return PSW.N 1 if error
+       1372 :                    ;;; @clobber R0
+       1372 :                    transfer:
+       1372 : 012737 001456              mov     #last_cylinder, @#RH70_DC
+       1376 : 176734
+       1400 : 012700 176706              mov     #RH70_DA, r0
+       1404 : 012710 011025              mov     #last_block, (r0)
+       1410 : 010140                     mov     r1, -(r0)       ; BA
+       1412 : 012740 177400              mov     #-sector_words, -(r0) ; WC
+       1416 : 005067 000046              clr     done
+       1422 : 010240                     mov     r2, -(r0)       ; CS1
+       1424 : 032702 000100              bit     #CS1_IE_bm, r2
+       1430 : 001403                     beq     transfer_poll
+       1432 :                    transfer_wait:
+       1432 : 005767 000032              tst     done            ; until an interrupt
+       1436 : 001775                     beq     transfer_wait
+       1440 :                    transfer_poll:
+       1440 : 105710                     tstb    (r0)            ; CS1_RDY_bm
+       1442 : 100376                     bpl     transfer_poll
+       1444 : 005710                     tst     (r0)            ; CS1_SC_bm
+       1446 : 000207                     rts     pc
+       1450 :
+       1450 :                    putchar:
+       1450 : 132737 000200              bitb    #XCSR_READY_bm, @#DL11_XCSR
+       1454 : 177564
+       1456 : 001774                     beq     putchar
+       1460 : 110037 177566              movb    r0, @#DL11_XBUF
+       1464 : 000207                     rts     pc
+       1466 :
+       1466 :                    interrupts:
+       1466 : 000000                     .word   0               ; RH70 interrupts taken
+       1470 : 000000             done:   .word   0               ; set by an interrupt
+       1472 :
+       1472 :                    isr_rh70:
+       1472 : 005267 177770              inc     interrupts
+       1476 : 005267 177766              inc     done
+       1502 : 000002                     rti
+       1504 :
+       1504 :                    msg_ok:
+       1504 : 044122 030067              .ascii  "RH70 OK"
+       1510 : 047440    113
+       1513 : 015    000012              .byte   15, 12, 0
+       1516 :                    msg_error:
+       1516 : 044122 030067              .ascii  "RH70 error"
+       1522 : 062440 071162
+       1526 : 071157
+       1530 : 005015    000              .byte   15, 12, 0
+       1533 :                    msg_nodisk:
+       1533 : 122    033510 020060           .ascii  "RH70 no disk"
+       1540 : 067556 062040
+       1544 : 071551    153
+       1547 : 015    000012              .byte   15, 12, 0
+       1552 :                            .even

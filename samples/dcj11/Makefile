@@ -4,7 +4,7 @@ ASM=asm
 
 # The samples and the two systems' boot loaders; their disks are
 # `make unix_v6` and `make bsd211`.
-all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rk11.hex unix_v6.hex bsd211.hex
+all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rk11.hex rh70.hex unix_v6.hex bsd211.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
