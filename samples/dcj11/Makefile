@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean unix_v6 unix_v6-sd unix_v7 unix_v7-sd bsd211 bsd211-sd
+.PHONY: clean distclean unix_v6 unix_v6-dsk unix_v7 unix_v7-dsk bsd211 bsd211-dsk
 
 # The samples and the systems' boot loaders; their disks are
 # `make unix_v6`, `make unix_v7` and `make bsd211`.
@@ -18,12 +18,8 @@ PDP11 = $(SIMH)/open-simh/BIN/pdp11
 $(SIMH)/.fetched: $(SIMHFETCH)
 	$(SIMHFETCH) $(SIMH)
 
-# `make <system>-sd`, with a bench locked or the only one on USB and a
-# DCJ11 at its prompt, puts a system's files in dcj11/ on its SD card.
-# Its disk is the user's too, so it goes only onto a card without one,
-# and files saved there stay, unless NEWB=1.
-SD = ../../scripts/sample-sd.py
-CPUS = DCJ11
+# `make <system>-dsk` makes a system's files, and `make -C .. sync-sd
+# CARD=<card> DISKS=1` puts them in dcj11/ on an SD card.
 
 # Unix V6 for L unix_v6.hex: the root, /usr/source and /usr/doc from
 # the V6 distribution tape, which v6-fetch.py downloads once into
@@ -38,8 +34,7 @@ $(V6)/.fetched: $(V6FETCH)
 
 unix_v6: unix_v6.hex unix_v6.dsk
 
-unix_v6-sd: unix_v6
-	$(SD) --cpu $(CPUS) unix_v6.hex $(if $(NEWB),,--keep) unix_v6.dsk
+unix_v6-dsk: unix_v6
 
 # /usr/mandel holds fmandel.s for V6's as, in single precision, and
 # dmandel.c for its cc, in double.
@@ -58,8 +53,7 @@ $(V7)/.fetched: $(V7FETCH)
 
 unix_v7: unix_v7.hex unix_v7.dsk
 
-unix_v7-sd: unix_v7
-	$(SD) --cpu $(CPUS) unix_v7.hex $(if $(NEWB),,--keep) unix_v7.dsk
+unix_v7-dsk: unix_v7
 
 # /usr/mandel holds fmandel.c for V7's cc.
 V7FILES = ../arith/fmandel.c
@@ -77,8 +71,7 @@ $(BSD)/.fetched: $(BSDFETCH)
 
 bsd211: bsd211.hex bsd211.dsk
 
-bsd211-sd: bsd211
-	$(SD) --cpu $(CPUS) bsd211.hex $(if $(NEWB),,--keep) bsd211.dsk
+bsd211-dsk: bsd211
 
 # /usr/root holds the DCJ11 samples for 2.11BSD's as and cc.
 BSDFILES = bsd211/fmandel.s ../arith/fmandel.c

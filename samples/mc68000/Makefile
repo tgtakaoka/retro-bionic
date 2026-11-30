@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm68k cpm68k-sd cpm68k10 cpm68k10-sd
+.PHONY: clean distclean cpm68k cpm68k-dsk cpm68k10 cpm68k10-dsk
 
 # The samples and the CP/M-68K BIOS; the system and its disks are
 # `make cpm68k`.
@@ -18,14 +18,9 @@ CPM68K ?= cpm68k.fetch
 
 cpm68k: cpm68k.s19 cpm68ka.dsk cpm68kb.dsk
 
-# `make cpm68k-sd`, with a bench locked or the only one on USB and a
-# board that boots these files at its prompt, puts them in mc68000/ on
-# its SD card; B: only onto a card without one, so files saved there
-# stay, unless NEWB=1.
-SD = ../../scripts/sample-sd.py
-CPUS = MC68000,MC68008P,MC68008FN,MC68010
-cpm68k-sd: cpm68k
-	$(SD) --cpu $(CPUS) cpm68k.s19 cpm68ka.dsk $(if $(NEWB),,--keep) cpm68kb.dsk
+# `make cpm68k-dsk` makes them, and `make -C .. sync-sd
+# CARD=<card> DISKS=1` puts them in mc68000/ on an SD card.
+cpm68k-dsk: cpm68k
 
 FETCH = ../../debugger/mc68000/tools/cpm68k-fetch.py
 
@@ -48,9 +43,7 @@ BUILD68010 = ../../debugger/mc68000/tools/cpm68k10-build.py
 
 cpm68k10: cpm68k10.s19 cpm68k10a.dsk cpm68k10b.dsk
 
-# Likewise for `make cpm68k10-sd`.
-cpm68k10-sd: cpm68k10
-	$(SD) --cpu $(CPUS) cpm68k10.s19 cpm68k10a.dsk $(if $(NEWB),,--keep) cpm68k10b.dsk
+cpm68k10-dsk: cpm68k10
 
 $(CPM68K)/CPM68010.SYS: cpm68k.s19 cpm68ka.dsk cpm68kb.dsk $(BUILD68010)
 	$(BUILD68010) $(CPM68K)

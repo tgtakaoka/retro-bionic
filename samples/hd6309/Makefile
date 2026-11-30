@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean nitros9 nitros9-sd
+.PHONY: clean distclean nitros9 nitros9-dsk
 
 # The samples; NitrOS-9 is `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
@@ -19,13 +19,9 @@ PORT = $(abspath ../mc6809/nitros9)
 
 nitros9: nitros9.s19 nitros9d0.dsk nitros9d1.dsk
 
-# `make nitros9-sd`, with a bench locked or the only one on USB and an
-# HD6309 at its prompt, puts them in hd6309/ on its SD card; /D1 only
-# onto a card without one, so files saved there stay, unless NEWD1=1.
-SD = ../../scripts/sample-sd.py
-CPUS = HD6309,HD6309E
-nitros9-sd: nitros9
-	$(SD) --cpu $(CPUS) nitros9.s19 nitros9d0.dsk $(if $(NEWD1),,--keep) nitros9d1.dsk
+# `make nitros9-dsk` makes them, and `make -C .. sync-sd
+# CARD=<card> DISKS=1` puts them in hd6309/ on an SD card.
+nitros9-dsk: nitros9
 
 FETCH = ../../debugger/mc6809/tools/nitros9-fetch.py
 

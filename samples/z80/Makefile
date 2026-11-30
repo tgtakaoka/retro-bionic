@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm80 cpm80-sd
+.PHONY: clean distclean cpm80 cpm80-dsk
 
 # The samples and the CP/M 2.2 cold boot; the system's disks are
 # `make cpm80`.
@@ -21,14 +21,9 @@ I8080 = ../i8080
 
 cpm80: cpm80.hex cpm80a.dsk cpm80b.dsk
 
-# `make cpm80-sd`, with a bench locked or the only one on USB and a
-# board that boots these files at its prompt, puts them in z80/ on its
-# SD card; B: only onto a card without one, so files saved there stay,
-# unless NEWB=1.
-SD = ../../scripts/sample-sd.py
-CPUS = Z80,NSC800,KL5C80A12
-cpm80-sd: cpm80
-	$(SD) --cpu $(CPUS) cpm80.hex cpm80a.dsk $(if $(NEWB),,--keep) cpm80b.dsk
+# `make cpm80-dsk` makes them, and `make -C .. sync-sd
+# CARD=<card> DISKS=1` puts them in z80/ on an SD card.
+cpm80-dsk: cpm80
 
 cpm80.hex: $(I8080)/cpm80.hex
 	cp $< $@

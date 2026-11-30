@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm8000 pcpm8000 cpm8000-sd pcpm8000-sd \
+.PHONY: clean distclean cpm8000 pcpm8000 cpm8000-dsk pcpm8000-dsk \
 	pcpm8000-build fmandel
 
 # The samples and the CP/M-8000 BIOSes; the systems and their disks are
@@ -22,12 +22,9 @@ CPM8000 ?= cpm8000.fetch
 
 cpm8000: cpm8002.hex cpm8002a.dsk cpm8002b.dsk
 
-# `make cpm8000-sd`, with the Z8002's bench locked or the only one on
-# USB, puts them in z8002/ on its SD card; B: only onto a card without
-# one, so files saved there stay, unless NEWB=1.
-SD = ../../scripts/sample-sd.py --cpu Z8002
-cpm8000-sd: cpm8000
-	$(SD) cpm8002.hex cpm8002a.dsk $(if $(NEWB),,--keep) cpm8002b.dsk
+# `make cpm8000-dsk` makes them, and `make -C .. sync-sd
+# CARD=<card> DISKS=1` puts them in z8002/ on an SD card.
+cpm8000-dsk: cpm8000
 
 FETCH = ../../debugger/z8000/tools/cpm8000-fetch.py
 LINK = ../../debugger/z8000/tools/xout-link.py
@@ -87,9 +84,7 @@ CPM8012 ?= pcpm8000.built
 
 pcpm8000: pcpm8002.hex pcpm8002a.dsk pcpm8002b.dsk
 
-# Likewise for `make pcpm8000-sd`.
-pcpm8000-sd: pcpm8000
-	$(SD) pcpm8002.hex pcpm8002a.dsk $(if $(NEWB),,--keep) pcpm8002b.dsk
+pcpm8000-dsk: pcpm8000
 
 BUILD8000 = ../../debugger/z8000/tools/pcpm8000-build.py
 KERNEL12 = $(addprefix $(CPM8012)/,$(addsuffix .o,ccpif ccp go bdosif2 \

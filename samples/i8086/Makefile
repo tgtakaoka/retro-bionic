@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm86 cpm86-sd msdos200 msdos200-sd msdos211 msdos211-sd
+.PHONY: clean distclean cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk
 
 # The samples, the CP/M-86 BIOS and the PC BIOS with MS-DOS's boot
 # sector, MBR and IO.SYS half; the systems and their disks are
@@ -12,12 +12,8 @@ all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
 
-# `make <system>-sd`, with a bench locked or the only one on USB and a
-# board that boots these files at its prompt, puts a system's files in
-# i8086/ on its SD card; B:, the user disk, only onto a card without
-# one, so files saved there stay, unless NEWB=1.
-SD = ../../scripts/sample-sd.py
-CPUS = 8086,8088,V20,V30
+# `make <system>-dsk` makes a system's files, and `make -C .. sync-sd
+# CARD=<card> DISKS=1` puts them in i8086/ on an SD card.
 
 # The CP/M-86 BIOS's segment goes at F0000H (an extended linear address
 # record).
@@ -37,8 +33,7 @@ $(CPM86)/.fetched: $(FETCH)
 
 cpm86: cpm86.hex cpm86a.dsk cpm86b.dsk
 
-cpm86-sd: cpm86
-	$(SD) --cpu $(CPUS) cpm86.hex cpm86a.dsk $(if $(NEWB),,--keep) cpm86b.dsk
+cpm86-dsk: cpm86
 
 cpm86.hex: cpm86bios.hex $(CPM86)/.fetched
 	../../scripts/cpm-disk.py ccp86 $(CPM86)/CPM.SYS $@.tmp
@@ -94,9 +89,7 @@ $(MSDOS)/.fetched: $(MSDOS_FETCH)
 
 msdos200: msdos200.hex msdos200a.dsk msdos200b.dsk msdos200c.dsk
 
-msdos200-sd: msdos200
-	$(SD) --cpu $(CPUS) msdos200.hex msdos200a.dsk msdos200c.dsk \
-	    $(if $(NEWB),,--keep) msdos200b.dsk
+msdos200-dsk: msdos200
 
 msdos200.hex: rombios.hex
 	cp $< $@
@@ -141,7 +134,7 @@ msdos200c.dsk: msdosboot.hex mbr.hex io.sys $(MSDOS)/.fetched $(DISK)
 # 2.0's CREF. bld211c.dsk is the disk the board builds on, which
 # boots MS-DOS 2.0, and L bld211.hex mounts it alone. With the bench
 # locked, or the only one on USB, and the card's msdos200a.dsk and
-# msdos200c.dsk in place (`make msdos200-sd`),
+# msdos200c.dsk in place (`make msdos200-dsk`, `sync-sd`),
 #     make msdos211
 # runs msdos-build.py's bench when $(MSDOS211)/ lacks the objects: it
 # assembles there, half an hour on the P80C86, and puts the results in
@@ -154,9 +147,7 @@ $(MSDOS)/.fetched-source: $(MSDOS_FETCH)
 
 msdos211: msdos211.hex msdos211a.dsk msdos211b.dsk msdos211c.dsk
 
-msdos211-sd: msdos211
-	$(SD) --cpu $(CPUS) msdos211.hex msdos211a.dsk msdos211c.dsk \
-	    $(if $(NEWB),,--keep) msdos211b.dsk
+msdos211-dsk: msdos211
 
 bld211/.tree bld200/.tree: $(MSDOS)/.fetched-source $(MSDOS)/.fetched \
 	    $(MSDOS_BUILD)
