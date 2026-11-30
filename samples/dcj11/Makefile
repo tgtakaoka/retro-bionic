@@ -1,10 +1,11 @@
 ASM=asm
 
-.PHONY: clean distclean unix_v6 unix_v6-sd bsd211 bsd211-sd
+.PHONY: clean distclean unix_v6 unix_v6-sd unix_v7 unix_v7-sd bsd211 bsd211-sd
 
-# The samples and the two systems' boot loaders; their disks are
-# `make unix_v6` and `make bsd211`.
-all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rh70.hex unix_v6.hex bsd211.hex
+# The samples and the systems' boot loaders; their disks are
+# `make unix_v6`, `make unix_v7` and `make bsd211`.
+all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rh70.hex unix_v6.hex unix_v7.hex \
+	bsd211.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -46,6 +47,25 @@ V6FILES = v6/fmandel.s ../arith/dmandel.c
 unix_v6.dsk: $(V6)/.fetched $(SIMH)/.fetched $(V6INSTALL) $(V6FILES)
 	$(V6INSTALL) $(PDP11) $(V6) $@ $(V6FILES)
 
+# Unix V7 for L unix_v7.hex: v7-fetch.py fetches the distribution tape
+# once into $(V7)/, and v7-install.py types V7's setup at the
+# simulator's console onto an RP06. `make unix_v7` fetches and installs.
+V7 ?= unix_v7.fetch
+V7FETCH = ../../debugger/pdp11/tools/v7-fetch.py
+V7INSTALL = ../../debugger/pdp11/tools/v7-install.py
+$(V7)/.fetched: $(V7FETCH)
+	$(V7FETCH) $(V7)
+
+unix_v7: unix_v7.hex unix_v7.dsk
+
+unix_v7-sd: unix_v7
+	$(SD) --cpu $(CPUS) unix_v7.hex $(if $(NEWB),,--keep) unix_v7.dsk
+
+# /usr/mandel holds fmandel.c for V7's cc.
+V7FILES = ../arith/fmandel.c
+unix_v7.dsk: $(V7)/.fetched $(SIMH)/.fetched $(V7INSTALL) $(V7FILES)
+	$(V7INSTALL) $(PDP11) $(V7)/v7.tap $@ $(V7FILES)
+
 # 2.11BSD for L bsd211.hex: bsd211-fetch.py fetches the tape once into
 # $(BSD)/, and bsd211-install.py types the installation at the
 # simulator's console. `make bsd211` fetches and installs.
@@ -72,6 +92,6 @@ clean:
 # tapes and the simulator the fetch tools downloaded and built.
 distclean:
 	-rm -f *.dsk *.dsk.*
-	-rm -rf $(SIMH) $(V6) $(BSD)
+	-rm -rf $(SIMH) $(V6) $(V7) $(BSD)
 
 include ../deps.mk
