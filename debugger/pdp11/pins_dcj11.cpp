@@ -17,7 +17,6 @@ using pdp11::InstPdp11;
 using pdp11::MemsDcj11;
 using pdp11::RegsPdp11;
 using pdp11::Rp;
-using pdp11::Rq;
 
 // clang-format off
 /**
@@ -841,9 +840,9 @@ void PinsDcj11::setBreakInst(uint32_t addr) const {
 // IRQ1, level 5. Every other request is IRQ0, level 4. An IRQ's vector is
 // served at the IACK.
 namespace {
-// The disks share IRQ1, level 5; the console has IRQ0.
+// The disk has IRQ1, level 5; the console has IRQ0.
 inline bool level5(uint8_t name) {
-    return name == Rp::VECTOR || name == Rq::VECTOR;
+    return name == Rp::VECTOR;
 }
 }  // namespace
 

@@ -77,7 +77,10 @@ void Rp::mountBeside(const char *path) {
         if (d)
             strncat(name, "01" + d, 1);
         strcat(name, ".dsk");
-        mountUnit(d, name);
+        if (mountUnit(d, name) == MOUNT_BAD_SIZE) {
+            cli.print(name);
+            cli.println(": not an RP06 pack");
+        }
     }
 }
 

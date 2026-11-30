@@ -35,107 +35,51 @@
           0 :                    ;;; The DCJ11 only: the disk is its board's.
           0 :                            cpu     j11
           0 :
-          0 :                    ;;; MSCP Disk Controller
-          0 : =172150            MSCP    =       172150
-          0 :                            include "mscp.inc"
+          0 :                    ;;; RH70 Massbus Controller
+          0 : =176700            RH70    =       176700
+          0 :                            include "rh70.inc"
 (1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(1)       0 :                    ;;; MSCP Disk Controller (RQDX3)
-(1)       0 : =172150            MSCP_IP         =       MSCP+0  ; Initialization and polling
-(1)       0 : =172152            MSCP_SA         =       MSCP+2  ; Status and address
-(1)       0 :                    ;;; SA as the controller shows it
-(1)       0 : =100000            SA_ERR_bm       =       100000  ; Error
-(1)       0 : =40000             SA_STEP4_bm     =       040000  ; The initialization step
-(1)       0 : =20000             SA_STEP3_bm     =       020000
-(1)       0 : =10000             SA_STEP2_bm     =       010000
-(1)       0 : =4000              SA_STEP1_bm     =       004000
-(1)       0 :                    ;;; SA as the host answers it
-(1)       0 : =100000            S1_VALID_bm     =       100000  ; Step 1: the ring sizes, interrupt enable, vector
-(1)       0 : =200               S1_IE_bm        =       000200
-(1)       0 : =1                 S4_GO_bm        =       000001  ; Step 4
-(1)       0 :                    ;;; A ring descriptor's high word
-(1)       0 : =100000            DESC_OWN_bm     =       100000  ; The controller's
-(1)       0 : =40000             DESC_FLAG_bm    =       040000  ; Interrupt on the ring's transition
-(1)       0 :                    ;;; Opcodes
-(1)       0 : =3                 OP_GET_UNIT_STATUS =    3
-(1)       0 : =4                 OP_SET_CONTROLLER =     4
-(1)       0 : =10                OP_AVAILABLE    =       10
-(1)       0 : =11                OP_ONLINE       =       11
-(1)       0 : =41                OP_READ         =       41
-(1)       0 : =42                OP_WRITE        =       42
-(1)       0 : =200               OP_END_bm       =       200
+(1)       0 :                    ;;; RH70 Massbus Controller with RP06 drives
+(1)       0 : =176700            RH70_CS1        =       RH70+0  ; Control and status 1
+(1)       0 : =176702            RH70_WC         =       RH70+2  ; Word count, negative
+(1)       0 : =176704            RH70_BA         =       RH70+4  ; Bus address
+(1)       0 : =176706            RH70_DA         =       RH70+6  ; Desired track and sector
+(1)       0 : =176710            RH70_CS2        =       RH70+10 ; Control and status 2: drive
+(1)       0 : =176712            RH70_DS         =       RH70+12 ; Drive status
+(1)       0 : =176714            RH70_ER1        =       RH70+14 ; Error 1
+(1)       0 : =176716            RH70_AS         =       RH70+16 ; Attention summary
+(1)       0 : =176734            RH70_DC         =       RH70+34 ; Desired cylinder
+(1)       0 : =176750            RH70_BAE        =       RH70+50 ; Bus address, bits 21-16
+(1)       0 :                    ;;; Control and status 1
+(1)       0 : =100000            CS1_SC_bm       =       100000  ; Special condition
+(1)       0 : =40000             CS1_TRE_bm      =       40000   ; Transfer error
+(1)       0 : =200               CS1_RDY_bm      =       200     ; Ready
+(1)       0 : =100               CS1_IE_bm       =       100     ; Interrupt enable
+(1)       0 : =30                CS1_SEARCH      =       30      ; Search function: ends with an attention
+(1)       0 : =20                CS1_PRESET      =       20      ; Read-in preset function: volume valid, sector 0
+(1)       0 : =60                CS1_WRITE       =       60      ; Write function
+(1)       0 : =70                CS1_READ        =       70      ; Read function
+(1)       0 : =1                 CS1_GO_bm       =       1       ; Go
+(1)       0 :                    ;;; Drive status
+(1)       0 : =100000            DS_ATA_bm       =       100000  ; Attention
+(1)       0 : =40000             DS_ERR_bm       =       40000   ; Error
+(1)       0 : =10000             DS_MOL_bm       =       10000   ; Medium online
+(1)       0 : =200               DS_DRY_bm       =       200     ; Drive ready
+(1)       0 : =100               DS_VV_bm        =       100     ; Volume valid
           0 :
-          0 :                    ;;; The MSCP bootstrap, as a KDJ11's ROM does it: initializes the
-          0 :                    ;;; controller with rings of one, brings unit 0 online, reads its block 0
-          0 :                    ;;; to 0 and runs it with R0 the unit and R1 the controller's address,
-          0 :                    ;;; which 2.11BSD's rauboot passes on. On the SD card beside bsd211.dsk,
-          0 :                    ;;; loading it mounts that disk as ra0.
-         14 :                            org     VEC_BPT
-         14 : 000014 000340              .word   VEC_BPT, PSW_PRI7 ; for halt to system
-         20 :
+          0 :                    ;;; The RP06 bootstrap, as a boot ROM does it: reads drive 0's first
+          0 :                    ;;; sector to 0 and runs it with R0 the drive and R1 the controller's
+          0 :                    ;;; address, which 2.11BSD's hpuboot passes on. On the SD card beside
+          0 :                    ;;; bsd211.dsk, loading it mounts that disk as hp0.
        1000 :                            org     1000
        1000 :                    boot:
-       1000 : 012706 001000              mov     #boot, sp
-       1004 : 005000                     clr     r0              ; unit
-       1006 : 012701 172150              mov     #MSCP, r1
-       1012 : 012704 001156              mov     #init, r4
-       1016 : 012705 004000              mov     #SA_STEP1_bm, r5
-       1022 : 010102                     mov     r1, r2
-       1024 : 005022                     clr     (r2)+           ; IP: initialize; R2 is SA
-       1026 : 005712             wait:   tst     (r2)
-       1030 : 100001                     bpl     step
-       1032 : 000003                     bpt                     ; SA_ERR_bm
-       1034 : 030512             step:   bit     r5, (r2)
-       1036 : 001773                     beq     wait
-       1040 : 012412                     mov     (r4)+, (r2)     ; the step's word
-       1042 : 006305                     asl     r5
-       1044 : 100370                     bpl     wait            ; through step 4, leaving DESC_OWN_bm in R5
-       1046 :                    command:
-       1046 : 105714                     tstb    (r4)            ; the next command's length
-       1050 : 001434                     beq     done
-       1052 : 012702 002000              mov     #rpkt-4, r2
-       1056 : 005022             clear:  clr     (r2)+
-       1060 : 020227 002204              cmp     r2, #comm
-       1064 : 103774                     blo     clear
-       1066 : 112467 001006              movb    (r4)+, cpkt-4   ; length
-       1072 : 110067 001012              movb    r0, cpkt+4      ; unit
-       1076 : 112467 001012              movb    (r4)+, cpkt+10  ; opcode
-       1102 : 112467 001013              movb    (r4)+, cpkt+15  ; the byte count's high byte
-       1106 : 012722 002004              mov     #rpkt, (r2)+    ; the response descriptor, the controller's
-       1112 : 010522                     mov     r5, (r2)+
-       1114 : 012722 002104              mov     #cpkt, (r2)+    ; the command descriptor
-       1120 : 010512                     mov     r5, (r2)
-       1122 : 024242                     cmp     -(r2), -(r2)    ; back to the response descriptor's flags
-       1124 : 005711                     tst     (r1)            ; IP: poll
-       1126 : 005712             owned:  tst     (r2)
-       1130 : 100776                     bmi     owned           ; until the response is written
-       1132 : 005767 000660              tst     rpkt+12         ; its status
-       1136 : 001743                     beq     command
-       1140 : 000003                     bpt
-       1142 :                    done:
-       1142 : 005011                     clr     (r1)            ; IP: the controller starts over for rauboot
-       1144 : 005003                     clr     r3
-       1146 : 012704 001020              mov     #boot+20, r4
-       1152 : 005005                     clr     r5
-       1154 : 005007                     clr     pc              ; block 0
-       1156 :
-       1156 :                    ;;; The steps' words: rings of one, no vector; the rings' base, low and
-       1156 :                    ;;; high; GO.
-       1156 : 100000             init:   .word   S1_VALID_bm
-       1160 : 002204                     .word   comm
-       1162 : 000000                     .word   0
-       1164 : 000001                     .word   S4_GO_bm
-       1166 :                    ;;; The commands: the packet's length, the opcode and the byte count's
-       1166 :                    ;;; high byte; then none.
-       1166 : 004420    000              .byte   20, OP_ONLINE, 0
-       1171 : 040    001041              .byte   40, OP_READ, 2  ; 512 bytes
-       1174 :    000                     .byte   0
-       1175 :
-       1175 :                    ;;; The packets, each after its length and credits words, then the
-       1175 :                    ;;; communications area: the transition words and the two rings.
-       2000 :                            org     2000
-       2000 :                            .blkw   2
-       2004 :                    rpkt:   .blkw   30.
-       2100 :                            .blkw   2
-       2104 :                    cpkt:   .blkw   30.
-       2200 :                            .blkw   2
-       2204 :                    comm:   .blkw   4
+       1000 : 000005                     reset                   ; drive 0, BA and BAE to 0
+       1002 : 005000                     clr     r0              ; drive
+       1004 : 012701 176700              mov     #RH70_CS1, r1
+       1010 : 012711 000021              mov     #CS1_PRESET|CS1_GO_bm, (r1) ; DC and DA to 0
+       1014 : 012761 177400              mov     #-256., RH70_WC-RH70_CS1(r1)
+       1020 : 000002
+       1022 : 012711 000071              mov     #CS1_READ|CS1_GO_bm, (r1)
+       1026 : 105711             wait:   tstb    (r1)            ; CS1_RDY_bm
+       1030 : 100376                     bpl     wait
+       1032 : 005007                     clr     pc
