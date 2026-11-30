@@ -5,34 +5,17 @@
 #include "dl11.h"
 #include "kw11l.h"
 #include "rp.h"
-#include "rq.h"
 #include "swr.h"
 
 // The console's address.
 #define DL11_BASE 0177560
 // The line clock's address.
 #define KW11L_BASE 0177546
-// The disk controllers' addresses.
-#define RQ_BASE 0172150
+// The disk controller's address.
 #define RP_BASE 0176700
 
 namespace debugger {
 namespace pdp11 {
-
-// The RH70's drives and the MSCP controller's units, as one set for O
-// and L: a name picks the controller, and an image's size picks which
-// mounts it beside a bootstrap.
-struct DisksPdp11 final : Disk {
-    DisksPdp11(Rp *rp, Rq *rq) : _rp(rp), _rq(rq) {}
-    Mounted mount(const char *name, const char *path) override;
-    bool unmount(const char *name) override;
-    void mountBeside(const char *path) override;
-    void printDrives() const override;
-
-private:
-    Rp *const _rp;
-    Rq *const _rq;
-};
 
 struct DevsPdp11 final : Devs {
     // With |dma|, the memory a disk transfers with, the board has the
@@ -46,8 +29,7 @@ struct DevsPdp11 final : Devs {
     // A byte's address selects its word.
     bool isSelected(uint32_t addr) const override {
         return _dl11->isSelected(addr & ~1) || _kw11l->isSelected(addr & ~1) ||
-               _rp->isSelected(addr & ~1) || _rq->isSelected(addr & ~1) ||
-               _swr->isSelected(addr & ~1);
+               _rp->isSelected(addr & ~1) || _swr->isSelected(addr & ~1);
     }
     uint16_t read(uint32_t addr) const override;
     // What read() would return, without its side effects.
@@ -59,7 +41,7 @@ struct DevsPdp11 final : Devs {
     // The vector an interrupt acknowledge reads; it drops that request.
     uint16_t vector() const override;
     // The same for a CPU that tells the level it acknowledges: 5 is the
-    // disks'.
+    // disk's.
     uint16_t vector(uint_fast8_t level) const;
     // Whether a device requests an interrupt at |level|.
     bool requesting(uint_fast8_t level) const;
@@ -75,9 +57,7 @@ private:
     Dl11 *_dl11;
     Kw11l *_kw11l;
     Rp *_rp;
-    Rq *_rq;
     Swr *_swr;
-    DisksPdp11 *_disks;
     const bool _system;
 
     Device *select(uint32_t addr) const {
@@ -85,8 +65,6 @@ private:
             return _kw11l;
         if (_rp->isSelected(addr & ~1))
             return _rp;
-        if (_rq->isSelected(addr & ~1))
-            return _rq;
         if (_swr->isSelected(addr & ~1))
             return _swr;
         return _dl11;

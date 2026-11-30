@@ -1,17 +1,20 @@
 #!/usr/bin/env python3
-"""Install 2.11BSD from its distribution tape onto an MSCP disk image.
+"""Install 2.11BSD from its distribution tape onto an RP06 disk image.
 
     debugger/pdp11/tools/bsd211-install.py PDP11 TAPE IMAGE [FILE...]
 
-Runs open-simh's PDP11 (simh-fetch.py's), an 11/73 with 4 MB, an RQDX3 with an RD54 and a
+Runs open-simh's PDP11 (simh-fetch.py's), an 11/70 with 4 MB, an RH70 with an RP06 and a
 TS11 holding TAPE (bsd211-fetch.py's), and types the installation at
 its console as 2.11BSD's setup document has it: the disk label (a root
 of 15884 blocks, a swap of 16720, the rest /usr), mkfs, the root from
 the tape, the boot block, /usr and the sources by tar, the mounts in
-/etc/fstab, and /etc/dtab cut to the MSCP controller, the one device
-the kernel is to look for. Each FILE goes into /usr/root, from a tar on
+/etc/fstab, and /etc/dtab cut to the RH70, xp, the one device
+the kernel is to look for. The kernel the board boots, /unix, is BIONIC,
+built from GENERIC without the drivers the board has no device for,
+the RH70 alone left; GENERIC stays as
+/genunix. Each FILE goes into /usr/root, from a tar on
 a second tape. Then boots the disk from its block 0 as the board will,
-to the single-user prompt, and halts. IMAGE is the RD54's 311200
+to the single-user prompt, and halts. IMAGE is the RP06's 340670
 blocks; IMAGE.log is the console's transcript, which goes to stdout
 too.
 """
@@ -65,6 +68,26 @@ class Tee:
 
 
 ROOT_BLOCKS = 15884
+# GENERIC's settings BIONIC changes: no drivers but the RH70's, xp, with
+# the board's two drives, and no software UNIBUS map, which only 18-bit
+# controllers need. The CPU type stays GENERIC, which the simulator's
+# 11/70 runs too.
+BIONIC = (('IDENT', 'BIONIC'), ('SOFUB_MAP', 'NO'),
+          ('NHK', '0'), ('NRAC', '0'), ('NRAD', '0'), ('NRK', '0'),
+          ('NRL', '0'), ('NXPC', '1'), ('NXPD', '2'), ('NHT', '0'),
+          ('NTM', '0'), ('AVIVTM', 'NO'), ('NTS', '0'), ('NTMSCP', '0'),
+          ('NTMS', '0'))
+# GENERIC's overlays 4-10, packed for BIONIC: OV7's ufs_disksubr.o goes
+# to the base, OV6's mem.o to OV4, OV8 and OV9 move up to OV5 and OV6
+# with the empty drivers' objects, and the rest stay empty.
+BIONIC_OVERLAYS = (
+    ('OV4', 'hk.o init_main.o kern_prot.o tty_pty.o quota_kern.o quota_subr.o '
+            'quota_ufs.o vm_swp.o vm_swap.o vm_proc.o mem.o'),
+    ('OV5', 'ht.o tm.o ts.o tmscp.o tmscpdump.o mch_fpsim.o ingreslock.o '
+            'rx.o kern_sysctl.o vm_sched.o vm_text.o'),
+    ('OV6', 'kern_pdp.o kern_xxx.o ufs_syscalls2.o ufs_subr.o rk.o sys_pipe.o '
+            'kern_sig2.o toy.o subr_log.o rl.o'),
+    ('OV7', ''), ('OV8', ''), ('OV9', ''), ('OV10', ''))
 SWAP_BLOCKS = 16720
 
 
@@ -83,18 +106,16 @@ def main(argv):
         os.remove(new)
     ini = os.path.relpath(image + '.ini')
     with open(ini, 'w') as f:
-        f.write(f"""set cpu 11/73
+        f.write(f"""set cpu 11/70
 set cpu 4m
-set rq enable
-set rq rqdx3
-set rq0 rd54
-set rq1 disable
-set rq2 disable
-set rq3 disable
+set rq disable
 set ts enable
 set rl disable
-set rp disable
+set rp enable
+set rp0 rp06
+set rp1 disable
 set rx disable
+set tm disable
 set tq disable
 set xq disable
 set dz disable
@@ -112,7 +133,7 @@ set dz disable
     c.logfile_read = out
     # At the prompt, not in the ini, whose lines the simulator echoes with
     # its absolute path.
-    for cmd in (f'attach rq0 {new}', f'attach -r ts0 {tape}', 'boot ts0'):
+    for cmd in (f'attach rp0 {new}', f'attach -r ts0 {tape}', 'boot ts0'):
         c.expect(rb'sim> ')
         c.sendline(cmd.encode())
     c.expect(rb'Boot from ts\(0,0,0\) at 017252[02]')
@@ -122,7 +143,7 @@ set dz disable
     # disklabel, tape file 1: single keys at its menus, Return after a value.
     c.sendline(b'ts(0,1)')
     c.expect(rb'Disk\? ')
-    c.sendline(b'ra(0,0)')
+    c.sendline(b'xp(0,0)')
     TOP = rb'd\(isplay\) D\(efault\) m\(odify\) w\(rite\) q\(uit\)\? '
     MOD = rb'd\(isplay\) g\(eometry\) m\(isc\) p\(artitions\) q\(uit\)\? '
     PART = rb'd\(isplay\) n\(umber\) s\(elect\) q\(uit\)\? '
@@ -180,7 +201,7 @@ set dz disable
     # mkfs, tape file 2
     c.sendline(b'ts(0,2)')
     c.expect(rb'file ?system: ')
-    c.sendline(b'ra(0,0)')
+    c.sendline(b'xp(0,0)')
     for prompt in (rb'file sys size \[\d+\]: ', rb'bytes per inode \[\d+\]: ',
                    rb'interleaving factor \(m; \d+ default\): ',
                    rb'interleaving modulus \(n; \d+ default\): '):
@@ -194,14 +215,14 @@ set dz disable
     c.expect(rb'Tape\? ')
     c.sendline(b'ts(0,5)')
     c.expect(rb'Disk\? ')
-    c.sendline(b'ra(0,0)')
+    c.sendline(b'xp(0,0)')
     c.expect(rb'Last chance before scribbling on .*\. ')
     c.sendline(b'')
     c.expect(rb'End of tape')
     c.expect(rb': ')
     mark('root restored')
 
-    c.sendline(b'ra(0,0)unix')
+    c.sendline(b'xp(0,0)unix')
     c.expect(rb'erase .* kill .* intr .*\r\n# ', timeout=600)
     mark('GENERIC up single-user')
 
@@ -210,13 +231,13 @@ set dz disable
         c.expect(rb'\r\n# ', timeout=timeout)
 
     # The label is block 1; the boot block goes to block 0.
-    sh(b'dd if=/mdec/rauboot of=/dev/rra0a bs=512 count=1')
-    sh(b'echo "/dev/ra0a\t/\tufs\trw\t1\t1" > /etc/fstab')
-    sh(b'echo "/dev/ra0b\tnone\tswap\tsw\t0\t0" >> /etc/fstab')
-    sh(b'echo "/dev/ra0g\t/usr\tufs\trw\t1\t2" >> /etc/fstab')
+    sh(b'dd if=/mdec/hpuboot of=/dev/rxp0a bs=512 count=1')
+    sh(b'echo "/dev/xp0a\t/\tufs\trw\t1\t1" > /etc/fstab')
+    sh(b'echo "/dev/xp0b\tnone\tswap\tsw\t0\t0" >> /etc/fstab')
+    sh(b'echo "/dev/xp0g\t/usr\tufs\trw\t1\t2" >> /etc/fstab')
     sh(b'cd /dev; rm -f *mt*; ./MAKEDEV ts0; sync')
-    sh(b'newfs ra0g')
-    sh(b'mount /dev/ra0g /usr; umask 22; cd /usr')
+    sh(b'newfs xp0g')
+    sh(b'mount /dev/xp0g /usr; umask 22; cd /usr')
     sh(b'mt rew; mt -f /dev/rmt12 fsf 6')
     sh(b'tar xpbf 20 /dev/rmt12', timeout=3600)
     mark('/usr unpacked')
@@ -226,6 +247,26 @@ set dz disable
     sh(b'tar xpbf 20 /dev/rmt12', timeout=3600)
     mark('sources unpacked')
     sh(b'cd /; chmod 755 / /usr /usr/src /usr/src/sys')
+    # One setting a line: the console takes no more than 256 characters.
+    sh(b'cd /sys/conf; cp GENERIC BIONIC')
+    for k, v in BIONIC:
+        sh(b'sed -e "s/^%s[ \t][ \t]*[^ \t]*/%s\t\t%s/" BIONIC > B; mv B BIONIC'
+           % (k.encode(), k.encode(), v.encode()))
+    sh(b'./config BIONIC; cd ../BIONIC')
+    # Without the drivers the base is not over the 48 KB /boot asks of an
+    # overlaid kernel, and some overlays are empty before full ones, which
+    # checksys refuses: ufs_disksubr.o joins the base, and the overlays
+    # are packed again, the later definitions overriding GENERIC's.
+    sh(b'sed -e "s/xp\\.o$/xp.o ufs_disksubr.o/" Makefile > M; mv M Makefile')
+    for k, v in BIONIC_OVERLAYS:
+        sh(f'echo "{k}=\t{v}" >> Makefile'.encode())
+    sh(b'make > make.log 2>&1; tail -3 make.log', timeout=3600)
+    sh(b'grep -c "NOT BOOTABLE" make.log')
+    if not re.search(rb'\n0\r?$', c.before):
+        sys.exit('bsd211-install: BIONIC is not bootable, see /sys/BIONIC/make.log')
+    sh(b'size unix')
+    sh(b'mv /unix /genunix; cp unix /unix; cd /')
+    mark('BIONIC kernel built')
     if files:
         # The files' tape in the drive, while the kernel is stopped.
         c.sendcontrol('e')
@@ -238,23 +279,24 @@ set dz disable
         sh(b'mkdir ' + HOME.encode() + b'; cd ' + HOME.encode() +
            b'; mt rew; tar xpbf 20 /dev/rmt12; ls -l; cd /')
         mark(f'{len(files)} file(s) in {HOME}')
-    # The board emulates the console, the line clock and the MSCP disk,
+    # The board emulates the console, the line clock and the RH70,
     # so autoconfig is to look for that disk alone.
-    sh(b'grep "^ra" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
+    sh(b'grep "^xp" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
     sh(b'cat /etc/dtab')
-    sh(b'umount /dev/ra0g; sync; sync')
+    sh(b'umount /dev/xp0g; sync; sync')
     c.sendline(b'halt')
     c.expect(rb'sim> ', timeout=120)
     mark('installed')
 
-    # From block 0 through rauboot and /boot to the kernel, as the board
+    # From block 0 through hpuboot and /boot to the kernel, as the board
     # boots it.
-    c.sendline(b'boot rq0')
-    c.expect(rb'Boot from ra\(0,0,0\) at 0172150', timeout=120)
+    c.sendline(b'boot rp0')
+    c.expect(rb'Boot from xp\(0,0,0\) at 0176700', timeout=120)
     c.expect(rb': ')
     for _ in range(5):  # the simulator's console may drop the first Return
         c.sendline(b'')
-        if c.expect([rb'ra0: RD54', pexpect.TIMEOUT], timeout=60) == 0:
+        if c.expect([rb'xp 0 csr 176700 vector 254 attached',
+                     pexpect.TIMEOUT], timeout=60) == 0:
             break
     c.expect(rb'\r\n# ', timeout=600)
     mark('booted from the disk')

@@ -55,25 +55,31 @@ select (BS 01, as 17777740-17777750 are; User's Guide, Table 2-1), reads
 000020, a KDJ11-A module id, which that boot reports as an 11/73. The
 rest of the I/O page outside its devices still reads 0. **[doc][code]**
 
-**Disks.** The RH70 and the MSCP controller both interrupt at level 5
-on IRQ1: `DevsPdp11::vector(5)` asks each whether it requests, and the
-line is let go only when neither does. A transfer is done whole inside
-the register access that starts it, the RH70's GO write or the MSCP
-poll's service, so the kernel sees it complete as the interrupt comes;
-the DCJ11 is static and waits, and the line clock drops the ticks it
-would have made meanwhile, so the kernel sees no time pass. `Mscp` is the controller without the
-board: it reads and writes the host's memory and drives through
-`MscpHost`, so `test/test_mscp` runs 2.11BSD's init handshakes and
-packets against arrays on the host, and a flash tests the bus, not the
-protocol. `Rq` is its board side: the `Device`, the SD card images and
-the interrupt. `Rh70` and `Rp` split the RH70 the same way, and
-`test/test_rh70` runs V7's boot block and driver sequences on the host.
-The RH70's request is recomputed after every register access, as the
-Massbus has it: DONE coming with IE, or IE, DONE and an attention or a
-transfer error standing together; V7 sets IE while a search's attention
-is still up, and writing AS takes the request away. Its byte writes are
-its own: CS1's low byte takes IE and the function, its high byte TRE and
-the address bits 17-16. **[doc][code]**
+**Disk.** The RH70 is the board's one disk controller, the Massbus
+controller with RP06 drives that V6's, V7's and 2.11BSD's drivers all
+run. Its registers are at 176700, and its request is IRQ1, level 5 with
+vector 254: an IACK carries its level on DAL3-DAL0 (DCJ11 User's Guide,
+Table 3-4), which picks the disk's vector or the console's. A transfer
+is done whole in the write that sets GO, with the CPU held in that
+cycle's stretch, between the image on the SD card and memory at BAE and
+BA, 22 bits; DONE and the interrupt come at the next service. The DCJ11
+is static and waits, and the line clock drops the ticks it would have
+made meanwhile, so the kernel sees no time pass. `Rh70` is the
+controller without the board: it reads and writes the host's memory and
+packs through `Rh70Host`, so `test/test_rh70` runs V7's boot block and
+driver sequences against arrays on the host, and a flash tests the bus,
+not the protocol. `Rp` is its board side: the `Device`, the SD card
+images and the interrupt. The request is recomputed after every
+register access, as the Massbus has it: DONE coming with IE, or IE, DONE
+and an attention or a transfer error standing together; V7 sets IE
+while a search's attention is still up, and writing AS takes the
+request away. Its byte writes are its own: CS1's low byte takes IE and
+the function, its high byte TRE and the address bits 17-16; another
+register takes the byte into its half of the word. A disk comes with
+its bootstrap: `L` of a file from the card mounts the pack of the same
+name with `.dsk`, and nothing is mounted before, so no disk is written
+by chance. The drives are the shared disk layer's units, one file
+handle among them, flushed once a transfer. **[doc][code]**
 
 **Entries and power-up.** The power-up configuration read is answered
 with 001017: POK, power-up mode 3 (start at 1000) and a kernel HALT that
@@ -125,18 +131,6 @@ while the CPU was halted is not made up. Only the DCJ11 has the clock.
 **Switches.** The switch register at 177570 reads 173030 at power-up,
 which starts Unix single-user; `I SWR value` sets it, and any setting
 but 0 lets the Unix kernel print. **[doc][code]**
-
-**Disk.** The RH70's registers are at 176700, and its request is IRQ1,
-level 5 with vector 254: an IACK carries its level on DAL3-DAL0 (DCJ11
-User's Guide, Table 3-4), which picks the disk's vector or the
-console's. A transfer is done whole in the write that sets GO, with the
-CPU held in that cycle's stretch, between the image on the SD card and
-memory at BAE and BA, 22 bits; DONE and the interrupt come at the next
-service. A disk comes with its bootstrap: `L` of a file from the card
-mounts the pack of the same name with `.dsk`, and nothing is mounted
-before, so no disk is written by chance. The drives are the shared disk
-layer's units, one file handle among them, flushed once a transfer.
-**[doc][code]**
 
 **Stack limit.** A kernel stack reference below 400, a trap's push
 among them, takes a yellow stack trap through vector 4 (DCJ11 User's

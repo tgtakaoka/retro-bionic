@@ -55,7 +55,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 | NitrOS-9 Level 1, 6309 build | HD6309, HD6309E | `hd6309/nitros9.s19` | /DD and /D1, RAM disk at DF10 | [HD6309](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast) |
 | [Unix V6](#unix-v6-on-the-dcj11) | DCJ11 | `dcj11/unix_v6.hex` | hp0, RH70 | [V6](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast) |
 | [Unix V7](#unix-v7-on-the-dcj11) | DCJ11 | `dcj11/unix_v7.hex` | hp0, RH70 | [V7](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast) |
-| [2.11BSD](#211bsd-on-the-dcj11) | DCJ11 | `dcj11/bsd211.hex` | ra0, MSCP | [2.11BSD](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast) |
+| [2.11BSD](#211bsd-on-the-dcj11) | DCJ11 | `dcj11/bsd211.hex` | hp0, RH70 | [2.11BSD](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast) |
 
 ## CP/M 2.2 on the 8080
 
@@ -614,8 +614,7 @@ of the build on the Z8001, from the host shell, booting the result at its end, r
 [`samples/dcj11/unix_v6.asm`](../samples/dcj11/unix_v6.asm) is the RP06 bootstrap: it
 reads drive 0's first block into memory and runs it. `L dcj11/unix_v6.hex` loads it and
 mounts `dcj11/unix_v6.dsk` beside it as hp0 on the debugger's RH70 (see
-[I/O devices](debugger.md#io-devices)), which V6's `hp` driver, the RP04's, runs. V6
-also wants the KW11-L line clock and the
+[I/O devices](debugger.md#io-devices)), which V6's `hp` driver, the RP04's, runs. V6 also wants the KW11-L line clock and the
 switch register, which the board emulates, and the bit-banged clock: at 10 MHz its
 compiler misread the bus now and then.
 
@@ -710,11 +709,12 @@ bring V7 up single-user, `^D` takes it to multi-user and root logs in; in
 
 ## 2.11BSD on the DCJ11
 
-[`samples/dcj11/bsd211.asm`](../samples/dcj11/bsd211.asm) is the MSCP bootstrap, what
-a KDJ11's ROM does: it initializes the controller, brings unit 0 online, reads its
-first block into memory and runs it. `L dcj11/bsd211.hex` loads it and mounts
-`dcj11/bsd211.dsk` beside it as ra0 on the debugger's MSCP controller (see
-[I/O devices](debugger.md#io-devices)). 2.11BSD wants split I/D, 22-bit addresses, an
+[`samples/dcj11/bsd211.asm`](../samples/dcj11/bsd211.asm) is the RP06 bootstrap, what
+a boot ROM does: it reads drive 0's first block into memory and runs it with R0 the
+drive and R1 the controller's address. `L dcj11/bsd211.hex` loads it and mounts
+`dcj11/bsd211.dsk` beside it as hp0 on the debugger's RH70 (see
+[I/O devices](debugger.md#io-devices)), which 2.11BSD's `xp` driver runs; it reads BAE
+and so takes the controller for an RH70, giving it 22-bit addresses. 2.11BSD wants split I/D, 22-bit addresses, an
 FP11 and a megabyte or more, which the DCJ11 and its board have (the board's memory is
 4088 KB), and the KW11-L line clock, which the board emulates.
 
@@ -724,9 +724,11 @@ into `samples/dcj11/bsd211.fetch/` and checks its sha256; the system is distribu
 under the BSD license and [Caldera's license](https://www.tuhs.org/Archive/Caldera-license.pdf)
 for ancient UNIX. `bsd211-install.py` then installs it under the simulator V6's
 install uses, as 2.11BSD's setup
-document has it, on an 11/73 with an RQDX3 and an RD54 (159 MB: a root of 7.8 MB,
-8.2 MB of swap, the rest `/usr` with the sources), with the GENERIC kernel, cuts
-`/etc/dtab` to the MSCP controller, so that the kernel's autoconfig looks for nothing
+document has it, on an 11/70 with an RH70 and an RP06 (174 MB: a root of 7.8 MB,
+8.2 MB of swap, the rest `/usr` with the sources), builds `/unix` from the sources,
+the BIONIC kernel: GENERIC without the drivers the board has no device for, the
+RH70's `xp` alone left (GENERIC stays as `/genunix`), cuts
+`/etc/dtab` to the RH70's `xp` line, so that the kernel's autoconfig looks for nothing
 the board has not, and puts the DCJ11 samples in `/usr/root` from a tape of its own: [`bsd211/fmandel.s`](../samples/dcj11/bsd211/fmandel.s),
 the FP11 sample in 2.11BSD's `as` with its system calls, and
 `samples/arith`'s `fmandel.c`. No tape is emulated on the board: it boots the
@@ -740,30 +742,30 @@ make bsd211-sd
 
 does it in a few minutes, and puts `bsd211.hex` and the image in `dcj11/` on the card as
 `make unix_v6-sd` does V6's, kept likewise unless `NEWB=1`.
-Plain `make` builds the samples and both loaders alone, offline; `make clean` undoes it,
+Plain `make` builds the samples and the loaders alone, offline; `make clean` undoes it,
 and `make distclean` removes the disks, the tapes and the simulator.
 
 `L dcj11/bsd211.hex`, `R`, `I DL11 177` (the console sends each character with a parity bit, as V6's
-does), `G`: the bootstrap reads block 0, rauboot prints
-`73Boot from ra(0,0,0) at 0172150` and its `: ` prompt, and Enter loads
-`ra(0,0,0)unix`, the GENERIC kernel, which comes up single-user at `#`. From `#`,
+does), `G`: the bootstrap reads block 0, hpuboot prints
+`73Boot from xp(0,0,0) at 0176700` and its `: ` prompt, and Enter loads
+`xp(0,0,0)unix`, the BIONIC kernel, which comes up single-user at `#`. From `#`,
 `^D` runs `/etc/rc` without the disk checks (the operator is taken to have done them:
 `fsck -p` takes 24 s on a root left dirty) to `login:`; `root` has no password. On the
-bench rauboot's banner comes a second after `G`, the kernel's at 40 s, `#` at 2 minutes
-and `login:` at 3 min 20 s, with the kernel's own MMU aborts, which it handles,
+bench hpuboot's banner comes a second after `G`, the kernel's at 29 s, `#` at 1 min 40 s
+and `login:` at 2 min 50 s, with the kernel's own MMU aborts, which it handles,
 reported as `?#ABORT` while the debugger is verbose. The halt switch stops the
 running system, in the kernel or in a user program, and `G` continues it. `halt` syncs
 the disks and executes HALT, which the board's power-up configuration traps to 4; the
 debugger takes that trap as the halt and stops at its prompt, with the kernel's PC
 (000014) and registers. A HALT in a user program goes on to the kernel, which ends the
-program with `Bus error`. `ra(0,0,0)unix -m`, the boot straight to multi-user, is
+program with `Bus error`. `xp(0,0,0)unix -m`, the boot straight to multi-user, is
 refused by `/etc/rc` as installed (`rc.conf` is not configured); configured, it checks
 the root, which no halt left marked clean, marks it and reboots, which is that same
 HALT, stopping at the prompt. So multi-user is reached from `#`. Single-user, `mount /usr`
 reaches `/usr/root`, where `as fmandel.s; ./a.out` and `cc -O -o fmandel fmandel.c;
 ./fmandel` each draw the set.
 [A demo](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast):
-`U` uploads the bootstrap and `O` mounts the disk as ra0, 2.11BSD boots single-user,
+`U` uploads the bootstrap and `O` mounts the pack as hp0, 2.11BSD boots single-user,
 `^D` takes it to multi-user and root logs in; `banner` from `/usr/games`, then its `cc`
 builds `fmandel`, which draws the set, `hangman` comes last, and `halt` stops it. The
 long silences are cut, each to a comment line saying what took the time.
