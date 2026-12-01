@@ -10,6 +10,8 @@ constexpr uint8_t VEC_TX = 064;
 // A character time at 9600 baud: received ones come no faster, as on a
 // line, so pasted text does not overrun a program that reads each.
 constexpr uint32_t CHAR_CYCLES = F_CPU / 960;
+// How long an unread character waits for an interrupting program.
+constexpr uint32_t HOLD_CYCLES = F_CPU / 10;
 }  // namespace
 
 Dl11::Dl11() : UartBase(2, VEC_RX) {
@@ -54,8 +56,12 @@ void Dl11::resetUart() {
 
 // A character is taken whether or not the program took the last one:
 // left on the console, it would reach the debugger's prompt after the run.
+// One an interrupting program has not read yet is held for a while,
+// since keys queued behind a busy loop come a character time apart.
 void Dl11::loopUart() {
-    if (Console.available() > 0 && ARM_DWT_CYCCNT - _rxTime >= CHAR_CYCLES) {
+    const auto since = ARM_DWT_CYCCNT - _rxTime;
+    const auto unread = _rxDone && _rxIe && since < HOLD_CYCLES;
+    if (Console.available() > 0 && since >= CHAR_CYCLES && !unread) {
         _rxTime = ARM_DWT_CYCCNT;
         _rxData = Console.read() & _dataMask;
         _rxDone = true;
