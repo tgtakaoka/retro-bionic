@@ -1,7 +1,7 @@
 #!/usr/bin/env python3
 """Install 2.11BSD from its distribution tape onto an RP06 disk image.
 
-    debugger/pdp11/tools/bsd211-install.py PDP11 TAPE IMAGE [FILE...]
+    debugger/pdp11/tools/bsd211-install.py [--net] PDP11 TAPE IMAGE [FILE...]
 
 Runs open-simh's PDP11 (simh-fetch.py's), an 11/70 with 4 MB, an RH70 with an RP06 and a
 TS11 holding TAPE (bsd211-fetch.py's), and types the installation at
@@ -13,7 +13,9 @@ the kernel is to look for. The kernel the board boots, /unix, is BIONIC,
 built from GENERIC without the drivers the board has no device for,
 the RH70 alone left; GENERIC stays as
 /genunix. Each FILE goes into /usr/root, from a tar on
-a second tape. Then boots the disk from its block 0 as the board will,
+a second tape. With --net BIONIC has TCP/IP and SLIP too, and dtab
+lists the SLIP line: the system comes up on the network over it, its
+clock set by ntp, in JST. Then boots the disk from its block 0 as the board will,
 to the single-user prompt, and halts. IMAGE is the RP06's 340670
 blocks; IMAGE.log is the console's transcript, which goes to stdout
 too.
@@ -69,10 +71,10 @@ class Tee:
 
 ROOT_BLOCKS = 15884
 # GENERIC's settings BIONIC changes: no drivers but the RH70's, xp, with
-# the board's two drives, and no software UNIBUS map, which only 18-bit
+# the board's two drives, 8 ptys, and no software UNIBUS map, which only 18-bit
 # controllers need. The CPU type stays GENERIC, which the simulator's
 # 11/70 runs too.
-BIONIC = (('IDENT', 'BIONIC'), ('SOFUB_MAP', 'NO'),
+BIONIC = (('IDENT', 'BIONIC'), ('SOFUB_MAP', 'NO'), ('NPTY', '8'),
           ('NHK', '0'), ('NRAC', '0'), ('NRAD', '0'), ('NRK', '0'),
           ('NRL', '0'), ('NXPC', '1'), ('NXPD', '2'), ('NHT', '0'),
           ('NTM', '0'), ('AVIVTM', 'NO'), ('NTS', '0'), ('NTMSCP', '0'),
@@ -90,8 +92,51 @@ BIONIC_OVERLAYS = (
     ('OV7', ''), ('OV8', ''), ('OV9', ''), ('OV10', ''))
 SWAP_BLOCKS = 16720
 
+# The SLIP link: the board's second DL11 (176500, vector 300, tty unit 1)
+# to the host, where scripts/bionic-slirp.py routes it through libslirp.
+ADDRESS = '10.211.0.2'
+GATEWAY = '10.211.0.1'
+NAMESERVER = '8.8.8.8'
+HOSTNAME = 'pdp11.home.arpa'
+ZONE = 'Japan'  # JST, UTC+9
+# What --net adds to BIONIC: TCP/IP with one SLIP line and a second DL11.
+BIONIC_NET = (('INET', 'YES'), ('NSL', '1'), ('NKL', '2'))
+
+
+def install_net(sh, mark):
+    """The network over the SLIP line."""
+    # The board emulates the console, the line clock, the RH70 and the
+    # SLIP line, so autoconfig is to look for those alone.
+    sh(b'grep "^xp" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
+    sh(b'echo "cn\t1 176500 300\t5\tcnrint\tcnxint\t# dl-11, SLIP" '
+       b'>> /etc/dtab')
+    sh(b'cat /etc/dtab')
+    sh(b'cd /dev; ./MAKEDEV dl1 pty0 > /dev/null 2>&1; cd /')
+    # netstart brings sl0 up on the SLIP line, with the host as the
+    # default route; then /etc/rc sets the clock, which the board lacks,
+    # with ntp.
+    sh(b'sed -e "s/^ntp=NO/ntp=YES/" /etc/rc.conf > /tmp/r; '
+       b'mv /tmp/r /etc/rc.conf')
+    for line in (f'hostname={HOSTNAME}', f'address={ADDRESS}',
+                 f'gateway={GATEWAY}'):
+        sh(f'echo "{line}" >> /etc/rc.conf'.encode())
+    sh(f'cp /usr/share/zoneinfo/{ZONE} /etc/localtime'.encode())
+    sh(b"sed -e 's|ifconfig $interface inet netmask $netmask $address up|"
+       b"ifconfig sl0 inet $address $gateway -arp up >/dev/console 2>\\&1; "
+       b"slattach /dev/ttyl1 9600|' /etc/netstart > /tmp/n")
+    sh(b'mv /tmp/n /etc/netstart; grep sl0 /etc/netstart')
+    sh(f'echo "{ADDRESS} {HOSTNAME} pdp11" >> /etc/hosts'.encode())
+    sh(f'echo "{GATEWAY} host.home.arpa host" >> /etc/hosts'.encode())
+    sh(b'echo "domain home.arpa" > /etc/resolv.conf')
+    sh(f'echo "nameserver {NAMESERVER}" >> /etc/resolv.conf'.encode())
+    # telnetd and the other tcpd services answer the host.
+    sh(f'echo "ALL: {GATEWAY}" >> /etc/hosts.allow'.encode())
+
 
 def main(argv):
+    net = argv[:1] == ['--net']
+    if net:
+        argv = argv[1:]
     if len(argv) < 3:
         sys.exit(__doc__)
     pdp11, tape, image = argv[:3]
@@ -120,6 +165,9 @@ set tq disable
 set xq disable
 set dz disable
 """)
+        if net:
+            # The SLIP line, 8 bits wide for SLIP's framing bytes.
+            f.write('set dli enable\nset dli lines=1\nset dli0 8b\n')
     log = open(image + '.log', 'wb')
     out = Tee(log, sys.stdout.buffer)
     t0 = time.time()
@@ -249,7 +297,7 @@ set dz disable
     sh(b'cd /; chmod 755 / /usr /usr/src /usr/src/sys')
     # One setting a line: the console takes no more than 256 characters.
     sh(b'cd /sys/conf; cp GENERIC BIONIC')
-    for k, v in BIONIC:
+    for k, v in BIONIC + (BIONIC_NET if net else ()):
         sh(b'sed -e "s/^%s[ \t][ \t]*[^ \t]*/%s\t\t%s/" BIONIC > B; mv B BIONIC'
            % (k.encode(), k.encode(), v.encode()))
     sh(b'./config BIONIC; cd ../BIONIC')
@@ -257,15 +305,26 @@ set dz disable
     # overlaid kernel, and some overlays are empty before full ones, which
     # checksys refuses: ufs_disksubr.o joins the base, and the overlays
     # are packed again, the later definitions overriding GENERIC's.
-    sh(b'sed -e "s/xp\\.o$/xp.o ufs_disksubr.o/" Makefile > M; mv M Makefile')
-    for k, v in BIONIC_OVERLAYS:
-        sh(f'echo "{k}=\t{v}" >> Makefile'.encode())
-    sh(b'make > make.log 2>&1; tail -3 make.log', timeout=3600)
+    if net:
+        # INET's Makefile keeps the drivers in the base and its own
+        # overlays, of which only the last, OV9, goes empty; the base
+        # takes ufs_disksubr.o from OV7.
+        sh(b'sed -e "s/xp\\.o quota_subr\\.o$/& ufs_disksubr.o/" '
+           b'-e "s/^OV7=\\(.*\\)ufs_disksubr\\.o /OV7=\\1/" Makefile > M; '
+           b'mv M Makefile')
+    else:
+        sh(b'sed -e "s/xp\\.o$/xp.o ufs_disksubr.o/" Makefile > M; mv M Makefile')
+        for k, v in BIONIC_OVERLAYS:
+            sh(f'echo "{k}=\t{v}" >> Makefile'.encode())
+    sh(b'make > make.log 2>&1; echo make=$?; tail -3 make.log', timeout=3600)
+    built = re.search(rb'make=0\r?\n', c.before)
     sh(b'grep -c "NOT BOOTABLE" make.log')
-    if not re.search(rb'\n0\r?$', c.before):
+    if not built or not re.search(rb'\n0\r?$', c.before):
         sys.exit('bsd211-install: BIONIC is not bootable, see /sys/BIONIC/make.log')
-    sh(b'size unix')
+    sh(b'size unix netnix' if net else b'size unix')
     sh(b'mv /unix /genunix; cp unix /unix; cd /')
+    if net:
+        sh(b'cp /sys/BIONIC/netnix /')
     mark('BIONIC kernel built')
     if files:
         # The files' tape in the drive, while the kernel is stopped.
@@ -279,10 +338,25 @@ set dz disable
         sh(b'mkdir ' + HOME.encode() + b'; cd ' + HOME.encode() +
            b'; mt rew; tar xpbf 20 /dev/rmt12; ls -l; cd /')
         mark(f'{len(files)} file(s) in {HOME}')
-    # The board emulates the console, the line clock and the RH70,
-    # so autoconfig is to look for that disk alone.
-    sh(b'grep "^xp" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
-    sh(b'cat /etc/dtab')
+    if net:
+        install_net(sh, mark)
+    else:
+        # The board emulates the console, the line clock and the RH70,
+        # so autoconfig is to look for that disk alone.
+        sh(b'grep "^xp" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
+        sh(b'cat /etc/dtab')
+    # /dev keeps the nodes of the devices BIONIC has: the tapes, the other
+    # disks, the DH lines, the ptys past NPTY and, without --net, the
+    # second DL11 go.
+    sh(b'cd /dev; rm -f *mt* ra* rra* rl* rrl* ram rram ttyS*; cd /')
+    if not net:  # the console alone
+        sh(b'rm -f /dev/ttyl1')
+    sh(b'grep "^NPTY" /sys/conf/BIONIC')
+    npty = int(re.search(rb'NPTY\s+(\d+)', c.before).group(1))
+    gone = '0123456789abcdef'[npty:]
+    if gone:
+        sh(f'cd /dev; rm -f ptyp[{gone}] ttyp[{gone}]; cd /'.encode())
+    sh(b'ls /dev')
     sh(b'umount /dev/xp0g; sync; sync')
     c.sendline(b'halt')
     c.expect(rb'sim> ', timeout=120)

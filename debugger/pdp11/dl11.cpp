@@ -14,12 +14,17 @@ constexpr uint32_t CHAR_CYCLES = F_CPU / 960;
 constexpr uint32_t HOLD_CYCLES = F_CPU / 10;
 }  // namespace
 
-Dl11::Dl11() : UartBase(2, VEC_RX) {
+Dl11::Dl11() : UartBase(2, VEC_RX), _name("DL11"), _line(nullptr) {
     _txIntr = VEC_TX;
 }
 
+Dl11::Dl11(const char *name, Stream &line, uint8_t rxVec, uint8_t txVec)
+    : UartBase(2, rxVec), _name(name), _line(&line) {
+    _txIntr = txVec;
+}
+
 const char *Dl11::name() const {
-    return "DL11";
+    return _name;
 }
 
 const char *Dl11::description() const {
@@ -59,6 +64,10 @@ void Dl11::resetUart() {
 // One an interrupting program has not read yet is held for a while,
 // since keys queued behind a busy loop come a character time apart.
 void Dl11::loopUart() {
+    if (_line) {
+        loopLine();
+        return;
+    }
     const auto since = ARM_DWT_CYCCNT - _rxTime;
     const auto unread = _rxDone && _rxIe && since < HOLD_CYCLES;
     if (Console.available() > 0 && since >= CHAR_CYCLES && !unread) {
@@ -77,6 +86,25 @@ void Dl11::loopUart() {
     if (!_txReady && Console.availableForWrite() > 0) {
         consoleWrite(_txData & _dataMask);
         _txDone = true;  // READY comes on the next service
+    }
+}
+
+void Dl11::loopLine() {
+    if (!_rxDone && _line->available() > 0) {
+        _rxData = _line->read() & _dataMask;
+        _rxDone = true;
+        if (_rxIe)
+            requestRx();
+    }
+    if (_txDone) {
+        _txDone = false;
+        _txReady = true;
+        if (_txIe)
+            requestTx();
+    }
+    if (!_txReady && _line->availableForWrite() > 0) {
+        _line->write(_txData & _dataMask);
+        _txDone = true;
     }
 }
 
