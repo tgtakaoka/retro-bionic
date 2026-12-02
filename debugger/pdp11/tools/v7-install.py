@@ -9,10 +9,10 @@ its console as V7's setup document has it: mkfs and restor of the root
 from the tape's standalone programs, the RP06 and tape nodes in /dev,
 /usr made on the rest of the pack and restored from the tape, and the
 boot block. It builds /unix with the hp driver alone, the board's disk,
-its memory sizing stopped below 2 MB, as V7 counts memory in 64-byte
-clicks in an int, which overflows past that, and the board has 4 MB,
-and without the setting of the 11/70's UNIBUS map, which the board has
-not. root gets an empty password. Each FILE goes into /usr/mandel, from
+sizing memory up to the I/O page, the board's 4 MB, with V7's 64-byte
+click addresses and counts unsigned, as they pass an int's range at
+2 MB, and without the setting of the 11/70's UNIBUS map, which the
+board has not; ps and pstat are rebuilt for the unsigned clicks. root gets an empty password. Each FILE goes into /usr/mandel, from
 a tar on a second tape, whose nodes are then removed.
 Then boots the disk from its block 0 on an 11/70 with 4 MB, as the
 board will, to the single-user prompt, takes it to multi-user and
@@ -178,13 +178,34 @@ def main(argv):
     mark('/usr restored')
     # The boot block reads /boot, which loads hp(0,0)unix.
     sh(b'dd if=/usr/mdec/hpuboot of=/dev/rrp0 count=1')
-    # /unix: the RP06 kernel, stopping the memory sizing below 2 MB and
+    # /unix: the RP06 kernel, sizing memory up to the I/O page and
     # leaving the UNIBUS map alone; cputype stays 70, as the RH70 takes
-    # 22-bit addresses only then.
+    # 22-bit addresses only then. Click addresses and counts above 2 MB
+    # pass 077777, so they are unsigned, and the maps hold a free piece
+    # for every process and text, which mfree does not check.
     sh(b'cd /usr/sys/sys')
-    ed(b'machdep.c', b'/for(;;) {/s//while(i < 077777) {/p',
+    ed(b'machdep.c', b'/^startup/', b'/register i;/s//register unsigned i;/p',
+       b'/for(;;) {/s//while(i < 0177600) {/p',
        b'/if(cputype == 70)/s//if(0)/p')
-    sh(b'cc -c -O machdep.c; ar r LIB1 machdep.o; rm machdep.o')
+    ed(b'malloc.c', b'/^register int a;/s//register unsigned a;/p')
+    ed(b'../h/systm.h', b'/^int\tmaxmem;/s//unsigned\tmaxmem;/p')
+    ed(b'../h/map.h', b'/short\tm_size;/s//unsigned short m_size;/p')
+    ed(b'../h/param.h', b'/CMAPSIZ\t50/s/50/(NPROC+NTEXT)/p',
+       b'/SMAPSIZ\t50/s/50/(NPROC+NTEXT)/p')
+    for h in (b'../h', b'/usr/include/sys'):
+        ed(h + b'/proc.h', b'/short\tp_addr;/s//unsigned short p_addr;/p')
+        ed(h + b'/text.h', b'/short\tx_caddr;/s//unsigned short x_caddr;/p')
+    # ed - is silent on a missed edit; the log shows each line.
+    sh(b'egrep -n "unsigned i;|0177600|if\\(0\\)" machdep.c')
+    sh(b'grep -n "unsigned a;" malloc.c; grep -n "maxmem;" ../h/systm.h')
+    sh(b'grep -n "m_size;" ../h/map.h; grep -n "MAPSIZ" ../h/param.h')
+    sh(b'egrep -n "p_addr;|x_caddr;" ../h/proc.h ../h/text.h '
+       b'/usr/include/sys/proc.h /usr/include/sys/text.h')
+    sh(b'cd ../conf; make all; cd ../sys', timeout=3600)
+    # ps reads a process's u area at ctob((long)p_addr).
+    sh(b'cd /usr/src/cmd; cc -O ps.c; cp a.out /bin/ps', timeout=1800)
+    sh(b'cc -O pstat.c; cp a.out /bin/pstat; rm a.out; cd /usr/sys/sys',
+       timeout=1800)
     # The board's disk alone, the root and swap where hptmconf has them.
     sh(b'cd ../conf; echo hp > hpconf; echo "root hp 0" >> hpconf')
     sh(b'echo "swap hp 1" >> hpconf; echo "swplo 0" >> hpconf')
