@@ -30,6 +30,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
 <tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
 <tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
+<tr><td><a href="#networking-over-slip">2.11BSD on the network</a></td><td>DCJ11</td><td><code>dcj11/bsd211_net.hex</code></td><td>hp0, RH70; sl0 on the second DL11</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_net.cast">SLIP</a></td></tr>
 </tbody>
 </table>
 
@@ -279,3 +280,31 @@ no device for.
 `^D` goes to `login:`, where `root` has no password. `halt` syncs the disks and stops at
 the debugger's prompt. In `/usr/root`, `as fmandel.s; ./a.out` and
 `cc -O -o fmandel fmandel.c; ./fmandel` each draw the set.
+
+### Networking over SLIP
+
+The board's second DL11, at 176500 with vectors 300 and 304, is carried on the Teensy's
+third USB serial. `make bsd211_net-dsk` makes a disk of its own, `bsd211_net.dsk`, that
+puts 2.11BSD on the network over it: BIONIC gains TCP/IP, a SLIP line and ptys, and
+`/etc/dtab` lists the line as `/dev/ttyl1`. It is a second disk because autoconfig reads
+the running kernel's names from `/unix` alone, so a disk boots one kernel cleanly.
+`L dcj11/bsd211_net.hex`, the same loader, mounts it. In multi-user `/etc/netstart`
+brings `sl0` up as 10.211.0.2 (`pdp11.home.arpa`), with 10.211.0.1 as its default route
+and 8.8.8.8 as its name server, and `/etc/rc` sets the clock, which the board lacks,
+from `pool.ntp.org`, in JST. On the host, Linux or macOS,
+
+```sh
+scripts/bionic-slirp.py
+```
+
+joins the line to the network through [libslirp](https://gitlab.freedesktop.org/slirp/libslirp)
+(`apt install libslirp0`, `brew install libslirp`), QEMU's user-mode NAT: no root, no
+interface on the host, no firewall rules; started before `^D`, it lets the boot set the
+clock. 2.11BSD then pings, looks up names and telnets out, and `telnet 127.0.0.1 2323`
+on the host reaches its telnetd (`-f HOSTPORT:GUESTPORT` forwards other ports;
+`/etc/hosts.allow` lets the bridge's address alone in). Behind the NAT the PDP-11 has
+no route from the host, so the host's own `ping` and `traceroute` cannot reach it;
+`scripts/bionic-slirp.py --ping` and `--traceroute` have the running bridge send the
+probes on the line and print what 2.11BSD answers. The DL11 takes a character from the
+USB only once 2.11BSD has read the last, so the link loses nothing however fast the host
+sends.

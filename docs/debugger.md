@@ -133,6 +133,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
   vectors being the Rx and Tx interrupt names. `I DL11 177` masks each character to 7
   bits, as a console terminal's line was: Unix sends each character with a parity
   bit, which the terminal would have ignored. `I DL11 377` passes all 8 again.
+- **DL11B** (DCJ11) — the same DL11 at 176500, vectors 300 and 304, on the Teensy's third
+  USB serial: 2.11BSD's SLIP line. A character is taken from the USB only once the
+  program has read the last, so the host waits instead of losing any.
 - **KW11-L** (DCJ11) — `debugger/pdp11/kw11l.cpp`: `KW11L`, the 60 Hz line clock at
   177546, which `I -KW11L` turns off and `I KW11L` on. Its interrupt is the CPU's #EVENT.
 - **RH70** (DCJ11) — `debugger/pdp11/rp.cpp`: `RH70`, a Massbus disk controller at

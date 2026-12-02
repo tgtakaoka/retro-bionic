@@ -1,0 +1,125 @@
+# Scenario for scripts/record-scenario.py: 2.11BSD on the DCJ11 on the
+# network (docs/operating-systems.md, "Networking over SLIP"). U uploads
+# the RP06 bootstrap and O mounts dcj11/bsd211_net.dsk as hp0; the BIONIC kernel
+# comes up multi-user with sl0 on the second DL11; df shows the pack's
+# file systems and ls /dev its devices, and
+# bionic-slirp.py, started in the background, joins that line to the
+# host's network, through which /etc/rc sets the clock by ntp. The
+# PDP-11 pings 8.8.8.8; the host pings the PDP-11 through the bridge and
+# logs in over telnet; the PDP-11 looks up a name and telnets to
+# freechess.org to watch a game as a guest.
+#
+# Run from samples/dcj11 on a bench with the third USB serial. The
+# kernel sends each character with a parity bit, so the console is masked
+# to 7 bits for the recording.
+
+setup I DL11 177
+
+key ?
+pace 2.0
+
+# U uploads the bootstrap and O mounts the pack as hp0; the listing shows
+# the mount and the cache.
+key R
+upload samples/dcj11/bsd211_net.hex
+type O
+wait Disk?
+command hp0 dcj11/bsd211_net.dsk
+type O
+wait Disk?
+command
+pace 2.0
+key R
+pace 1.0
+
+# The bridge: the PDP-11 is 10.211.0.2 behind it, and the host's port
+# 2323 is its telnet.
+shell ../../scripts/bionic-slirp.py &
+pace 2.0
+
+# hpuboot's Enter takes xp(0,0,0)unix; its banner has a # in it, so the
+# prompt is awaited by the line before it. ^D goes on from single-user
+# to login:, and root has no password.
+type G 10\r
+waitfor 30 :
+type \r
+waitfor 300 intr ^C
+waitfor 30 #
+pace 1.5
+type \x04
+waitfor 400 login:
+type root\r
+waitfor 60 intr ^C
+waitfor 30 #
+pace 1.5
+# /etc/rc set the clock by ntp on the way, the board having none.
+type date\r
+waitfor 30 JST
+waitfor 10 #
+pace 1.5
+
+# The RP06 pack: the root on xp0a and /usr on xp0g, the rest of it, and
+# /dev with the nodes of the devices the kernel has, the SLIP line ttyl1
+# among them.
+type df\r
+waitfor 60 #
+pace 2.0
+type ls -l /dev\r
+waitfor 120 #
+pace 3.0
+type ifconfig sl0\r
+waitfor 30 #
+pace 2.0
+
+# Out to the internet: the public name server answers the ping.
+type ping -c 4 8.8.8.8\r
+waitfor 60 round-trip
+waitfor 30 #
+pace 2.0
+
+# The host cannot ping a guest behind libslirp, so the bridge sends the
+# pings on the line itself.
+shell ../../scripts/bionic-slirp.py --ping 4
+pace 1.0
+
+# telnetd answers on the host's port 2323; the piped keys log in as root.
+shell { sleep 8; echo root; sleep 10; echo who; sleep 6; echo exit; sleep 3; } | telnet 127.0.0.1 2323
+pace 2.0
+
+# Back on the console, the name server answers a lookup.
+type \r
+waitfor 10 #
+type nslookup freechess.org\r
+waitfor 60 Address
+waitfor 30 #
+pace 2.0
+
+# FICS, the Free Internet Chess Server, takes a guest; set seek 0 keeps
+# the match offers out, observe /b shows the board of its top blitz
+# game, and quit logs out.
+type telnet freechess.org\r
+waitfor 60 login:
+type guest\r
+waitfor 30 Press return
+type \r
+waitfor 60 fics%
+pace 3.0
+type set seek 0\r
+waitfor 30 fics%
+type observe /b\r
+waitfor 30 Move #
+waitfor 30 fics%
+type unobserve\r
+waitfor 30 Removing
+type quit\r
+waitfor 30 Thank you
+waitfor 30 #
+pace 2.0
+
+# halt syncs the disks and stops at the debugger's prompt.
+type \r
+waitfor 10 #
+type halt\r
+waitfor 120 >
+pace 3.0
+teardown I DL11 377
