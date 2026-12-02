@@ -255,15 +255,12 @@ def main(argv):
     c.expect(rb'\r\n# ', timeout=60)
     mark('multi-user, root logged in')
     names = [os.path.basename(f) for f in files]
-    if 'fmandel.s' in names:
-        sh(b'cd /usr/mandel; as fmandel.s; mv a.out fmandel; time fmandel',
-           timeout=1800)
-    if 'dmandel.c' in names:
-        sh(b'cd /usr/mandel; cc dmandel.c; mv a.out dmandel; time dmandel',
+    if 'dmandel.f' in names:
+        sh(b'cd /usr/mandel; f77 dmandel.f; mv a.out dmandel; time dmandel',
            timeout=1800)
     if files:
         # The demo builds them again.
-        sh(b'cd /usr/mandel; rm -f fmandel dmandel *.o; ls -l')
+        sh(b'cd /usr/mandel; rm -f dmandel *.o; ls -l')
     sh(b'cd /; sync; sync')
     c.sendcontrol('e')
     c.expect(rb'sim> ')

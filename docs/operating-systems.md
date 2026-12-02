@@ -264,7 +264,7 @@ it under the simulator, with the `hp` driver, a kernel that uses all of the boar
 
 `L dcj11/unix_v7.hex`, `R`, `G`, then `boot` and `hp(0,0)unix` at `: ` boots single-user
 to `#`; `^D` goes to `login:`, where `root` has no password. In `/usr/mandel`,
-`as fmandel.s` and `cc dmandel.c` each build an `a.out` that draws the set.
+`f77 dmandel.f` builds an `a.out` that draws the set.
 
 ## 2.11BSD on the DCJ11
 
