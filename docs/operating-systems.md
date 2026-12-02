@@ -259,7 +259,8 @@ console sends. In `/usr/mandel`, `as fmandel.s` and `cc -f dmandel.c` each build
 which takes the DCJ11 for an 11/70 with a separate I/D kernel. `make unix_v7-dsk`
 downloads Keith Bostic's V7 tape from
 [TUHS](https://www.tuhs.org/Archive/Distributions/Research/Keith_Bostic_v7/) and installs
-it under the simulator, with the `hp` driver and an empty root password.
+it under the simulator, with the `hp` driver, a kernel that uses all of the board's
+4 MB, and an empty root password.
 
 `L dcj11/unix_v7.hex`, `R`, `G`, then `boot` and `hp(0,0)unix` at `: ` boots single-user
 to `#`; `^D` goes to `login:`, where `root` has no password. In `/usr/mandel`,
