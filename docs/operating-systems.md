@@ -278,8 +278,9 @@ no device for.
 
 `L dcj11/bsd211.hex`, `R`, `I DL11 177`, `G`, then Enter at `: ` boots single-user to `#`;
 `^D` goes to `login:`, where `root` has no password. `halt` syncs the disks and stops at
-the debugger's prompt. In `/usr/root`, `as fmandel.s; ./a.out` and
-`cc -O -o fmandel fmandel.c; ./fmandel` each draw the set.
+the debugger's prompt. In `/usr/root`,
+`cc -O -o dmandel dmandel.c; time ./dmandel` draws the set; 2.11BSD's `cc` computes
+floating point in double precision.
 
 ### Networking over SLIP
 

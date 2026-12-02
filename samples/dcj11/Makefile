@@ -74,8 +74,9 @@ bsd211: bsd211.hex bsd211.dsk
 
 bsd211-dsk: bsd211
 
-# /usr/root holds the DCJ11 samples for 2.11BSD's as and cc.
-BSDFILES = bsd211/fmandel.s ../arith/fmandel.c
+# /usr/root holds dmandel.c for 2.11BSD's cc, whose floating point is
+# double precision.
+BSDFILES = ../arith/dmandel.c
 bsd211.dsk: $(BSD)/.fetched $(SIMH)/.fetched $(BSDINSTALL) $(BSDFILES)
 	$(BSDINSTALL) $(PDP11) $(BSD)/PL500.tap $@ $(BSDFILES)
 
