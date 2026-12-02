@@ -47,10 +47,14 @@ namespace z8000 {
 
 namespace {
 
-// A half period with no work gets these; measured about 40ns low and 50ns
-// high, over the 10 MHz parts' 40ns minimum.
-constexpr auto clock_hi_ns = 30;
-constexpr auto clock_lo_ns = 20;
+// A half period with no work gets the 10 MHz parts' 40ns minimum, so
+// no code path can shorten one: at 20ns the idle loop's low measured as
+// little as 28ns on an NMOS Z8001 under CP/M, which then misreads.
+constexpr auto clock_hi_ns = 40;
+constexpr auto clock_lo_ns = 40;
+// The parked CPU's pulse keeps its old width: widened to 40ns, typed
+// console input arrived garbled, a line at a time, on both benches.
+constexpr auto parked_hi_ns = 30;
 // Strobe settle after a clock edge: CMOS parts move within 10ns, NMOS
 // ones up to 32ns (measured). The NMOS Z8001 needs 20ns; 15ns misses #AS.
 constexpr auto strobe_delay_ns = 20;
@@ -131,7 +135,7 @@ inline void clock_lo() {
 // A high half, ending low.
 void clock_cycle_lo() {
     clock_hi();
-    delayNanoseconds(clock_hi_ns);
+    delayNanoseconds(parked_hi_ns);
     clock_lo();
 }
 
@@ -273,7 +277,7 @@ Signals *PinsZ8000::prepareCycle() {
         // #AS falls just after a rising edge.
         for (auto guard = no_as_periods;;) {
             clock_hi();
-            delayNanoseconds(strobe_delay_ns);
+            delayNanoseconds(clock_hi_ns);
             if (as_asserted())
                 break;
             if (guard-- == 0)
@@ -358,13 +362,13 @@ Signals *PinsZ8000::completeCycle(Signals *s) {
     auto high = false;
     for (auto guard = strobe_halves; guard && !ds_asserted(); --guard) {
         clock_hi();
-        delayNanoseconds(strobe_delay_ns);
+        delayNanoseconds(clock_hi_ns);
         if (ds_asserted()) {
             high = true;
             break;
         }
         clock_lo();
-        delayNanoseconds(strobe_delay_ns);
+        delayNanoseconds(clock_lo_ns);
     }
 
     if (s->read()) {
@@ -380,12 +384,12 @@ Signals *PinsZ8000::completeCycle(Signals *s) {
         delayNanoseconds(clock_hi_ns);
     }
     clock_lo();
-    delayNanoseconds(strobe_delay_ns);
+    delayNanoseconds(clock_lo_ns);
     for (auto guard = strobe_halves; guard && ds_asserted(); --guard) {
         clock_hi();
         delayNanoseconds(clock_hi_ns);
         clock_lo();
-        delayNanoseconds(strobe_delay_ns);
+        delayNanoseconds(clock_lo_ns);
     }
     s->inputMode();
 
