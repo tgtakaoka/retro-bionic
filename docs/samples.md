@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001) or the MC6839 floating-point ROM (MC6809) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -27,8 +27,10 @@ the `io.inc` console), which `samples/i8087` and later 80186-80486 harnesses inc
 shared include names no CPU and stays in the 8086 instruction set.
 
 A few directories carry real vintage software as well:
-[`samples/mc6809/ASSIST09.S19`](../samples/mc6809/ASSIST09.S19) and
-[`samples/mc6809/BASIC9.S19`](../samples/mc6809/BASIC9.S19).
+[`samples/mc6809/ASSIST09.S19`](../samples/mc6809/ASSIST09.S19),
+[`samples/mc6809/BASIC9.S19`](../samples/mc6809/BASIC9.S19) and
+[`samples/mc6809/mc6839.inc`](../samples/mc6809/mc6839.inc), Motorola's MC6839
+floating-point ROM converted from its public-domain sources, which `fmandel` calls.
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).

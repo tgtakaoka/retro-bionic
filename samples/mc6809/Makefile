@@ -4,7 +4,7 @@ ASM=asm
 
 # The samples; NitrOS-9 is `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     mc6x09.s19
+     fmandel.s19 mc6x09.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
