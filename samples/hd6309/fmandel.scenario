@@ -1,0 +1,52 @@
+# Scenario for scripts/record-scenario.py: the HD6309 fmandel, in native
+# mode, its float arithmetic in register calls to the MC6839 floating-
+# point package rewritten for the HD6309, at 4000. Disassemble FMUL's
+# MULD loop, break on it, step a MULD, then let the frame finish.
+#
+# Needs samples/hd6309/fmandel.s19 (make). ADDRESSES ARE PINNED TO IT,
+# each shown by a D first: 2BB is fp_mul and 5597 FMCOL. If
+# fmandel.asm, ../mc6809/fmandel.inc or mc6839_hd6309.inc change,
+# re-check them against the fresh fmandel.lst before recording.
+
+key ?
+pace 2.0
+
+key R
+upload samples/hd6309/fmandel.s19
+# Reset again: the PC comes from the program just loaded.
+key R
+
+# fp_mul passes the control block in D and calls FPREG; the byte after
+# the LBSR is the opcode, FCMUL.
+type D
+wait Disassemble?
+command 2BB 4
+pace 1.5
+
+# FMUL's inner loop: MULD multiplies 16-bit words into D:W, signed, so a
+# word with its top bit set adds the other into D; ADDW and ADCD
+# accumulate the 32-bit products.
+type D
+wait Disassemble?
+command 5597 16
+pace 2.0
+type B
+wait Break addr?
+command 5597
+pace 0.6
+type G
+wait backtrace?
+type 4\r
+waitfor 60 PC=
+wait >
+pace 1.5
+step 2
+pace 2.0
+
+# The rest of the frame, live, with the breakpoint cleared.
+type b
+wait clear?
+command 1
+pace 1.0
+run 1 900
+pace 2.0
