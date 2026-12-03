@@ -52,8 +52,8 @@ A user disk goes only onto a card without one, so files saved there stay; `DISKS
 replaces it. On the board, `L` of the image in the table, `R`, then `G` boots the system.
 
 The build demos run everything from the host shell, recorded with
-`scripts/record-build-cast.py`. They were recorded when `make <os>-sd` put a system on
-the bench's card over USB, as `scripts/sample-sd.py` still does.
+`scripts/record-build-cast.py`: `make <os>-dsk`, then `scripts/sample-sd.py` puts the
+system on the bench's card over USB, and the board boots it.
 
 ## CP/M 2.2 on the 8080
 
