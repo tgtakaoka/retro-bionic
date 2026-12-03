@@ -190,6 +190,7 @@ fmandel, double for dmandel, which draws the same frame.
 |  mn1610  |   mn1613  |     MN1613A    |   8.3 |   0.341 |   0.133 |   8.99&nbsp;🔨 | single                       |                     [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mn1613/fmandel_mn1613a.cast&lst=samples/mn1613/fmandel.lst "fmandel_mn1613a.cast") [📄](../samples/mn1613/fmandel.lst "mn1613/fmandel.lst")                    |
 |  i8086   |   i8086   |   P80C88A-2    |  10.2 |   0.417 |   0.138 |  5.00&nbsp;⏱️ | double, with D8087           |                   [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8087/dmandel_80c88_8087.cast&lst=samples/i8087/dmandel.lst "dmandel_80c88_8087.cast") [📄](../samples/i8087/dmandel.lst "i8087/dmandel.lst")                    |
 |  tms9900 |  tms99105 |  TMS99105AJDL  |  40.7 |   1.671 |   0.570 |   6.92&nbsp;🔨 | single, TMS99110 macrostore  |                         [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/tms99110/fmandel.cast&lst=samples/tms99110/fmandel.lst "fmandel.cast") [📄](../samples/tms99110/fmandel.lst "tms99110/fmandel.lst")                        |
+|  mc6809  |   mc6809  |    MC68B09P    | 511.6 |  20.920 |   7.780 |   3.38&nbsp;🔨 | single, MC6839 ROM           | [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/fmandel.cast&lst=samples/mc6809/fmandel.lst "fmandel.cast") [📄](../samples/mc6809/fmandel.lst "mc6809/fmandel.lst") |
 
 ## Binary compatibility: the same code on related chips
 
