@@ -164,6 +164,74 @@ rather than polling `status`.
 `scripts/bionic-bench.py peek NAME` follows what a bench prints to whichever
 session drives it, without touching it.
 
+### Start a target from what the CPU offers
+
+Before writing a debugger, list what the chip gives, hardware and
+software, then pick for each feature the strongest mechanism the list
+allows. Don't port another target's design; the features all depend on
+the same few capabilities. The examples below are from this tree.
+**[code]**
+
+**Capabilities to look for:**
+
+- **An instruction-boundary signal:** a pin or status code that marks
+  opcode fetches, such as `SYNC`, `M1`, `IAQ`, `#LIR`/LI, `IFETCH`,
+  `FSYC`, `#OCF`, S0/S1 or ST0-3. Pipeline status that replays a queue,
+  such as IPIPE1:0, also counts. A strobe that marks every program read,
+  operands included (`#MEN`, `#PSEN`), does not.
+- **An interrupt-acknowledge signal** that marks the vector fetch or the
+  acknowledge cycle: INTA, `IORQ` with `M1`, `#IACK`, a vector-fetch
+  status (BA/BS, VP), INTACK.
+- **A non-maskable stop input:** NMI, `#XIRQ`, TRAP, `#LOAD`, or a
+  hardware halt/run pair (MN1613 `#HLT`/STRT). Note whether it stacks the
+  status and masks interrupts, or acts like a call.
+- **A software interrupt:** SWI, BRK, `RST`, XOP, TRAP, SC. Note whether
+  it masks interrupts and stacks the status. Even a trap that acts like a
+  call is taken only when the CPU decodes it, never for a discarded
+  prefetch or an operand. Failing that, an undefined opcode that the
+  debugger can catch at its fetch.
+- **A bus-hold input:** HOLD, BUSRQ, `#BR`. Note whether it is granted
+  between instructions (TMS320C25 `#HOLD`) or between bus cycles (Z80
+  BUSRQ); the first is a boundary the debugger can command.
+- **Bus control:** READY or WAIT to stretch a cycle, a single-step pin
+  (8048 `#SS`). Note whether the clock may stop: a dynamic part with a
+  minimum clock cannot be parked with the clock held.
+- **Register access:** whether a stack, a status register or a hidden
+  register can be stored and loaded by instructions alone, and where
+  those stores land on the bus.
+
+**Features, and what serves each best:**
+
+- **Halt switch:** a non-maskable input, which ends the instruction and
+  stacks a coherent frame (see below). Without one, inject the software
+  interrupt at a boundary; parking on an injected jump-to-self is the
+  last resort.
+- **Inject a trap before a jump-to-self.** The CPU decides whether the
+  trap runs and stacks the address it stopped at, so a discarded
+  prefetch or a taken branch needs no guessing. A jump-to-self only parks
+  the CPU, leaving the debugger to work out where it was.
+- **Step:** the same input armed after one fetch, or a software
+  interrupt fed to the fetch after the instruction. Without either,
+  count the instruction's cycles from a table.
+- **Break points and a program's own halt:** a software interrupt
+  patched into memory. The CPU takes it only at a real instruction
+  start, never for a discarded prefetch or an operand. Without one, use
+  an undefined opcode caught at its fetch and replaced by a
+  jump-to-self.
+- **Bus-cycle disassembly:** count fetches from the boundary signal.
+  Without one, match the ring against recorded cycle tables
+  (`MatchWalker`), replay a pipeline queue, or step the free run from
+  an opcode table.
+- **An interrupt during free run:** the acknowledge signal. Without
+  one, a run of pushes followed by a vector read, or a fetch at a vector
+  address, which a program's own jump there also gives. A vector fetch
+  is unambiguous wherever the debugger knows the next fetch: in its own
+  injected sequence, or in the ring once the decoder has the branch's
+  target (TMS320C25).
+
+Where the board pin map is still a draft, route the signals these
+mechanisms need ahead of ones the debugger never reads.
+
 ### Halt through an entry the CPU takes itself
 
 **An injected save races a pending interrupt.** A save injected at an ordinary
@@ -953,6 +1021,29 @@ address/data nibble three ways: at the clock edge that ends T1 for the
 address, on the read strobe's rising edge for read data, and on READY's
 rising edge, the only strobe a write has, for write data.
 
+### PCB layout
+
+Board drafts under `schematics/<board>` follow these rules:
+
+- **Schematic.** Draw the CPU on the left with its bus and control pins
+  facing right. J1/J2 sit back to back on the right. The title block stays
+  at revision 1 while the board is being drafted.
+- **GND.** GND has no tracks. The pours on both layers carry it. Stitch any
+  GND pad the pour leaves isolated with a via.
+- **Bypass capacitors.** Each supply pin is fed from the VCC line through
+  its capacitor's pad: supply line → capacitor → IC VCC pin, with the
+  capacitor next to the pin. No VCC track may reach the pin without passing
+  the capacitor pad.
+- **Tie pins.** Inputs strapped to VCC (mode pins, unused interrupts, serial
+  inputs) carry no supply current. They are exempt from the bypass rule and
+  join VCC wherever is closest. Input-only pins tie directly. Bidirectional
+  pins tie through a 10k pull-up.
+- **Track widths.** The Power netclass is 0.3 mm. Tie tracks are 0.15 mm.
+  Signals are 0.15 mm, which is what escapes 0.5 mm-pitch pads.
+- **Checks.** Before committing, the board passes DRC and ERC, and its
+  netlist matches the schematic. Check the `*_bionic.toml` pin map against
+  the PCB's pad nets.
+
 ### Order bench work by image, not by fix **[hw]**
 
 Seating a chip takes moments; flashing the Teensy takes minutes and wipes the
@@ -1064,6 +1155,7 @@ read them before touching its code.
 - [SCN2650](arch/scn2650.md)
 - [TLCS90](arch/tlcs90.md)
 - [TMS320C15](arch/tms320.md)
+- [TMS320C25](arch/tms320c25.md)
 - [TMS7000 family](arch/tms7000.md)
 - [TMS370](arch/tms370.md)
 - [Z8](arch/z8.md)
