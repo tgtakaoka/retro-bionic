@@ -133,7 +133,7 @@ msdos200c.dsk: msdosboot.hex mbr.hex io.sys $(MSDOS)/.fetched $(DISK)
 # the hard disk, with 2.11's IO.SYS, MSDOS.SYS, COMMAND.COM and
 # utilities; C: also has MASM 5.10 and LINK 3.65, which BUILD ran, and
 # 2.0's CREF. bld211c.dsk is the disk the board builds on, which
-# boots MS-DOS 2.0, and L bld211.hex mounts it alone. With the bench
+# boots MS-DOS 2.0, and the build mounts it alone. With the bench
 # locked, or the only one on USB, and the card's msdos200a.dsk and
 # msdos200c.dsk in place (`make msdos200-dsk`, `sync-sd`),
 #     make msdos211

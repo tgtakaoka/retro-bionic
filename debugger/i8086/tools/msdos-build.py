@@ -16,7 +16,7 @@ bld211c.dsk or bld200c.dsk, a 32 MB hard disk that boots MS-DOS 2.0.
 `bench` builds on the board the session holds (scripts/bionic-bench.py
 lock first): with the block cache off, it copies
 samples/i8086/bldVERc.dsk and bldVER.hex, the ROM BIOS, to the SD card;
-L bldVER.hex mounts the disk alone, as C:, and BUILD runs there
+U uploads bldVER.hex, O mounts the disk alone as C:, and BUILD runs there
 (samples/i8086/msdosVER_build.scenario). Then it copies the disk back,
 turns the cache on and mounts C: and A: as L msdos200.hex does, and
 puts what BUILD made into OUT/: MSDOS.SYS, and for 2.11 COMMAND.COM,
