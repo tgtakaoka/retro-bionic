@@ -13,7 +13,6 @@
 ;;; z8001` marks code that runs segmented, `cpu z8002` code that runs
 ;;; nonsegmented.
 
-DISK:   equ     150H
         include "../i8080/sector_disk.inc"
 NDISKS: equ     4
 ;;; A Disk Parameter Header with the kernel's 16-bit pointers: XLT, three

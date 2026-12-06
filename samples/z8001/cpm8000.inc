@@ -16,6 +16,8 @@ PSA_SIZE:       equ     80H
 BIOS_ORG:       equ     0100H
 SYSTEM:         equ     2000H
 SYSSTK:         equ     0FFFEH
+;;; The debugger's sector disk, 10H above the USART.
+DISK:           equ     150H
 
 ;;; Where programs run, each segment's number in bits 14-8 of a long
 ;;; address's high word, as the memory region table hands them out: a

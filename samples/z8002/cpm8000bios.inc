@@ -10,7 +10,6 @@
 ;;; program. All traps go through the exception vector, 48 longs the BDOS
 ;;; fills with BIOS function 22, as CP/M-68K's.
 
-DISK:   equ     150H
         include "../i8080/sector_disk.inc"
 NDISKS: equ     4
 ;;; A Disk Parameter Header with the kernel's 16-bit pointers: XLT, three
@@ -21,8 +20,9 @@ DPH_DPB:        equ     10
 ALV_SIZE:       equ     127     ; hd8's 1016 blocks, a bit each
 CSV_SIZE:       equ     16      ; the 8" disk's 64 directory entries
 
-;;; The reset vector: the debugger serves the FCW itself. A program
-;;; loaded at 0 overwrites it, so L the system again before R.
+;;; The reset vector, for a system loaded whole: the debugger serves the
+;;; FCW itself. A program loaded at 0 overwrites it, so L the system
+;;; again before R. CPM.SYS leaves it out; the cold boot has its own.
         org     ORG_RESET
         word    0
         word    FCW_SN
@@ -44,7 +44,7 @@ CSV_SIZE:       equ     16      ; the 8" disk's 64 directory entries
         word    isr_vi, isr_vi, isr_vi, isr_vi, isr_vi, isr_vi, isr_vi, isr_vi
         word    isr_vi, isr_vi, isr_vi, isr_vi, isr_vi, isr_vi, isr_vi, isr_vi
 
-        org     PSA+PSA_SIZE
+        org     COLD
 ;;; Cold boot: the system stack, the PSA, the traps and the console, then
 ;;; the CCP, which warm boots if it ever returns. The CCP initialises the
 ;;; BDOS only once, by a flag after autost it sets; cleared, a reset

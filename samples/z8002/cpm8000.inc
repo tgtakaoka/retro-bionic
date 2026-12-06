@@ -20,6 +20,10 @@ PSA:            equ     BIOS_ORG
 PSA_SIZE:       equ     40H
 ;;; The system stack grows down from the kernel to the BIOS's data.
 SYSSTK:         equ     SYSTEM-2
+;;; The cold boot, right after the PSA, where cpm8000boot.inc enters.
+COLD:           equ     PSA+PSA_SIZE
+;;; The debugger's sector disk, 10H above the USART.
+DISK:           equ     150H
 
 ;;; System call numbers: SC #n.
 MEM_SC:         equ     1       ; memory management and context switch
