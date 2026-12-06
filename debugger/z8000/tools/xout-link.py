@@ -1,10 +1,10 @@
 #!/usr/bin/env python3
-"""Link CP/M-8000 x.out objects into an Intel HEX image.
+"""Link CP/M-8000 x.out objects into an Intel HEX image or a CPM.SYS.
 
     debugger/z8000/tools/xout-link.py --org ADDR [--symbols LISTING...]
         [--define NAME=VALUE...] [--provide NAME...] [--patch HEX...]
         [--keep NAME...] [--overlay HEX...] [--map OUT.inc] [--export NAME...]
-        [-o OUT.hex] OBJECT... [ARCHIVE...]
+        [--xout BASE] [-o OUT] OBJECT... [ARCHIVE...]
 
 The objects are DRI's relocatable x.out files (xout.h of the P-CP/M-Z8K
 sources), such as CP/M-8000 1.1's CPMSYS.REL, and the archives ar8k's,
@@ -24,6 +24,11 @@ must not reach; --overlay adds a HEX file, the BIOS, where the kernel
 has nothing. --map writes the first object's symbols, its commons too, as EQUs
 for the BIOS to include, and each --export NAME, a global of another
 object; with --map alone, undefined symbols are allowed.
+
+With --xout, OUT is a CPM.SYS instead, the system as an executable
+x.out of one segment: the image from BASE, an address or a symbol, as
+the cold boot copies it there, the gaps as zeros. Bytes below BASE,
+such as the Z8002 reset vector the cold boot supplies, are left out.
 
 Only non-segmented objects link: a segmented relocation stops the link.
 """
@@ -133,6 +138,15 @@ def read_hex(path):
     return image
 
 
+def address(opt, val, symbols):
+    if val in symbols:
+        return symbols[val]
+    try:
+        return int(val, 0)
+    except ValueError:
+        sys.exit(f'{opt} {val}: not an address or a symbol')
+
+
 def ihex(kind, addr, data):
     rec = bytes([len(data), addr >> 8, addr & 0xFF, kind]) + data
     return ':%s%02X\n' % (rec.hex().upper(), (-sum(rec)) & 0xFF)
@@ -157,8 +171,25 @@ def write_hex(path, image):
         f.write(ihex(1, 0, b''))
 
 
+def write_xout(path, image, base):
+    """|image| from |base| up as a non-segmented executable x.out of one
+    code segment."""
+    length = max(image) + 1 - base
+    if length > 0xFFFF:
+        sys.exit(f'--xout: {length:X}H bytes do not fit a segment')
+    data = bytearray(length)
+    for a, b in image.items():
+        if a >= base:
+            data[a - base] = b
+    with open(path, 'wb') as f:
+        f.write(struct.pack('>HhIII', 0xEE03, 1, length, 0, 0))
+        f.write(struct.pack('>BBH', 0, SG_COD, length))
+        f.write(data)
+
+
 def main(argv):
     org = None
+    xbase = None
     out = mapfile = None
     symbols = {}
     patches = []
@@ -171,7 +202,7 @@ def main(argv):
     while i < len(argv):
         arg = argv[i]
         if arg in ('--org', '-o', '--map', '--symbols', '--define', '--provide',
-                   '--patch', '--keep', '--overlay', '--export'):
+                   '--patch', '--keep', '--overlay', '--export', '--xout'):
             i += 1
             if i >= len(argv):
                 sys.exit(__doc__)
@@ -195,6 +226,8 @@ def main(argv):
                 keeps.append(val)
             elif arg == '--export':
                 exports.add(val)
+            elif arg == '--xout':
+                xbase = val
             else:
                 overlays.append(val)
         elif arg.startswith('-'):
@@ -204,13 +237,9 @@ def main(argv):
         i += 1
     if org is None or not files or (out is None and mapfile is None):
         sys.exit(__doc__)
-    if org in symbols:
-        org = symbols[org]
-    else:
-        try:
-            org = int(org, 0)
-        except ValueError:
-            sys.exit(f'--org {org}: not an address or a symbol')
+    org = address('--org', org, symbols)
+    if xbase is not None:
+        xbase = address('--xout', xbase, symbols)
     provided = set(symbols)
 
     objects = []
@@ -344,7 +373,9 @@ def main(argv):
             for name, value in sorted(locals_.items(), key=lambda kv: kv[1] or 0):
                 if value is not None:
                     f.write(f'{name}:\tequ\t0{value:04X}H\n')
-    if out:
+    if out and xbase is not None:
+        write_xout(out, image, xbase)
+    elif out:
         write_hex(out, image)
 
 

@@ -206,12 +206,13 @@ floating point. Run `sync` before halting the board.
 for the Z8002: the console on the i8251 and four drives on the sector disk. For 1.1 it is
 linked with DRI's kernel from
 [cpm8k11.zip](http://www.cpm.z80.de/download/cpm8k11.zip) and the Z8002 form of its trap
-glue (see [docs/arch/z8000.md](arch/z8000.md)); `L` loads kernel and BIOS together.
-`make cpm8000-dsk` in `samples/z8002` makes `cpm8002.hex`, `cpm8002a.dsk` with DRI's
-tools, and `cpm8002b.dsk` with `imandel.c` and `fmandel.c`.
+glue (see [docs/arch/z8000.md](arch/z8000.md)). Kernel and BIOS go on A: as `CPM.SYS`, an
+x.out file, which `cpm8002.hex`, a cold boot of 300-odd bytes, finds in A:'s directory and
+loads, as DRI's CPMLDR would. `make cpm8000-dsk` in `samples/z8002` makes `cpm8002a.dsk`
+with `CPM.SYS` and DRI's tools, and `cpm8002b.dsk` with `imandel.c` and `fmandel.c`.
 
-A program is linked at 0, where the reset vector is: after a program has run, `L` the
-system again before `R`. The compiler, assembler and linker run in a split code and data
+A program is linked at 0, where the reset vector is: after a program has run, load the
+cold boot again before `R`. The compiler, assembler and linker run in a split code and data
 space through the debugger's split I/D device, so C programs build on the board:
 
 ```
@@ -235,10 +236,11 @@ objects against the known build, and links the kernel. Its A: and B: are 1.1's.
 
 [`samples/z8001/cpm8000bios.asm`](../samples/z8001/cpm8000bios.asm) is the BIOS for DRI's
 1.1 kernel on the Z8001, as DRI shipped it for the Olivetti M20: the system runs
-nonsegmented in segment 0, and each program gets a 64K segment of its own. `make
-cpm8000-dsk` in `samples/z8001` makes `cpm8001.hex` and its disks, the same as the
-Z8002's, and the C compiler and floating-point emulator work as there. DDT loads but
-stops while it lists a program.
+nonsegmented in segment 0, and each program gets a 64K segment of its own. `cpm8001.hex`,
+the cold boot, loads A:'s `CPM.SYS` into segment 0 and enters it by its reset entry. `make
+cpm8000-dsk` in `samples/z8001` makes its disks, the same as the Z8002's, and the C
+compiler and floating-point emulator work as there. DDT loads but stops while it lists a
+program.
 
 ### CP/M-8000 1.2 on the Z8001
 

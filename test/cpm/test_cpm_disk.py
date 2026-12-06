@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Pins the CP/M disk layout that samples/i8080/cpm80bios.asm,
-samples/i8086/cpm86bios.asm, samples/z8002/cpm8000bios.asm,
-scripts/cpm-disk.py and debugger/sector_disk.cpp share.
+samples/i8086/cpm86bios.asm, samples/z8002/cpm8000bios.asm, the
+CP/M-8000 cold boots, scripts/cpm-disk.py and debugger/sector_disk.cpp
+share.
 
     python3 -m unittest discover -s test/cpm
 """
@@ -20,6 +21,10 @@ spec = importlib.util.spec_from_file_location(
     'cpm_disk', os.path.join(PROJ, 'scripts', 'cpm-disk.py'))
 cpm_disk = importlib.util.module_from_spec(spec)
 spec.loader.exec_module(cpm_disk)
+spec = importlib.util.spec_from_file_location(
+    'xout_link', os.path.join(PROJ, 'debugger', 'z8000', 'tools', 'xout-link.py'))
+xout_link = importlib.util.module_from_spec(spec)
+spec.loader.exec_module(xout_link)
 
 # The 8" single-density tables of DRI's skeletal CBIOS.ASM (CP/M 2.2
 # Alteration Guide): trans, and dpblk's SPT BSH BLM EXM DSM DRM AL0 AL1
@@ -285,6 +290,87 @@ class Cpm68kSystem(unittest.TestCase):
                          [0x4E, 0xF9, 0x00, 0x01])
         self.assertEqual(mem[cpm_disk.CPM15000_BSS[0]], 0)
         self.assertEqual(max(mem), cpm_disk.CPM15000_BSS[1] - 1)
+
+
+class Cpm8000Boot(unittest.TestCase):
+    # samples/z8002/cpm8000load.inc, which the Z8002's and the Z8001's
+    # cold boots include, reads CPM.SYS as cpm-disk.py writes it.
+    CPUS = {'z8002': 'cpm8002', 'z8001': 'cpm8001'}
+
+    def boot(self, cpu):
+        folder = os.path.join(PROJ, 'samples', cpu)
+        stem = self.CPUS[cpu]
+        return (memory(os.path.join(folder, stem + '.hex')),
+                labels(os.path.join(folder, stem + '.lst')),
+                labels(os.path.join(folder, 'cpm8000bios.lst')))
+
+    def test_hd8(self):
+        # The BIOS's hd8 DPB: BSH 6, 64 records a block, and OFF 2.
+        for cpu in self.CPUS:
+            mem, at, bios = self.boot(cpu)
+            dpb = memory(os.path.join(PROJ, 'samples', cpu, 'cpm8000bios.hex'))
+            off = bios['dpb_hd8']
+            self.assertEqual(1 << dpb[off + 2], at['BLOCK_RECORDS'])
+            self.assertEqual(dpb[off + 15], at['HD8_OFF'])
+
+    def test_z8002_entry(self):
+        # The reset vector starts the cold boot, which enters the BIOS's.
+        mem, at, bios = self.boot('z8002')
+        self.assertEqual(mem[4] << 8 | mem[5], at['boot'])
+        self.assertEqual(at['COLD'], bios['start'])
+        self.assertLess(at['recbuf'] + 128, at['SYS_BASE'])
+
+    def test_z8001_entry(self):
+        # Nonsegmented in segment 0, above the system, whose PSA's reset
+        # entry it takes.
+        mem, at, bios = self.boot('z8001')
+        self.assertEqual(mem[2] << 8 | mem[3], 0x4000)
+        self.assertEqual(mem[6] << 8 | mem[7], at['boot'])
+        self.assertEqual(at['SYS_BASE'], bios['PSA'])
+        self.assertLessEqual(at['SYS_END'], at['boot'])
+
+    def test_systems_fit(self):
+        for cpu in self.CPUS:
+            _, at, _ = self.boot(cpu)
+            with open(os.path.join(PROJ, 'samples', cpu, 'cpm8000sys.inc')) as f:
+                end = int(re.search(r'ending at ([0-9A-F]+)H', f.read()).group(1), 16)
+            self.assertLessEqual(end + 127, at['SYS_END'])
+            self.assertLessEqual(at['MAX_RECORDS'] * 128 - 20,
+                                 at['SYS_END'] - at['SYS_BASE'])
+
+    def test_read_as_the_boot_does(self):
+        # The largest CPM.SYS the Z8001's cold boot takes, found by name in
+        # one directory entry and read by its 16-bit block numbers, from
+        # track 2 + block/4, sector (block%4)*64.
+        _, at, _ = self.boot('z8001')
+        image = {a: a * 7 & 0xFF for a in range(1, 0xEF00 - 0x6C)}
+        with tempfile.TemporaryDirectory() as tmp:
+            sysfile = os.path.join(tmp, 'cpm.sys')
+            xout_link.write_xout(sysfile, image, 0)
+            out = os.path.join(tmp, 'a.dsk')
+            cpm_disk.make(out, [], [sysfile], cpm_disk.HD8)
+            with open(out, 'rb') as f:
+                disk = f.read()
+        f = cpm_disk.HD8
+        entry = next(disk[at_ + i:at_ + i + 32]
+                     for at_ in range(f.offset(2, 0), f.offset(3, 0), 128)
+                     for i in range(0, 128, 32)
+                     if disk[at_ + i:at_ + i + 12] == b'\0CPM     SYS')
+        self.assertEqual(entry[14], 0)
+        records = (entry[12] & 3) * 128 + entry[15]
+        self.assertEqual(records, at['MAX_RECORDS'])
+        data = bytearray()
+        for k in range(8):
+            block = entry[16 + 2 * k] | entry[17 + 2 * k] << 8
+            for r in range(at['BLOCK_RECORDS']):
+                if len(data) < records * 128:
+                    at_ = f.offset(at['HD8_OFF'] + (block >> 2), (block & 3) * 64 + r)
+                    data += disk[at_:at_ + 128]
+        self.assertEqual(data[:4], bytes([0xEE, 0x03, 0, 1]))
+        length = data[18] << 8 | data[19]
+        self.assertEqual(length, max(image) + 1)
+        self.assertEqual(data[20], 0)
+        self.assertTrue(all(data[20 + a] == b for a, b in image.items()))
 
 
 class ImageLayout(unittest.TestCase):
