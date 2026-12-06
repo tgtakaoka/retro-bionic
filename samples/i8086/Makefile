@@ -191,12 +191,14 @@ msdos211a.dsk: msdosboot.hex $(MSDOS211)/IO.SYS $(MSDOS211)/MSDOS.SYS \
 # `CL FMANDEL.C` on B: builds a FMANDEL.EXE whose floating point takes
 # an 8087 when there is one. The compiler needs more than the 8 files DOS
 # opens without CONFIG.SYS. msc211/ also holds B:'s copies of
-# msdos211/'s fmandel.c and imandel.c.
+# msdos211/'s fmandel.c and imandel.c, which includes ../arith/imandel.c
+# as IMANDEL.INC.
 MSC = $(MSDOS)/src/msc
-msc211/.made: msdos211/fmandel.c msdos211/imandel.c
+msc211/.made: msdos211/fmandel.c msdos211/imandel.c ../arith/imandel.c
 	mkdir -p msc211
 	sed 's/\r$$//; s/$$/\r/' msdos211/fmandel.c > msc211/FMANDEL.C
 	sed 's/\r$$//; s/$$/\r/' msdos211/imandel.c > msc211/IMANDEL.C
+	sed 's/\r$$//; s/$$/\r/' ../arith/imandel.c > msc211/IMANDEL.INC
 	printf 'SET PATH=C:\\;C:\\MSC\\BIN\r\nSET INCLUDE=C:\\MSC\\INCLUDE\r\n' \
 	    > msc211/MSC.BAT
 	printf 'SET LIB=C:\\MSC\\LIB\r\nSET TMP=C:\\\r\n' >> msc211/MSC.BAT
@@ -215,7 +217,8 @@ msdos211c.dsk: msdosboot.hex mbr.hex $(MSDOS211)/IO.SYS $(MSDOS211)/MSDOS.SYS \
 # B:, a user floppy with fmandel.c and imandel.c; with no A:, DOS boots
 # from C:. Made only when missing so a disk in use is kept.
 msdos211b.dsk: | msc211/.made
-	$(DISK) make $@ --format fd360 msc211/FMANDEL.C msc211/IMANDEL.C
+	$(DISK) make $@ --format fd360 msc211/FMANDEL.C msc211/IMANDEL.C \
+	    msc211/IMANDEL.INC
 
 clean:
 	-rm -f *.lst *.hex fmandel.pb imandel.inc io.sys
