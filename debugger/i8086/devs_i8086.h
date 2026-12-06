@@ -3,6 +3,7 @@
 
 #include "i8080/devs_i8080.h"
 
+#define USART2_BASE 0x48
 #define TIMER_BASE 0x58
 
 namespace debugger {
@@ -10,8 +11,9 @@ namespace i8086 {
 
 struct Timer;
 
-// The 8080's USART at I/O 40H, the PC disk (pc_disk.h) at 50H and the
-// PC's tick as a timer at 58H; an odd register rides AD8-AD15.
+// The 8080's USART at I/O 40H, a second one on the Teensy's third USB
+// serial at 48H, the PC disk (pc_disk.h) at 50H and the PC's tick as a
+// timer at 58H; an odd register rides AD8-AD15.
 struct DevsI8086 : DevsI8080 {
     DevsI8086(const Mems *mems);
     ~DevsI8086();
@@ -30,6 +32,7 @@ struct DevsI8086 : DevsI8080 {
 
 protected:
     Timer *_timer;
+    Device *_usart2;  // nullptr without AuxLine
 };
 
 }  // namespace i8086

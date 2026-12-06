@@ -1,6 +1,7 @@
 #ifndef __DEBUGGER_I8251_H__
 #define __DEBUGGER_I8251_H__
 
+#include <Stream.h>
 #include "uart_base.h"
 
 namespace debugger {
@@ -13,6 +14,8 @@ namespace debugger {
  */
 struct I8251 final : UartBase {
     I8251(uint8_t step = 1) : UartBase(step) {}
+    // A USART on |line| instead of the console.
+    I8251(const char *name, Stream &line) : _name(name), _line(&line) {}
 
     const char *name() const override;
     const char *description() const override;
@@ -22,6 +25,9 @@ struct I8251 final : UartBase {
     uint16_t read(uint32_t addr) override;
 
 private:
+    const char *const _name = "USART";
+    Stream *const _line = nullptr;
+
     enum ModeState : uint8_t {
         STATE_MODE = 0,
         STATE_SYNC1 = 1,

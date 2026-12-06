@@ -8,11 +8,13 @@ namespace i8086 {
 
 /**
  * A paravirtual interval timer on four byte-wide I/O ports: the PC's
- * 18.2 Hz tick, raised on INTR with its own type until acknowledged.
+ * 18.2 Hz tick, or another rate, raised on INTR with its own type until
+ * acknowledged.
  *
  *   +0 CTRL  bit 0: run; read: bit 7 set while a tick waits
  *   +1 TYPE  the interrupt type it answers INTA with
  *   +2 EOI   write: acknowledge the tick
+ *   +3 RATE  ticks a second, 0 for the PC's 18.2 Hz; reset sets 0
  *
  * A tick that arrives while one waits is lost. Enabled at power-up; I
  * TIMER toggles it.
@@ -41,9 +43,11 @@ private:
     uint8_t _type = 8;
     bool _run = false;
     bool _pending = false;
+    uint8_t _rate = 0;
     uint32_t _due = 0;  // micros() of the next tick
 
     void acknowledge();
+    uint32_t period() const;
 };
 
 }  // namespace i8086
