@@ -11,10 +11,10 @@ retimed as record-scenario.py --save retimes a cast, then searched for
 absolute host paths, which a cast must not show: each hit is printed
 and the exit status is 1.
 
-    ../../scripts/record-build-cast.py msdos211_build_80c86.cast \\
-        'make msdos211-dsk' \\
-        '../../scripts/sample-sd.py --cpu 8086 msdos211.hex msdos211a.dsk msdos211c.dsk' \\
-        '../../scripts/record-scenario.py msdos211_boot.scenario --nopace'
+    ../../scripts/record-build-cast.py OS_build.cast \\
+        'make OS-dsk' \\
+        '../../scripts/sample-sd.py --cpu CPU OS.hex OSa.dsk' \\
+        '../../scripts/record-scenario.py OS_boot.scenario --nopace'
 """
 import os
 import shlex
