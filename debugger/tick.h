@@ -36,6 +36,8 @@ struct Tick final : Device {
     void write(uint32_t addr, uint16_t data) override;
     // Whether a tick waits with interrupt |name|.
     bool requesting(uint8_t name) const { return _pending && _intr == name; }
+    // INTR while a tick waits, for a CPU that takes a vector number.
+    uint16_t vector() const override { return _pending ? _intr : 0; }
 
 private:
     uint32_t _base_addr = 0;

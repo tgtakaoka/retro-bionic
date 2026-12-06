@@ -7,7 +7,8 @@ namespace debugger {
 namespace mc68000 {
 
 /**
- * The CP/M-68K disk of the 68000 boards. A: is the boot disk.
+ * The sector disk of the 68000 boards, for CP/M-68K and Minix. A: is the
+ * boot disk.
  */
 struct Cpm68kDisk final : SectorDisk {
     Cpm68kDisk(const Mems *mems);
