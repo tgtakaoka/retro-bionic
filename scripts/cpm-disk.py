@@ -9,6 +9,7 @@
     scripts/cpm-disk.py get IMAGE.dsk NAME.TYP [OUT]
     scripts/cpm-disk.py ccp86 CPM.SYS OUT.hex
     scripts/cpm-disk.py cpm68k SYSTEM OUT.s19
+    scripts/cpm-disk.py sys68k OUT.SYS S19...
 
 The formats, with the DPB every CP/M shares for each:
 
@@ -47,6 +48,11 @@ command, which DRI's CompuPro CPM.SYS sets to MFORM, is cleared.
 as zeros, for samples/mc68000/cpm68kbios.s19 to follow: SYSTEM is a
 command file that RELOC fixed at its address, or DRI's
 DISK8/CPM15000.SR, whose BSS is that of DISK8/CPM15000.MAP.
+
+`sys68k` writes the S-record files' bytes, CCP, BDOS and BIOS, as
+CPM.SYS, an absolute command file whose text runs from the lowest
+address to the highest, with no data or BSS, as CPMLDR and
+samples/mc68000/cpm68k.asm load it. Bytes they leave out are zeros.
 """
 import os
 import sys
@@ -326,6 +332,36 @@ def ccp86(cpm_sys, out):
 CPM15000_BSS = (0x1A1BE, 0x1AD74)
 
 
+def s2_records(data):
+    """(address, bytes) of each S2 record in |data|, up to S9."""
+    for line in data.replace(b'\r', b'').split(b'\n'):
+        if line.startswith(b'S9'):
+            break
+        if line.startswith(b'S2'):
+            n = int(line[2:4], 16)
+            yield int(line[4:10], 16), bytes.fromhex(line[10:2 + 2 * n].decode())
+
+
+def sys68k(out, s19s):
+    chunks = []
+    for s19 in s19s:
+        with open(s19, 'rb') as f:
+            chunks.extend(s2_records(f.read()))
+    if not chunks:
+        sys.exit('sys68k: no S2 records')
+    base = min(addr for addr, _ in chunks)
+    end = max(addr + len(data) for addr, data in chunks)
+    text = bytearray(end - base)
+    for addr, data in chunks:
+        text[addr - base:addr - base + len(data)] = data
+    # Contiguous; text, data, BSS and symbols' sizes, a reserved long,
+    # the text's address, FFFF for no relocation bits.
+    header = (b'\x60\x1a' + len(text).to_bytes(4, 'big') + bytes(16)
+              + base.to_bytes(4, 'big') + b'\xff\xff')
+    with open(out, 'wb') as f:
+        f.write(header + text)
+
+
 def cpm68k(system, out):
     with open(system, 'rb') as f:
         data = f.read()
@@ -342,13 +378,7 @@ def cpm68k(system, out):
         start = base + text + dseg
         zeros = (start, start + bss)
     else:
-        for line in data.replace(b'\r', b'').split(b'\n'):
-            if line.startswith(b'S9'):
-                break
-            if line.startswith(b'S2'):
-                n = int(line[2:4], 16)
-                chunks.append((int(line[4:10], 16),
-                               bytes.fromhex(line[10:2 + 2 * n].decode())))
+        chunks.extend(s2_records(data))
         zeros = CPM15000_BSS
     chunks.append((zeros[0], bytes(zeros[1] - zeros[0])))
     with open(out, 'w') as f:
@@ -417,6 +447,8 @@ def main(argv):
             f.write(contents(image, es))
     elif len(argv) == 3 and argv[0] == 'ccp86':
         ccp86(argv[1], argv[2])
+    elif len(argv) >= 3 and argv[0] == 'sys68k':
+        sys68k(argv[1], argv[2:])
     elif len(argv) == 3 and argv[0] == 'cpm68k':
         cpm68k(argv[1], argv[2])
     else:

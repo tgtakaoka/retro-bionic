@@ -1,0 +1,321 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; CP/M-68K 1.3 cold boot, as DRI's CPMLDR boots: U uploads this and O
+          0 :                    ;;; mounts cpm68ka.dsk as A:. It finds CPM.SYS, user 0, in A:'s
+          0 :                    ;;; directory, an absolute command file holding CCP, BDOS and the BIOS,
+          0 :                    ;;; loads its text and data at the text's address, zeroes its BSS and
+          0 :                    ;;; enters it there with SSP at the BIOS. A: is an hd8 disk. cpm68k10.s19
+          0 :                    ;;; is a copy, for cpm68k10a.dsk's MC68010 system.
+          0 :                            include "mc68000.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; MC68000 family
+(1)       0 :                            cpu     mc68000
+(1)       0 :
+(1)       0 :                    ;;; Status Register (SR)
+(1)       0 : =8000              SR_T:           equ     %1000000000000000 ; trace
+(1)       0 : =2000              SR_S:           equ     %0010000000000000 ; supervisor
+(1)       0 : =700               SR_I_gm:        equ     %0000011100000000 ; interrupt priority mask
+(1)       0 : =10                SR_X:           equ     %0000000000010000 ; extend
+(1)       0 : =8                 SR_N:           equ     %0000000000001000 ; negative
+(1)       0 : =4                 SR_Z:           equ     %0000000000000100 ; zero
+(1)       0 : =2                 SR_V:           equ     %0000000000000010 ; overflow
+(1)       0 : =1                 SR_C:           equ     %0000000000000001 ; carry
+(1)       0 :
+(1)       0 :                    ;;; Exception vectors with VBR 0 (M68000UM Table 6-2)
+(1)       0 : =0                 VEC_RESET:      equ     $000000 ; $000000: SSP, then PC
+(1)       0 : =8                 VEC_BERR:       equ     $000008 ; $000008: Bus Error
+(1)       0 : =C                 VEC_ADDR:       equ     $00000C ; $00000C: Address Error
+(1)       0 : =10                VEC_ILLEGAL:    equ     $000010 ; $000010: Illegal Instruction
+(1)       0 : =14                VEC_DIV0:       equ     $000014 ; $000014: Zero Divide
+(1)       0 : =18                VEC_CHK:        equ     $000018 ; $000018: CHK Instruction
+(1)       0 : =1C                VEC_TRAPV:      equ     $00001C ; $00001C: TRAPV Instruction
+(1)       0 : =20                VEC_PRIV:       equ     $000020 ; $000020: Privilege Violation
+(1)       0 : =24                VEC_TRACE:      equ     $000024 ; $000024: Trace
+(1)       0 : =3C                VEC_UNINIT:     equ     $00003C ; $00003C: Uninitialized Interrupt
+(1)       0 : =60                VEC_SPURIOUS:   equ     $000060 ; $000060: Spurious Interrupt
+(1)       0 : =64                VEC_LEVEL1:     equ     $000064 ; $000064: Level 1 Interrupt Autovector
+(1)       0 : =7C                VEC_LEVEL7:     equ     $00007C ; $00007C: Level 7 Interrupt Autovector
+(1)       0 : =80                VEC_TRAP0:      equ     $000080 ; $000080: TRAP #0
+(1)       0 : =100               VEC_USER:       equ     $000100 ; $000100: User Interrupt Vectors, 64-255
+(1)       0 :
+(1)       0 :                    ;;; Every interrupt is acknowledged with a vector number: the ACIA's is
+(1)       0 :                    ;;; the first user vector, as the regress wires it (I ACIA addr 64).
+(1)       0 : =40                VECNUM_ACIA:    equ     64
+(1)       0 : =100               VEC_ACIA:       equ     VECNUM_ACIA*4
+(1)       0 :
+(1)       0 :                    ;;; MC6850 Asynchronous Communication Interface Adapter at $FFFFF0,
+(1)       0 :                    ;;; reached as (ACIA_xxx).w on every board: a board with fewer address
+(1)       0 :                    ;;; lines sees it masked to them.
+(1)       0 : =FFFFF0            ACIA:           equ     $FFFFF0
+(1)       0 :                            include "../mc6800/mc6850.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :
+(2)       0 :                    ;;; MC6850
+(2)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(2)       0 :
+(2)       0 :                    ;;; Control register (write)
+(2)       0 : =FFFFF0            ACIA_control:   equ     ACIA+0
+(2)       0 :                            ;; Counter Divider Select Bits
+(2)       0 : =3                 CDS_gm:         equ     %11    ; Group mask
+(2)       0 : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(2)       0 : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(2)       0 : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(2)       0 : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(2)       0 :                            ;; Word Select Bits
+(2)       0 : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(2)       0 : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(2)       0 : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(2)       0 : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(2)       0 : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(2)       0 : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(2)       0 : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(2)       0 : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(2)       0 : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(2)       0 :                            ;; Transmit Control Bits
+(2)       0 : =60                TCB_gm:         equ     %01100000 ; Group mask
+(2)       0 : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(2)       0 : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(2)       0 : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(2)       0 : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(2)       0 :                                                      ; Transmit Break Level
+(2)       0 : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(2)       0 :
+(2)       0 :                    ;;; Status register (read)
+(2)       0 : =FFFFF0            ACIA_status:    equ     ACIA+0
+(2)       0 : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(2)       0 : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(2)       0 : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(2)       0 : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(2)       0 : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(2)       0 : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(2)       0 : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(2)       0 : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(2)       0 :
+(2)       0 :                    ;;; Data register
+(2)       0 : =FFFFF1            ACIA_data:      equ     ACIA+1          ; Data register
+(1)       0 :
+(1)       0 :                    ;;; Interrupts on, all levels; and off again. Neither touches CCR.
+(1)       0 : =F8FF              INTR_ON:        equ     $F8FF   ; ANDI #INTR_ON,SR
+(1)       0 : =700               INTR_OFF:       equ     $0700   ; ORI  #INTR_OFF,SR
+          0 :                            include "cpm68k.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; CP/M-68K 1.3's CCP and BDOS linked at 15000H with an empty BIOS at
+(1)       0 :                    ;;; 1B000H: DRI's DISK8/CPM15000.SR for the 68000, or the 68010 system
+(1)       0 :                    ;;; cpm68010.sub links. Both end below 1B000H, with their entry points
+(1)       0 :                    ;;; at the same addresses, and the S-record image zeroes their BSS. The
+(1)       0 :                    ;;; BIOS follows, and the TPA is the memory above it, up to TPA_GAP
+(1)       0 :                    ;;; below the top of the board's address space, where the I/O devices
+(1)       0 :                    ;;; are.
+(1)       0 : =15000             CPM:            equ     $15000          ; cold start
+(1)       0 : =150BC             CCP:            equ     $150BC          ; warm start
+(1)       0 : =1B000             BIOS:           equ     $1B000          ; _init
+(1)       0 : =1C000             TPA:            equ     $1C000
+(1)       0 : =10000             TPA_GAP:        equ     $10000
+(1)       0 : =800000            MEM_MAX:        equ     $800000         ; Alcyon's AS68 fails with more
+(1)       0 : =1A                SPT:            equ     26              ; sectors a track
+          0 : =FFFFE0            DISK:   equ     $FFFFE0
+          0 :                            include "../i8080/sector_disk.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; The debugger's paravirtual sector disk (debugger/sector_disk.h).
+(1)       0 :                    ;;; DISK is its base port.
+(1)       0 : =FFFFE0            DISK_DRIVE:     equ     DISK+0  ; 0-3
+(1)       0 : =FFFFE1            DISK_TRACK:     equ     DISK+1  ; 0-76
+(1)       0 : =FFFFE2            DISK_SECTOR:    equ     DISK+2  ; 1-26, physical
+(1)       0 : =FFFFE3            DISK_DMAL:      equ     DISK+3  ; DMA address, low byte
+(1)       0 : =FFFFE4            DISK_DMAH:      equ     DISK+4  ; high byte
+(1)       0 : =FFFFE5            DISK_COMMAND:   equ     DISK+5  ; write a command, read its status
+(1)       0 : =FFFFE6            DISK_MOUNTED:   equ     DISK+6  ; bit n: drive n has its image
+(1)       0 : =FFFFE7            DISK_DMAX:      equ     DISK+7  ; DMA address bits 16-23
+(1)       0 : =1                 CMD_READ:       equ     1
+(1)       0 : =2                 CMD_WRITE:      equ     2
+          0 :
+          0 : =1                 FORMAT_HD8:     equ     1       ; the format DRIVE reads back
+          0 :                    ;;; hd8: 256 sectors of 128 bytes a track, from 0, after two system
+          0 :                    ;;; tracks; 8K blocks, the first four the directory of 1024 entries.
+          0 : =80                SECTOR:         equ     128
+          0 : =2                 OFF:            equ     2
+          0 : =40                BLOCK_RECORDS:  equ     8192/SECTOR
+          0 : =100               DIR_RECORDS:    equ     4*BLOCK_RECORDS
+          0 : =3                 EXM:            equ     3       ; an entry spans 4 logical extents
+          0 :                    ;;; A directory entry.
+          0 : =20                ENTRY_SIZE:     equ     32
+          0 : =C                 E_EX:           equ     12
+          0 : =E                 E_S2:           equ     14
+          0 : =F                 E_RC:           equ     15
+          0 : =10                E_BLOCKS:       equ     16      ; 16-bit block numbers, low byte first
+          0 :                    ;;; The command file's header.
+          0 : =0                 H_MAGIC:        equ     0       ; 601AH: contiguous
+          0 : =2                 H_TEXT:         equ     2
+          0 : =6                 H_DATA:         equ     6
+          0 : =A                 H_BSS:          equ     10
+          0 : =16                H_START:        equ     22
+          0 : =1C                HEADER_SIZE:    equ     28
+          0 :
+          0 :                            org     VEC_RESET
+          0 : 0001 4900                  dc.l    boot            ; SSP
+          4 : 0001 4900                  dc.l    boot
+          8 :
+      14800 :                            org     CPM-$800
+      14800 :                    buffer:         ds.b    SECTOR
+      14880 :                    records:        ds.w    1       ; CPM.SYS's records
+      14882 :
+      14900 :                            org     CPM-$700
+      14900 :                    boot:
+      14900 : 11FC 0003 FFF0             move.b  #CDS_RESET_gc,(ACIA_control).w
+      14906 : 11FC 0014 FFF0             move.b  #WSB_8N1_gc,(ACIA_control).w
+      1490C : 43FA 016C                  lea     (no_drive,pc),a1
+      14910 : 0838 0000 FFE6             btst    #0,(DISK_MOUNTED).w
+      14916 : 6700 0132                  beq.w   fail
+      1491A : 4238 FFE0                  clr.b   (DISK_DRIVE).w
+      1491E : 1038 FFE0                  move.b  (DISK_DRIVE).w,d0
+      14922 : E808                       lsr.b   #4,d0
+      14924 : B03C 0001                  cmp.b   #FORMAT_HD8,d0
+      14928 : 6600 0120                  bne.w   fail
+      1492C :
+      1492C :                    ;;; Find user 0's CPM.SYS, the entry of its first 64K.
+      1492C : 7C00                       moveq   #0,d6           ; directory record
+      1492E :                    search:
+      1492E : 43FA 015C                  lea     (no_system,pc),a1
+      14932 : BC7C 0100                  cmp.w   #DIR_RECORDS,d6
+      14936 : 6700 0112                  beq.w   fail
+      1493A : 3006                       move.w  d6,d0
+      1493C : 41F9 0001 4800             lea     (buffer).l,a0
+      14942 : 6100 00D6                  bsr.w   read_record
+      14946 : 5246                       addq.w  #1,d6
+      14948 : 7A03                       moveq   #SECTOR/ENTRY_SIZE-1,d5
+      1494A :                    search_entry:
+      1494A : 45FA 0122                  lea     (system_name,pc),a2
+      1494E : 2648                       movea.l a0,a3
+      14950 : 700B                       moveq   #12-1,d0        ; user, name and type
+      14952 :                    compare:
+      14952 : 121B                       move.b  (a3)+,d1
+      14954 : C23C 007F                  and.b   #$7F,d1         ; attribute bits
+      14958 : B21A                       cmp.b   (a2)+,d1
+      1495A : 56C8 FFF6                  dbne    d0,compare
+      1495E : 660E                       bne.s   search_next
+      14960 : 1028 000C                  move.b  (E_EX,a0),d0
+      14964 : C03C 00FC                  and.b   #$FF-EXM,d0
+      14968 : 8028 000E                  or.b    (E_S2,a0),d0
+      1496C : 670A                       beq.s   found
+      1496E :                    search_next:
+      1496E : 41E8 0020                  lea     (ENTRY_SIZE,a0),a0
+      14972 : 51CD FFD6                  dbra    d5,search_entry
+      14976 : 60B6                       bra.s   search
+      14978 :
+      14978 :                    ;;; Its records: the last logical extent's 128 each, and RC.
+      14978 :                    found:
+      14978 : 7003                       moveq   #EXM,d0
+      1497A : C028 000C                  and.b   (E_EX,a0),d0
+      1497E : EF48                       lsl.w   #7,d0
+      14980 : 7200                       moveq   #0,d1
+      14982 : 1228 000F                  move.b  (E_RC,a0),d1
+      14986 : D041                       add.w   d1,d0
+      14988 : 33C0 0001 4880             move.w  d0,(records).l
+      1498E : 49E8 0010                  lea     (E_BLOCKS,a0),a4 ; its blocks, kept in the buffer
+      14992 : 41FA 00CA                  lea     (entry,pc),a0
+      14996 : 7007                       moveq   #16/2-1,d0
+      14998 :                    copy_blocks:
+      14998 : 30DC                       move.w  (a4)+,(a0)+
+      1499A : 51C8 FFFC                  dbra    d0,copy_blocks
+      1499E :
+      1499E :                    ;;; The header: the text, after it, goes to its address.
+      1499E : 7C00                       moveq   #0,d6           ; the file's record
+      149A0 : 41F9 0001 4800             lea     (buffer).l,a0
+      149A6 : 6148                       bsr.s   read_file
+      149A8 : 43FA 00F4                  lea     (not_command,pc),a1
+      149AC : 0C68 601A 0000             cmpi.w  #$601A,(H_MAGIC,a0)
+      149B2 : 6600 0096                  bne.w   fail
+      149B6 : 2A68 0016                  movea.l (H_START,a0),a5
+      149BA : 2828 0002                  move.l  (H_TEXT,a0),d4
+      149BE : D8A8 0006                  add.l   (H_DATA,a0),d4  ; bytes to load
+      149C2 : 2628 000A                  move.l  (H_BSS,a0),d3
+      149C6 : 41ED FFE4                  lea     (-HEADER_SIZE,a5),a0
+      149CA : 7C00                       moveq   #0,d6
+      149CC :                    load:
+      149CC : 6122                       bsr.s   read_file
+      149CE : 41E8 0080                  lea     (SECTOR,a0),a0
+      149D2 : 5246                       addq.w  #1,d6
+      149D4 : BC79 0001 4880             cmp.w   (records).l,d6
+      149DA : 66F0                       bne.s   load
+      149DC : 41F5 4800                  lea     (a5,d4.l),a0    ; BSS
+      149E0 : 6002                       bra.s   bss_next
+      149E2 :                    bss_byte:
+      149E2 : 4218                       clr.b   (a0)+
+      149E4 :                    bss_next:
+      149E4 : 5383                       subq.l  #1,d3
+      149E6 : 64FA                       bcc.s   bss_byte
+      149E8 : 2E7C 0001 B000             movea.l #BIOS,sp
+      149EE : 4ED5                       jmp     (a5)
+      149F0 :
+      149F0 :                    ;;; Read the file's record D6.W to A0.
+      149F0 :                    read_file:
+      149F0 : 43FA 00CA                  lea     (too_big,pc),a1
+      149F4 : BC79 0001 4880             cmp.w   (records).l,d6
+      149FA : 644E                       bcc.s   fail
+      149FC : 3006                       move.w  d6,d0
+      149FE : EC48                       lsr.w   #6,d0           ; BLOCK_RECORDS
+      14A00 : D040                       add.w   d0,d0
+      14A02 : 45FA 005A                  lea     (entry,pc),a2
+      14A06 : 1232 0001                  move.b  (1,a2,d0.w),d1  ; the block, high byte
+      14A0A : E149                       lsl.w   #8,d1
+      14A0C : 1232 0000                  move.b  (a2,d0.w),d1
+      14A10 : ED49                       lsl.w   #6,d1
+      14A12 : 3006                       move.w  d6,d0
+      14A14 : C07C 003F                  and.w   #BLOCK_RECORDS-1,d0
+      14A18 : D041                       add.w   d1,d0
+      14A1A :                    ;;; Read data record D0.W to A0.
+      14A1A :                    read_record:
+      14A1A : 11C0 FFE2                  move.b  d0,(DISK_SECTOR).w
+      14A1E : E048                       lsr.w   #8,d0
+      14A20 : 5400                       addq.b  #OFF,d0
+      14A22 : 11C0 FFE1                  move.b  d0,(DISK_TRACK).w
+      14A26 : 2008                       move.l  a0,d0
+      14A28 : 11C0 FFE3                  move.b  d0,(DISK_DMAL).w
+      14A2C : E088                       lsr.l   #8,d0
+      14A2E : 11C0 FFE4                  move.b  d0,(DISK_DMAH).w
+      14A32 : E088                       lsr.l   #8,d0
+      14A34 : 11C0 FFE7                  move.b  d0,(DISK_DMAX).w
+      14A38 : 11FC 0001 FFE5             move.b  #CMD_READ,(DISK_COMMAND).w
+      14A3E : 43FA 0090                  lea     (read_error,pc),a1
+      14A42 : 4A38 FFE5                  tst.b   (DISK_COMMAND).w
+      14A46 : 6602                       bne.s   fail
+      14A48 : 4E75                       rts
+      14A4A :
+      14A4A :                    fail:
+      14A4A : 1019                       move.b  (a1)+,d0
+      14A4C : 670E                       beq.s   halt
+      14A4E :                    fail_wait:
+      14A4E : 0838 0001 FFF0             btst    #1,(ACIA_status).w ; TDRE_bm
+      14A54 : 67F8                       beq.s   fail_wait
+      14A56 : 11C0 FFF1                  move.b  d0,(ACIA_data).w
+      14A5A : 60EE                       bra.s   fail
+      14A5C :                    halt:
+      14A5C : 4AFC                       illegal                 ; halt to system
+      14A5E :
+      14A5E :                    entry:          ds.b    16      ; CPM.SYS's block numbers
+      14A6E : 0043 504D 2020     system_name:    dc.b    0, 'CPM     SYS'
+      14A74 : 2020 2053 5953
+      14A7A :                            align   2
+      14A7A : 6E6F 2068 6438     no_drive:       dc.b    'no hd8 drive A', $0D, $0A, 0
+      14A80 : 2064 7269 7665
+      14A86 : 2041 0D0A 00
+      14A8C :                            align   2
+      14A8C : 6E6F 2043 504D     no_system:      dc.b    'no CPM.SYS on A', $0D, $0A, 0
+      14A92 : 2E53 5953 206F
+      14A98 : 6E20 410D 0A00
+      14A9E :                            align   2
+      14A9E : 4350 4D2E 5359     not_command:    dc.b    'CPM.SYS not a command file', $0D, $0A, 0
+      14AA4 : 5320 6E6F 7420
+      14AAA : 6120 636F 6D6D
+      14AB0 : 616E 6420 6669
+      14AB6 : 6C65 0D0A 00
+      14ABC :                            align   2
+      14ABC : 4350 4D2E 5359     too_big:        dc.b    'CPM.SYS over 64K', $0D, $0A, 0
+      14AC2 : 5320 6F76 6572
+      14AC8 : 2036 344B 0D0A
+      14ACE : 00
+      14AD0 :                            align   2
+      14AD0 : 7265 6164 2065     read_error:     dc.b    'read error', $0D, $0A, 0
+      14AD6 : 7272 6F72 0D0A
+      14ADC : 00
