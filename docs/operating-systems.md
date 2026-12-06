@@ -20,6 +20,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#ms-dos-20-on-the-8086">MS-DOS 2.0</a></td><td>P8086, D8087</td><td><code>i8086/msdos200.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c86.cast">80C86</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c88.cast">80C88</a></td></tr>
 <tr><td><a href="#ms-dos-211-assembled-on-the-board">MS-DOS 2.11</a>, built on the board</td><td>P8086, D8087</td><td><code>i8086/msdos211.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast">80C88</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_build_80c86.cast">build</a></td></tr>
 <tr><td><a href="#cpm-68k-on-the-68000">CP/M-68K 1.3</a></td><td>MC68000P, MC68000FN, MC68008P, MC68008FN, MC68010P, MC68010FN</td><td><code>mc68000/cpm68k.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68000p.cast">MC68000P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68010p.cast">MC68010P</a></td></tr>
+<tr><td><a href="#minix-15-on-the-68000">Minix 1.5</a>, built for the board</td><td>MC68000P, MC68000FN, MC68010P, MC68010FN</td><td><code>mc68000/minix15.s19</code></td><td>A: and B:, 32 MB each, sector disk at FFFFE0H; tick at FFFFE8H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_mc68000p.cast">MC68000P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_mc68010p.cast">MC68010P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_build_mc68000p.cast">build</a></td></tr>
 <tr><td rowspan="2"><a href="#cpm-8000-on-the-z8002">CP/M-8000 1.1</a></td><td>Z8002</td><td><code>z8002/cpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/cpm8000.cast">Z8002</a></td></tr>
 <tr><td>Z8001</td><td><code>z8001/cpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/cpm8000.cast">Z8001</a></td></tr>
 <tr><td rowspan="2"><a href="#cpm-8000-12-from-source">CP/M-8000 1.2</a>, built on the board</td><td>Z8002</td><td><code>z8002/pcpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000.cast">Z8002</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000_build.cast">build</a></td></tr>
@@ -175,6 +176,26 @@ On the first boot, `AS68 -I AS68INIT` at `A>` initialises the assembler. Then at
 On the MC68010, where `MOVE from SR` is privileged, DRI's 68000 system and its programs
 take a privilege violation; the BIOS turns the instruction into `MOVE from CCR`, which
 reads the same flags, and runs it again, so one system serves both.
+
+## Minix 1.5 on the 68000
+
+Minix 1.5 for the Atari ST, rebuilt for the board. `make minix15-dsk` in `samples/mc68000`
+downloads the ten Minix-ST 1.5 disks from [minix3.org](https://www.minix3.org/), builds
+the Hatari emulator, with SDL2 and EmuTOS, from pinned sources, and boots Minix-ST in it.
+There the system is built from its sources with the board's drivers in
+[`samples/mc68000/minix15/`](../samples/mc68000/minix15/): the console on the ACIA, the four
+drives of the sector disk as `/dev/hd0`-`/dev/hd3`, and the tick timer as the clock. That
+takes about ten minutes the first time and five after. `minix15a.dsk` is the root, with
+`/usr`, its sources included, and `/minix`, the system; `minix15b.dsk` is the user disk,
+with `imandel.c`. Both are hd32, 32 MB images of 512-byte sectors.
+
+`minix15.s19`, from [`samples/mc68000/minix15.asm`](../samples/mc68000/minix15.asm), is the
+bootstrap: it finds `/minix` in A:'s file system and loads its programs, kernel, mm, fs
+and init, from 0. One kernel runs on the MC68000 and the MC68010: at start it tells them
+apart by a trap's exception frame, and on the MC68010 it takes the format word that ends
+each frame into account. `root` has no password. `/etc/mount /dev/hd1 /user`, then in `/user`
+`cc -o imandel imandel.c; ./imandel` draws the set; Minix 1.5's ACK C has 16-bit int and no
+floating point. Run `sync` before halting the board.
 
 ## CP/M-8000 on the Z8002
 

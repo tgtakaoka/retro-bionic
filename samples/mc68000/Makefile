@@ -1,11 +1,11 @@
 ASM=asm
 
-.PHONY: clean distclean cpm68k cpm68k-dsk
+.PHONY: clean distclean cpm68k cpm68k-dsk minix15 minix15-dsk
 
-# The samples, and CP/M-68K's BIOS and cold boot; the system and its
-# disks are `make cpm68k`.
+# The samples, CP/M-68K's BIOS and cold boot, and Minix's bootstrap; the
+# systems and their disks are `make cpm68k` and `make minix15`.
 all: echo.s19 echoir.s19 echoitr.s19 tick.s19 arith.s19 tas.s19 mandelbrot.s19 \
-	cpm68kbios.s19 cpm68k.s19
+	cpm68kbios.s19 cpm68k.s19 minix15.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -52,13 +52,41 @@ cpm68kb.dsk: $(CPM68KB)
 imandel.inc: ../arith/imandel.c
 	cp $< $@
 
+# Minix 1.5 for minix15.s19, the bootstrap, which boots /minix off A:,
+# a 32 MB hd32 disk with the root and /usr, sources included; B: is the
+# user disk, with samples/arith/imandel.c. minix15-fetch.py downloads
+# Minix-ST 1.5's disks into $(MINIX)/ and hatari-fetch.py builds the
+# Hatari emulator, with EmuTOS, in $(HATARI)/, once each;
+# minix15-install.py builds the board's system and disks under Minix-ST
+# there, with the drivers and patches in minix15/. `make minix15-dsk`
+# makes the disks, and `make -C .. sync-sd CARD=<card> DISKS=1` puts
+# them in mc68000/ on an SD card.
+MINIX ?= minix15.fetch
+HATARI ?= hatari.fetch
+TOOLS = ../../debugger/mc68000/tools
+
+minix15: minix15.s19 minix15a.dsk minix15b.dsk
+
+minix15-dsk: minix15
+
+$(MINIX)/.fetched: $(TOOLS)/minix15-fetch.py
+	$< $(MINIX)
+
+$(HATARI)/.fetched: $(TOOLS)/hatari-fetch.py
+	$< $(HATARI)
+
+minix15a.dsk minix15b.dsk &: $(MINIX)/.fetched $(HATARI)/.fetched \
+		$(TOOLS)/minix15-install.py $(wildcard minix15/*) ../arith/imandel.c
+	$(TOOLS)/minix15-install.py $(HATARI) $(MINIX) minix15 $(MINIX)/out ../arith/imandel.c
+	cp $(MINIX)/out/minix15a.dsk $(MINIX)/out/minix15b.dsk .
+
 clean:
 	-rm -f *.lst *.s19
 
-# What is not in the repository: the disks, the system and DRI's files
-# the fetch downloaded; the samples' outputs are `make clean`.
+# What is not in the repository: the disks, and what the fetches
+# downloaded and built; the samples' outputs are `make clean`.
 distclean:
 	-rm -f *.dsk imandel.inc
-	-rm -rf $(CPM68K)
+	-rm -rf $(CPM68K) $(MINIX) $(HATARI)
 
 include ../deps.mk
