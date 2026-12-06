@@ -750,7 +750,7 @@ void handleLoadFile(char *line, uintptr_t, State state) {
             cli.print(line);
             cli.println(" not found");
         } else {
-            uint16_t size = 0;
+            uint32_t size = 0;
             char buffer[80];
             char *p = buffer;
             uint32_t addr = 0;
