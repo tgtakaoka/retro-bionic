@@ -7,11 +7,10 @@
 # BASIC09 and RunB, from the fetched nitros9-languages, go in CMDS, and
 # FMANDEL, a BASIC09 program, in the root.
 #
-# It makes OUT/nitros9.s19, the kernel track (Krn, KrnP2, Init, Boot at
-# Krn.Start) with REL and the hardware vectors at $FF00, which the
-# debugger's L loads; OUT/nitros9d0.dsk, /DD with OS9Boot, CMDS, SYS
-# and the startup; and OUT/nitros9d1.dsk, an empty /D1. CPU=6309 makes
-# the HD6309 system, which samples/hd6309/Makefile asks for.
+# It makes OUT/nitros9d0.dsk, /DD with the kernel track on track 34,
+# OS9Boot, CMDS, SYS and the startup, which the bootstrap nitros9.s19
+# boots; and OUT/nitros9d1.dsk, an empty /D1. CPU=6309 makes the HD6309
+# system, which samples/hd6309/Makefile asks for.
 #
 # This file is part of NitrOS-9's Bionic port and is distributed under
 # the GNU General Public License version 2, like NitrOS-9 itself.
@@ -35,16 +34,15 @@ endif
 
 OUT ?= .
 PORTDIR ?= $(L1PD)
-BIN2SREC ?= $(PORTDIR)/../../../debugger/mc6809/tools/bin2srec.py
 
 AFLAGS += -I$(L1PD) -I$(L1PD)/defs -I$(L1PMD) -I$(L1MD)/kernel -I$(L1MD)
 LFLAGS += -L $(LIBDIR) -lcoco -lnet -lalib
 
-# The kernel track: REL goes last, at $FF00, after the others padded to
-# a page boundary at Krn.Start ($E000).
+# The kernel track, 18 sectors: the modules for Krn.Start ($E000) in
+# the first 17, REL with the hardware vectors for $FF00 in the last, as
+# the bootstrap loads them.
 KERNEL_TRACK = krn krnp2 init boot_bionic
-KRN_START = 0xE000
-REL_START = 0xFF00
+KERNEL_BYTES = 4352
 
 RBF = rbf rbbionic ddd0 d0 d1 d2 d3
 SCF = scf sc6850 term
@@ -72,33 +70,36 @@ SYS_FILES = $(L1D)/sys/errmsg $(L1D)/sys/motd $(L1D)/sys/password
 HELP_FILES = $(wildcard $(L1D)/sys/*.hp)
 
 # The images: /DD of 32768 sectors, /D1 of 16384, as the debugger's
-# os9-8m and os9-4m formats have them.
+# os9-8m and os9-4m formats have them, formatted as single-sided disks
+# of 128 sectors a track, as rbbdesc describes them.
+FORMAT_GEOMETRY = -ss -dd -st128 -sz128 -i1 -q
 DD_IMAGE = $(OUT)/nitros9d0.dsk
 D1_IMAGE = $(OUT)/nitros9d1.dsk
-S19 = $(OUT)/nitros9.s19
 
 all:
 	$(MAKE) -f $(PORTDIR)/recipe.mak libs
-	$(MAKE) -f $(PORTDIR)/recipe.mak $(S19) $(DD_IMAGE) $(D1_IMAGE)
+	$(MAKE) -f $(PORTDIR)/recipe.mak $(DD_IMAGE) $(D1_IMAGE)
 
 LIB_NAMES = libnos96809l1.a libnet.a libalib.a libcoco.a
 include $(NITROS9DIR)/recipes/libs.mak
 
-kerneltrack: $(addprefix $(MODDIR)/,$(KERNEL_TRACK))
-	$(MERGE) $^ > $@
+kerneltrack: $(addprefix $(MODDIR)/,$(KERNEL_TRACK)) $(MODDIR)/rel
+	$(MERGE) $(addprefix $(MODDIR)/,$(KERNEL_TRACK)) > kernelmods
+	test $$(wc -c < kernelmods) -le $(KERNEL_BYTES) || \
+		{ echo "kernel modules over $(KERNEL_BYTES) bytes"; exit 1; }
+	$(PADROM) $(KERNEL_BYTES) kernelmods
+	$(MERGE) kernelmods $(MODDIR)/rel > $@
 
 bootfile: $(addprefix $(MODDIR)/,$(BOOTMODS))
 	$(MERGE) $^ > $@
 
-# Motorola S-records of the kernel track at Krn.Start and REL at $FF00.
-$(S19): kerneltrack $(MODDIR)/rel $(BIN2SREC)
-	$(BIN2SREC) $@ $(KRN_START) kerneltrack $(REL_START) $(MODDIR)/rel
-
-$(DD_IMAGE): bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP) $(SYS_FILES) \
+# os9gen writes the kernel track on track 34 and OS9Boot first, before
+# any file can take those sectors.
+$(DD_IMAGE): kerneltrack bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP) $(SYS_FILES) \
 		$(FMANDEL) $(PORTDIR)/recipe.mak
 	$(RM) $@
-	$(OS9FORMAT) -l32768 -q $@ -n"NitrOS-9/$(CPU) Level $(LEVEL)"
-	$(OS9GEN) $@ -b=bootfile
+	$(OS9FORMAT) -t256 $(FORMAT_GEOMETRY) $@ -n"NitrOS-9/$(CPU) Level $(LEVEL)"
+	$(OS9GEN) $@ -t=kerneltrack -b=bootfile
 	$(MAKDIR) $@,CMDS
 	$(MAKDIR) $@,SYS
 	$(OS9COPY) $(addprefix $(MODDIR)/,$(CMDS)) $@,CMDS
@@ -112,7 +113,7 @@ $(DD_IMAGE): bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP) $(SYS_FILES) \
 
 $(D1_IMAGE):
 	$(RM) $@
-	$(OS9FORMAT) -l16384 -q $@ -n"NitrOS-9 user disk"
+	$(OS9FORMAT) -t128 $(FORMAT_GEOMETRY) $@ -n"NitrOS-9 user disk"
 
 # Modules that need flags of their own.
 $(MODDIR)/ddd0: rbbdesc.asm | $(MODDIR)
@@ -141,6 +142,6 @@ $(MODDIR)/xmode: xmode.asm | $(MODDIR)
 
 clean:
 	$(RM) -r $(MODDIR) $(OBJDIR) $(LIBDIR)
-	$(RM) kerneltrack bootfile buildinfo $(S19) $(DD_IMAGE) $(D1_IMAGE)
+	$(RM) kernelmods kerneltrack bootfile buildinfo $(DD_IMAGE) $(D1_IMAGE)
 
 .PHONY: all clean

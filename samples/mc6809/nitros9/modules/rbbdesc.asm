@@ -40,11 +40,11 @@ DNum                set       0
                     fcb       STP.6ms             step rate
                     fcb       TYP.HARD            drive device type: hard disk
                     fcb       DNS.MFM             media density
-                    fdb       128                 number of cylinders (tracks)
+                    fdb       256                 number of cylinders (tracks)
                     fcb       1                   number of sides
                     fcb       1                   verify disk writes:0=on
-                    fdb       256                 # of sectors per track
-                    fdb       256                 # of sectors per track (track 0)
+                    fdb       128                 # of sectors per track
+                    fdb       128                 # of sectors per track (track 0)
                     fcb       1                   sector interleave factor
                     fcb       8                   minimum size of sector allocation
 initsize            equ       *

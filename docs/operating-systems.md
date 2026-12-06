@@ -254,11 +254,18 @@ when the CPU stops, on `O sync` or at an unmount. NitrOS-9 is the NitrOS-9 Proje
 under the GNU GPL version 2, and so are the port's files; the rest of this repository
 stays under its own license.
 
+[`samples/mc6809/nitros9.asm`](../samples/mc6809/nitros9.asm) is the bootstrap, the part a
+CoCo's `DOS` command plays: it reads the kernel track off D0 and runs it. The kernel track
+is track 34, as NitrOS-9's `os9gen` places it, at the LSN that LSN0's sectors per track and
+sides give; its 18 sectors are Krn, KrnP2, Init and Boot for E000 and REL with the
+vectors for FF00. Boot then loads `OS9Boot`, the file LSN0 points at.
+
 `make nitros9-dsk` in `samples/mc6809` fetches
 [nitros9project/nitros9](https://github.com/nitros9project/nitros9), LWTOOLS and
-ToolShed, and makes `nitros9.s19`, `nitros9d0.dsk` (/DD, with `CMDS`, BASIC09 and RunB)
-and `nitros9d1.dsk` (/D1, empty). The boot runs the `startup` script, which asks for the
-date and time, and gives the shell prompt; `basic09 fmandel` draws the set.
+ToolShed, and makes `nitros9d0.dsk` (/DD, with the kernel track, `OS9Boot`, `CMDS`,
+BASIC09 and RunB) and `nitros9d1.dsk` (/D1, empty), single-sided disks of 128 sectors a
+track. The boot runs the `startup` script, which asks for the date and time, and gives
+the shell prompt; `basic09 fmandel` draws the set.
 
 `samples/hd6309` builds the same port for the HD6309 in native mode, with
 `make nitros9-dsk` there.

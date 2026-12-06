@@ -102,8 +102,8 @@ SHIFTBIT            equ       0                   no shift key on a serial conso
 * modules and keeps every page of it out of the free memory map.
 Bt.Start            EQU       $DF00
 Bt.Size             EQU       $2000
-Bt.Track            EQU       0
-Bt.Sec              EQU       0
+Bt.Track            EQU       34                  Boot track
+Bt.Sec              EQU       0                   Start sector of the kernel on it
 Krn.Start           EQU       $E000               where the kernel track is loaded
 
                     endc
