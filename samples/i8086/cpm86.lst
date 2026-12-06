@@ -1,0 +1,343 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; CP/M-86 1.1 cold boot: L i8086/cpm86.hex loads this and mounts
+          0 :                    ;;; cpm86a.dsk as A: and cpm86b.dsk as B:. As DRI's loader does, it
+          0 :                    ;;; finds CPM.SYS in user 0 of A:, an 8 MB hd8, loads the command file's
+          0 :                    ;;; code group at its address and enters the BIOS's INIT, at 2500H in
+          0 :                    ;;; that segment. It sits above the system in segment F000H, and the
+          0 :                    ;;; reset vector comes here, so a reset boots CP/M-86 again.
+          0 :                            cpu     8086
+          0 :                            include "cpm86.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; CP/M-86 1.1 in one segment at the top of memory: CCP and BDOS from
+(1)       0 :                    ;;; DRI's CPM.SYS, then the BIOS at 2500H, which A:'s CPM.SYS holds.
+(1)       0 :                    ;;; The cold boot that loads it, cpm86.asm, and the reset vector at
+(1)       0 :                    ;;; FFFF0H, F000:FFF0, are at the top of the same segment. Memory below
+(1)       0 :                    ;;; it, past the interrupt vectors and the debugger's park at
+(1)       0 :                    ;;; 0400H-040FH, is the TPA.
+(1)       0 : =F000              SYSSEG:         equ     0F000H
+(1)       0 : =0                 CCP:            equ     0000H
+(1)       0 : =6                 WARM_CCP:       equ     CCP+6           ; past the autoload command
+(1)       0 : =B00               BDOS:           equ     CCP+0B00H
+(1)       0 : =B06               BDOS_ENTRY:     equ     BDOS+6
+(1)       0 : =2500              BIOS:           equ     CCP+2500H
+(1)       0 : =E0                BDOS_INT:       equ     224             ; INT E0H calls BDOS
+(1)       0 : =41                TPA_SEG:        equ     0041H
+(1)       0 : =1A                SPT:            equ     26              ; sectors a track
+          0 :                            include "usart.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; i8251 Universal Synchronous/Asynchronous Receiver/Transmitter
+(1)       0 : =40                USART:          equ     40H
+(1)       0 : =40                USARTD:         equ     USART+0 ; Receive/Transmit data
+(1)       0 : =41                USARTS:         equ     USART+1 ; Status register
+(1)       0 : =41                USARTC:         equ     USART+1 ; Control register
+(1)       0 : =42                USARTRV:        equ     USART+2 ; Receive interrupt type
+(1)       0 : =43                USARTTV:        equ     USART+3 ; Transmit interrupt type
+(1)       0 :                            include "../i8080/i8251.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :
+(2)       0 :                    ;;; i8251 USART device emulator.
+(2)       0 :                    ;;; Bit definition of mode instruction (asynchronous)
+(2)       0 : =6                 MODE_STOP_gp:   equ     6
+(2)       0 : =C0                MODE_STOP_gm:   equ     11000000B
+(2)       0 : =40                MODE_STOP1_gc:  equ     (1 << MODE_STOP_gp)
+(2)       0 : =80                MODE_STOP15_gc: equ     (2 << MODE_STOP_gp)
+(2)       0 : =C0                MODE_STOP2_gc:  equ     (3 << MODE_STOP_gp)
+(2)       0 : =20                MODE_EVEN_bm:   equ     00100000B   ; Even parity
+(2)       0 : =10                MODE_PARITY_bm: equ     00010000B   ; Parity enable
+(2)       0 : =2                 MODE_LEN_gp:    equ     2
+(2)       0 : =C                 MODE_LEN_gm:    equ     00001100B
+(2)       0 : =0                 MODE_LEN5_gc:   equ     (0 << MODE_LEN_gp)
+(2)       0 : =4                 MODE_LEN6_gc:   equ     (1 << MODE_LEN_gp)
+(2)       0 : =8                 MODE_LEN7_gc:   equ     (2 << MODE_LEN_gp)
+(2)       0 : =C                 MODE_LEN8_gc:   equ     (3 << MODE_LEN_gp)
+(2)       0 : =0                 MODE_BAUD_gp:   equ     0
+(2)       0 : =3                 MODE_BAUD_gm:   equ     00000011B
+(2)       0 : =1                 MODE_BAUD_X1:   equ     (1 << MODE_BAUD_gp)
+(2)       0 : =2                 MODE_BAUD_X16:  equ (2 << MODE_BAUD_gp)
+(2)       0 : =3                 MODE_BAUD_X64:  equ (3 << MODE_BAUD_gp)
+(2)       0 :                    ;;; Bit Definition of command register
+(2)       0 : =80                CMD_EH_bm:      equ     10000000B   ; Enter hunt mode
+(2)       0 : =40                CMD_IR_bm:      equ     01000000B   ; Internal Reset
+(2)       0 : =20                CMD_RTS_bm:     equ     00100000B   ; Request To Send
+(2)       0 : =10                CMD_ER_bm:      equ     00010000B   ; Error Reset
+(2)       0 : =8                 CMD_SBRK_bm:    equ     00001000B   ; Send Break
+(2)       0 : =4                 CMD_RxEN_bm:    equ     00000100B   ; Receive Enable
+(2)       0 : =2                 CMD_DTR_bm:     equ     00000010B   ; Data Terminal Ready
+(2)       0 : =1                 CMD_TxEN_bm:    equ     00000001B   ; Transmit enable
+(2)       0 :
+(2)       0 :                    ;;; Bit definition of status register
+(2)       0 : =80                ST_DSR_bm:      equ     10000000B   ; Data Set Ready
+(2)       0 : =40                ST_BRK_bm:      equ     01000000B   ; BREAK detected
+(2)       0 : =20                ST_FE_bm:       equ     00100000B   ; Framing Error
+(2)       0 : =10                ST_OE_bm:       equ     00010000B   ; Overrun Error
+(2)       0 : =8                 ST_PE_bm:       equ     00001000B   ; Parity Error
+(2)       0 : =4                 ST_TxEMPTY_bm:  equ     00000100B   ; Transmitter empty
+(2)       0 : =2                 ST_RxRDY_bm:    equ     00000010B   ; Receiver ready
+(2)       0 : =1                 ST_TxRDY_bm:    equ     00000001B   ; Transmitter ready
+(1)       0 :                    ;;; Async 1stop 8data x16
+(1)       0 : =4E                ASYNC_MODE:     equ     MODE_STOP1_gc|MODE_LEN8_gc|MODE_BAUD_X16
+(1)       0 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
+(1)       0 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm|CMD_TxEN_bm
+(1)       0 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm
+(1)       0 :
+(1)       0 :                    ;;; Interrupt types the USART answers INTA with; the debugger owns
+(1)       0 :                    ;;; types 1-3.
+(1)       0 : =20                VEC_RX:         equ     20H
+(1)       0 : =21                VEC_TX:         equ     21H
+          0 : =50                DISK:   equ     50H
+          0 :                            include "../i8080/sector_disk.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; The debugger's paravirtual sector disk (debugger/sector_disk.h).
+(1)       0 :                    ;;; DISK is its base port.
+(1)       0 : =50                DISK_DRIVE:     equ     DISK+0  ; 0-3
+(1)       0 : =51                DISK_TRACK:     equ     DISK+1  ; 0-76
+(1)       0 : =52                DISK_SECTOR:    equ     DISK+2  ; 1-26, physical
+(1)       0 : =53                DISK_DMAL:      equ     DISK+3  ; DMA address, low byte
+(1)       0 : =54                DISK_DMAH:      equ     DISK+4  ; high byte
+(1)       0 : =55                DISK_COMMAND:   equ     DISK+5  ; write a command, read its status
+(1)       0 : =56                DISK_MOUNTED:   equ     DISK+6  ; bit n: drive n has its image
+(1)       0 : =57                DISK_DMAX:      equ     DISK+7  ; DMA address bits 16-23
+(1)       0 : =1                 CMD_READ:       equ     1
+(1)       0 : =2                 CMD_WRITE:      equ     2
+          0 :
+          0 : =1                 FORMAT_HD8:     equ     1       ; the format DRIVE reads back
+          0 : =80                SECTOR:         equ     128
+          0 :                    ;;; hd8: 2 system tracks of 256 sectors, 8K blocks of 64 records, EXM 3,
+          0 :                    ;;; 1024 directory entries in the data area's first 256 records.
+          0 : =2                 OFF:            equ     2
+          0 : =40                BLOCK_RECORDS:  equ     64
+          0 : =3                 EXM:            equ     3
+          0 : =100               DIR_RECORDS:    equ     256
+          0 :                    ;;; A directory entry: user, name, type, EX, S1, S2, RC, then eight
+          0 :                    ;;; 16-bit block numbers.
+          0 : =C                 DIR_EX:         equ     12
+          0 : =E                 DIR_S2:         equ     14
+          0 : =F                 DIR_RC:         equ     15
+          0 : =10                DIR_BLOCKS:     equ     16
+          0 :                    ;;; The command file's first group descriptor: its form, 1 for code,
+          0 :                    ;;; then its length in paragraphs and its segment.
+          0 : =0                 CMD_FORM:       equ     0
+          0 : =1                 CMD_LENGTH:     equ     1
+          0 : =3                 CMD_BASE:       equ     3
+          0 :
+          0 : =FD80              buffer:         equ     0FD80H  ; a sector
+          0 : =FD70              blocks:         equ     buffer-16
+          0 : =FD6E              records:        equ     blocks-2
+          0 : =FD6A              dma:            equ     records-4
+          0 : =FD6A              stack:          equ     dma
+          0 :
+       FE00 :                            org     0FE00H
+       FE00 :                    boot:
+       FE00 : FA                         cli
+       FE01 : FC                         cld
+       FE02 : 8C C8                      mov     ax, cs
+       FE04 : 8E D8                      mov     ds, ax
+       FE06 : 8E C0                      mov     es, ax
+       FE08 : 8E D0                      mov     ss, ax
+       FE0A : BC 6A FD                   mov     sp, stack
+       FE0D : B4 37                      mov     ah, RX_EN_TX_EN
+       FE0F : E8 33 01                   call    init_usart
+       FE12 : BB 6A FF                   mov     bx, no_disk
+       FE15 : E4 56                      in      al, DISK_MOUNTED
+       FE17 : A8 01                      test    al, 1
+       FE19 : 74 38                      jz      fail
+       FE1B : 30 C0                      xor     al, al
+       FE1D : E6 50                      out     DISK_DRIVE, al
+       FE1F : E4 50                      in      al, DISK_DRIVE
+       FE21 : 24 F0                      and     al, 0F0H
+       FE23 : 3C 10                      cmp     al, FORMAT_HD8 << 4
+       FE25 : 75 2C                      jne     fail
+       FE27 :
+       FE27 :                    ;;; CPM.SYS's first entry: user 0, extent 0.
+       FE27 : C7 06 6A FD 80 FD          mov     word ptr [dma], buffer
+       FE2D : C7 06 6C FD 0F 00          mov     word ptr [dma+2], SYSSEG >> 12
+       FE33 : 31 D2                      xor     dx, dx
+       FE35 :                    find:
+       FE35 : E8 E4 00                   call    read
+       FE38 : BE 80 FD                   mov     si, buffer
+       FE3B :                    find_entry:
+       FE3B : E8 A2 00                   call    match
+       FE3E : 74 27                      je      found
+       FE40 : 83 C6 20                   add     si, 32
+       FE43 : 81 FE 00 FE                cmp     si, buffer+SECTOR
+       FE47 : 72 F2                      jb      find_entry
+       FE49 : 42                         inc     dx
+       FE4A : 81 FA 00 01                cmp     dx, DIR_RECORDS
+       FE4E : 72 E5                      jb      find
+       FE50 : BB 78 FF                   mov     bx, no_system
+       FE53 :
+       FE53 :                    ;;; Prints the message at BX and halts.
+       FE53 :                    fail:
+       FE53 : E4 41                      in      al, USARTS
+       FE55 : A8 01                      test    al, ST_TxRDY_bm
+       FE57 : 74 FA                      jz      fail
+       FE59 : 8A 07                      mov     al, [bx]
+       FE5B : 08 C0                      or      al, al
+       FE5D : 74 05                      jz      halt
+       FE5F : E6 40                      out     USARTD, al
+       FE61 : 43                         inc     bx
+       FE62 : EB EF                      jmp     fail
+       FE64 :                    halt:
+       FE64 : F4                         hlt
+       FE65 : EB FD                      jmp     halt
+       FE67 :
+       FE67 :                    found:
+       FE67 : 8A 44 0C                   mov     al, [si+DIR_EX]
+       FE6A : 83 E0 03                   and     ax, EXM
+       FE6D : B1 07                      mov     cl, 7
+       FE6F : D3 E0                      shl     ax, cl
+       FE71 : 8A 5C 0F                   mov     bl, [si+DIR_RC]
+       FE74 : 30 FF                      xor     bh, bh
+       FE76 : 01 D8                      add     ax, bx
+       FE78 : A3 6E FD                   mov     [records], ax
+       FE7B : 83 C6 10                   add     si, DIR_BLOCKS
+       FE7E : BF 70 FD                   mov     di, blocks
+       FE81 : B9 08 00                   mov     cx, 8
+       FE84 : F3 A5                      rep movsw
+       FE86 :
+       FE86 :                    ;;; The header record, then the code group's records at its segment.
+       FE86 : 31 C0                      xor     ax, ax
+       FE88 : E8 71 00                   call    locate
+       FE8B : E8 8E 00                   call    read
+       FE8E : BB 87 FF                   mov     bx, bad_system
+       FE91 : 80 3E 80 FD 01             cmp     byte ptr [buffer+CMD_FORM], 1
+       FE96 : 75 BB                      jne     fail
+       FE98 : A1 83 FD                   mov     ax, [buffer+CMD_BASE]
+       FE9B : 09 C0                      or      ax, ax
+       FE9D : 74 B4                      jz      fail
+       FE9F : 50                         push    ax                      ; for the jump to INIT
+       FEA0 : B1 04                      mov     cl, 4
+       FEA2 : D3 C0                      rol     ax, cl
+       FEA4 : 89 C2                      mov     dx, ax
+       FEA6 : 25 F0 FF                   and     ax, 0FFF0H
+       FEA9 : 83 E2 0F                   and     dx, 000FH
+       FEAC : A3 6A FD                   mov     [dma], ax
+       FEAF : 89 16 6C FD                mov     [dma+2], dx
+       FEB3 : 8B 0E 81 FD                mov     cx, [buffer+CMD_LENGTH]
+       FEB7 : 83 C1 07                   add     cx, SECTOR/16-1
+       FEBA : D1 E9                      shr     cx, 1
+       FEBC : D1 E9                      shr     cx, 1
+       FEBE : D1 E9                      shr     cx, 1                   ; records
+       FEC0 : B8 01 00                   mov     ax, 1
+       FEC3 :                    load:
+       FEC3 : 50                         push    ax
+       FEC4 : 51                         push    cx
+       FEC5 : E8 34 00                   call    locate
+       FEC8 : E8 51 00                   call    read
+       FECB : 81 06 6A FD 80 00          add     word ptr [dma], SECTOR
+       FED1 : 83 16 6C FD 00             adc     word ptr [dma+2], 0
+       FED6 : 59                         pop     cx
+       FED7 : 58                         pop     ax
+       FED8 : 40                         inc     ax
+       FED9 : E2 E8                      loop    load
+       FEDB : B8 00 25                   mov     ax, BIOS
+       FEDE : 50                         push    ax
+       FEDF : CB                         retf
+       FEE0 :
+       FEE0 :                    ;;; ZF when the entry at SI is CPM.SYS's first, in user 0.
+       FEE0 :                    match:
+       FEE0 : 56                         push    si
+       FEE1 : BF 5E FF                   mov     di, cpm_sys
+       FEE4 : B9 0C 00                   mov     cx, 12
+       FEE7 :                    match_name:
+       FEE7 : AC                         lodsb
+       FEE8 : 24 7F                      and     al, 7FH                 ; attributes
+       FEEA : 3A 05                      cmp     al, [di]
+       FEEC : 75 0C                      jne     match_end
+       FEEE : 47                         inc     di
+       FEEF : E2 F6                      loop    match_name
+       FEF1 : F6 04 1C                   test    byte ptr [si+DIR_EX-12], 1FH & ~EXM
+       FEF4 : 75 04                      jnz     match_end
+       FEF6 : F6 44 02 3F                test    byte ptr [si+DIR_S2-12], 3FH
+       FEFA :                    match_end:
+       FEFA : 5E                         pop     si
+       FEFB : C3                         ret
+       FEFC :
+       FEFC :                    ;;; DX=the data area record of CPM.SYS's record AX.
+       FEFC :                    locate:
+       FEFC : 3B 06 6E FD                cmp     ax, [records]
+       FF00 : 73 14                      jae     short_system
+       FF02 : 89 C3                      mov     bx, ax
+       FF04 : B1 06                      mov     cl, 6
+       FF06 : D3 EB                      shr     bx, cl
+       FF08 : D1 E3                      shl     bx, 1
+       FF0A : 8B 97 70 FD                mov     dx, [bx+blocks]
+       FF0E : D3 E2                      shl     dx, cl
+       FF10 : 83 E0 3F                   and     ax, BLOCK_RECORDS-1
+       FF13 : 01 C2                      add     dx, ax
+       FF15 : C3                         ret
+       FF16 :                    short_system:
+       FF16 : BB 87 FF                   mov     bx, bad_system
+       FF19 : E9 37 FF                   jmp     fail
+       FF1C :
+       FF1C :                    ;;; Reads the data area's record DX to the linear address at dma.
+       FF1C :                    read:
+       FF1C : 88 F0                      mov     al, dh
+       FF1E : 04 02                      add     al, OFF
+       FF20 : E6 51                      out     DISK_TRACK, al
+       FF22 : 88 D0                      mov     al, dl
+       FF24 : E6 52                      out     DISK_SECTOR, al
+       FF26 : A1 6A FD                   mov     ax, [dma]
+       FF29 : E6 53                      out     DISK_DMAL, al
+       FF2B : 88 E0                      mov     al, ah
+       FF2D : E6 54                      out     DISK_DMAH, al
+       FF2F : A0 6C FD                   mov     al, [dma+2]
+       FF32 : E6 57                      out     DISK_DMAX, al
+       FF34 : B0 01                      mov     al, CMD_READ
+       FF36 : E6 55                      out     DISK_COMMAND, al
+       FF38 : E4 55                      in      al, DISK_COMMAND
+       FF3A : 08 C0                      or      al, al
+       FF3C : 75 01                      jnz     disk_error
+       FF3E : C3                         ret
+       FF3F :                    disk_error:
+       FF3F : BB 97 FF                   mov     bx, read_error
+       FF42 : E9 0E FF                   jmp     fail
+       FF45 :
+       FF45 :                            include "init_usart.inc"
+(1)    FF45 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    FF45 :                    ;;; Initialize the USART, interrupts not yet enabled
+(1)    FF45 :                    ;;; @param AH the command, RX_EN_TX_EN or RX_EN_TX_DIS
+(1)    FF45 :                    ;;; @clobber AL
+(1)    FF45 :                    init_usart:
+(1)    FF45 : 30 C0                      xor     al, al          ; clear AL
+(1)    FF47 : E6 41                      out     USARTC, al
+(1)    FF49 : E6 41                      out     USARTC, al
+(1)    FF4B : E6 41                      out     USARTC, al      ; safest way to sync mode
+(1)    FF4D : B0 40                      mov     al, CMD_IR_bm
+(1)    FF4F : E6 41                      out     USARTC, al      ; reset
+(1)    FF51 : 90                         nop
+(1)    FF52 : 90                         nop
+(1)    FF53 : B0 4E                      mov     al, ASYNC_MODE
+(1)    FF55 : E6 41                      out     USARTC, al
+(1)    FF57 : 90                         nop
+(1)    FF58 : 90                         nop
+(1)    FF59 : 88 E0                      mov     al, ah
+(1)    FF5B : E6 41                      out     USARTC, al
+(1)    FF5D : C3                         ret
+       FF5E :
+       FF5E :                    cpm_sys:
+       FF5E : 00 43 50 4D 20 20          db      0, 'CPM     SYS'
+       FF64 : 20 20 20 53 59 53
+       FF6A :                    no_disk:
+       FF6A : 0D 0A 4E 6F 20 68          db      0DH, 0AH, 'No hd8 A:', 0DH, 0AH, 0
+       FF70 : 64 38 20 41 3A 0D
+       FF76 : 0A 00
+       FF78 :                    no_system:
+       FF78 : 0D 0A 4E 6F 20 43          db      0DH, 0AH, 'No CPM.SYS', 0DH, 0AH, 0
+       FF7E : 50 4D 2E 53 59 53
+       FF84 : 0D 0A 00
+       FF87 :                    bad_system:
+       FF87 : 0D 0A 42 61 64 20          db      0DH, 0AH, 'Bad CPM.SYS', 0DH, 0AH, 0
+       FF8D : 43 50 4D 2E 53 59
+       FF93 : 53 0D 0A 00
+       FF97 :                    read_error:
+       FF97 : 0D 0A 52 65 61 64          db      0DH, 0AH, 'Read error', 0DH, 0AH, 0
+       FF9D : 20 65 72 72 6F 72
+       FFA3 : 0D 0A 00
+       FFA6 :
+       FFF0 :                            org     0FFF0H
+       FFF0 : EA 00 FE 00 F0             jmpf    SYSSEG:boot
+       FFF5 :
+       FFF5 :                            end
