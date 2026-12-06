@@ -1,0 +1,121 @@
+# Scenario for scripts/record-scenario.py: Minix 2.0.4 on the P80C86 on
+# the network (docs/operating-systems.md). U uploads the PC BIOS and O
+# mounts i8086/minix2c.dsk as C:; the boot monitor's n starts Minix with
+# inet, and /etc/rc.net runs SLIP on tty00, USART2 on the Teensy's third
+# USB serial, which bionic-slirp.py, started in the background, joins to
+# the host's network. The date prompt is left empty: rdate sets the
+# clock from time.nist.gov on the way. Minix pings 8.8.8.8; the host
+# pings Minix through the bridge and logs in over telnet as ast; Minix
+# looks up a name and telnets to freechess.org to watch a game as a
+# guest.
+#
+# Run from samples/i8086 on a bench with the third USB serial; needs a
+# fresh samples/i8086/minix2.hex and the SD card's i8086/minix2c.dsk
+# (`make minix2`, docs/samples.md).
+
+# No A:, which the BIOS would boot, and C: unmounted at the end.
+setup OA
+teardown OC
+
+key ?
+pace 2.0
+
+key R
+upload samples/i8086/minix2.hex
+type O
+wait Disk?
+command C i8086/minix2c.dsk
+type O
+wait Disk?
+command
+pace 2.0
+
+# The bridge: Minix is 10.211.0.2 behind it, and the host's port 2323 is
+# its telnet.
+shell ../../scripts/bionic-slirp.py &
+pace 2.0
+
+# A short backtrace for the halt at the end.
+key R
+type G
+wait backtrace?
+type 5\r
+waitfor 60 Start Minix
+pace 2.0
+type n
+waitfor 300 RETURN key.
+pace 1.0
+type \r
+waitfor 400 login:
+pace 1.0
+type root\r
+waitfor 60 #
+pace 1.5
+# rdate set the clock on the way, the board having none.
+type date\r
+waitfor 30 JST
+waitfor 10 #
+pace 1.5
+
+# The pseudo IP network on the SLIP line, and its default route.
+type ifconfig; pr_routes\r
+waitfor 30 gateway
+waitfor 10 #
+pace 2.0
+
+# Out to the internet: the public name server answers the ping.
+type ping 8.8.8.8\r
+waitfor 60 8.8.8.8 is alive
+waitfor 10 #
+pace 2.0
+
+# The host cannot ping a guest behind libslirp, so the bridge sends the
+# pings on the line itself.
+shell ../../scripts/bionic-slirp.py --ping 4
+pace 1.0
+
+# telnetd answers on the host's port 2323; the piped keys log in as ast,
+# Tanenbaum's account, whose password is obsolete: login takes root's
+# empty password on the console only. ast's .profile asks the terminal.
+shell { sleep 15; echo ast; sleep 5; echo obsolete; sleep 30; echo vt100; sleep 8; echo who; sleep 8; echo exit; sleep 4; } | telnet 127.0.0.1 2323
+pace 2.0
+
+# Back on the console, the name server answers a lookup. The trailing
+# dot keeps host from trying the board's domain by.minix first: the
+# upstream's NXDOMAIN for that is not authoritative, and host gives up.
+type \r
+waitfor 10 #
+type host freechess.org.\r
+waitfor 60 address
+waitfor 30 #
+pace 2.0
+
+# FICS, the Free Internet Chess Server, takes a guest; set seek 0 keeps
+# the match offers out, observe /b shows the board of its top blitz
+# game, and quit logs out.
+type telnet freechess.org\r
+waitfor 60 login:
+type guest\r
+waitfor 30 Press return
+type \r
+waitfor 60 fics%
+pace 3.0
+type set seek 0\r
+waitfor 30 fics%
+type observe /b\r
+waitfor 30 Move #
+waitfor 30 fics%
+type unobserve\r
+waitfor 30 Removing
+type quit\r
+waitfor 30 Thank you
+waitfor 30 #
+pace 2.0
+
+# Minix stops the CPU with a HLT, which ends the run.
+type \r
+waitfor 10 #
+type shutdown -h now\r
+waitfor 120 System Halted
+waitfor 30 Elapsed
+pace 2.0

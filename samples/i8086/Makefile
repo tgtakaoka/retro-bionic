@@ -1,10 +1,11 @@
 ASM=asm
 
-.PHONY: clean distclean cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk
+.PHONY: clean distclean cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk \
+	minix2 minix2-dsk
 
 # The samples, CP/M-86's cold boot and BIOS and the PC BIOS with
 # MS-DOS's boot sector, MBR and IO.SYS half; the systems and their disks
-# are `make cpm86`, `make msdos200` and `make msdos211`.
+# are `make cpm86`, `make msdos200`, `make msdos211` and `make minix2`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	mandelbrot_i80186.hex cpm86.hex cpm86bios.hex rombios.hex \
 	msdosboot.hex mbr.hex msdosbio.hex
@@ -220,6 +221,44 @@ msdos211b.dsk: | msc211/.made
 	$(DISK) make $@ --format fd360 msc211/FMANDEL.C msc211/IMANDEL.C \
 	    msc211/IMANDEL.INC
 
+# Minix 2.0.4 for U minix2.hex, the PC BIOS, with O C: minix2c.dsk, the
+# 32 MB hard disk, and O D: minix2d.dsk. C: boots as a PC's does: the
+# BIOS reads Minix's masterboot, which reads the root partition's boot
+# block, which loads the boot monitor /boot, which loads /minix; root is
+# partition 0, /usr partition 1. D:, a user disk with imandel.c, is made
+# only when missing so a disk in use is kept. The distribution and the
+# runner's Python are downloaded once into $(MINIX2)/ by minix2-fetch.py;
+# minix2-build.py builds the kernel with the board's console and timer
+# (minix2/) with Minix's own compiler on the host, under minix2-run.py.
+MINIX2 ?= minix2.fetch
+MINIX2_FETCH = ../../debugger/i8086/tools/minix2-fetch.py
+MINIX2_BUILD = ../../debugger/i8086/tools/minix2-build.py
+MINIX2_TOOLS = $(MINIX2_BUILD) ../../debugger/i8086/tools/minix2-run.py \
+	../../debugger/i8086/tools/minix2-disk.py
+$(MINIX2)/.fetched: $(MINIX2_FETCH)
+	$(MINIX2_FETCH) $(MINIX2)
+
+minix2: minix2.hex minix2c.dsk minix2d.dsk
+
+minix2-dsk: minix2
+
+minix2.hex: rombios.hex
+	cp $< $@
+
+# imandel.c as Unix text, with the stdio.h ACK's putchar needs, and
+# main() returning 0, so that Minix's sh does not prompt * for a failed
+# command.
+minix2d/imandel.c: ../arith/imandel.c
+	mkdir -p minix2d
+	(echo '#include <stdio.h>'; \
+	    sed -e 's/\r$$//' -e '$$s/^}$$/\treturn 0;\n}/' $<) > $@
+
+minix2c.dsk: $(MINIX2)/.fetched $(wildcard minix2/*) $(MINIX2_TOOLS)
+	$(MINIX2_BUILD) system $(MINIX2) minix2 $(MINIX2)/work .
+
+minix2d.dsk: | minix2d/imandel.c
+	$(MINIX2_BUILD) user minix2d .
+
 clean:
 	-rm -f *.lst *.hex fmandel.pb imandel.inc io.sys
 
@@ -227,8 +266,9 @@ clean:
 # trees, Microsoft's and DRI's files the fetches downloaded and what the
 # board built.
 distclean:
-	-rm -f msdos200.hex msdos211.hex bld211.hex bld200.hex *.dsk \
-	    fmandel.pb imandel.inc io.sys
-	-rm -rf bld211 bld200 msc211 $(CPM86) $(MSDOS) $(MSDOS211)
+	-rm -f msdos200.hex msdos211.hex bld211.hex bld200.hex minix2.hex \
+	    *.dsk fmandel.pb imandel.inc io.sys
+	-rm -rf bld211 bld200 msc211 minix2d $(CPM86) $(MSDOS) $(MSDOS211) \
+	    $(MINIX2)
 
 include ../deps.mk

@@ -1,0 +1,505 @@
+*** a/include/minix/config.h
+--- b/include/minix/config.h
+***************
+*** 57,76 ****
+  #define NR_CTRLRS          2
+  
+  /* Enable or disable the second level file system cache on the RAM disk. */
+! #define ENABLE_CACHE2      1
+  
+  /* Enable or disable swapping processes to disk. */
+! #define ENABLE_SWAP	   1
+  
+  /* Include or exclude device drivers.  Set to 1 to include, 0 to exclude. */
+! #define ENABLE_AT_WINI     1	/* enable AT winchester driver */
+! #define   ENABLE_ATAPI     1	/*   add ATAPI support to AT driver */
+  #define ENABLE_BIOS_WINI   1	/* enable BIOS winchester driver */
+  #define ENABLE_ESDI_WINI   0	/* enable ESDI winchester driver */
+  #define ENABLE_XT_WINI     0	/* enable XT winchester driver */
+  #define ENABLE_AHA1540_SCSI 0	/* enable Adaptec 1540 SCSI driver */
+! #define ENABLE_FATFILE     1	/* enable FAT file virtual disk driver */
+! #define ENABLE_DOSFILE     1	/* enable DOS file virtual disk driver */
+  #define ENABLE_SB16        0	/* enable Soundblaster audio driver */
+  #define ENABLE_PRINTER     0	/* enable printer driver */
+  #define ENABLE_USERBIOS    0	/* enable user mode BIOS calls */
+--- 57,76 ----
+  #define NR_CTRLRS          2
+  
+  /* Enable or disable the second level file system cache on the RAM disk. */
+! #define ENABLE_CACHE2      0
+  
+  /* Enable or disable swapping processes to disk. */
+! #define ENABLE_SWAP	   0
+  
+  /* Include or exclude device drivers.  Set to 1 to include, 0 to exclude. */
+! #define ENABLE_AT_WINI     0	/* enable AT winchester driver */
+! #define   ENABLE_ATAPI     0	/*   add ATAPI support to AT driver */
+  #define ENABLE_BIOS_WINI   1	/* enable BIOS winchester driver */
+  #define ENABLE_ESDI_WINI   0	/* enable ESDI winchester driver */
+  #define ENABLE_XT_WINI     0	/* enable XT winchester driver */
+  #define ENABLE_AHA1540_SCSI 0	/* enable Adaptec 1540 SCSI driver */
+! #define ENABLE_FATFILE     0	/* enable FAT file virtual disk driver */
+! #define ENABLE_DOSFILE     0	/* enable DOS file virtual disk driver */
+  #define ENABLE_SB16        0	/* enable Soundblaster audio driver */
+  #define ENABLE_PRINTER     0	/* enable printer driver */
+  #define ENABLE_USERBIOS    0	/* enable user mode BIOS calls */
+***************
+*** 93,101 ****
+  /* NR_CONS, NR_RS_LINES, and NR_PTYS determine the number of terminals the
+   * system can handle.
+   */
+! #define NR_CONS            2	/* # system consoles (1 to 8) */
+! #define	NR_RS_LINES	   0	/* # rs232 terminals (0 to 4) */
+! #define	NR_PTYS		   0	/* # pseudo terminals (0 to 64) */
+  
+  
+  /*===========================================================================*
+--- 93,101 ----
+  /* NR_CONS, NR_RS_LINES, and NR_PTYS determine the number of terminals the
+   * system can handle.
+   */
+! #define NR_CONS            1	/* # system consoles (1 to 8) */
+! #define	NR_RS_LINES	   1	/* # rs232 terminals (0 to 4) */
+! #define	NR_PTYS		   2	/* # pseudo terminals (0 to 64) */
+  
+  
+  /*===========================================================================*
+*** a/src/boot/boothead.s
+--- b/src/boot/boothead.s
+***************
+*** 639,645 ****
+  	test	ax, ax
+  	jnz	gotch
+  getch:
+! 	hlt			! Play dead until interrupted (see pause())
+  	movb	ah, #0x01	! Keyboard status
+  	int	0x16
+  	jz	0f		! Nothing typed
+--- 639,647 ----
+  	test	ax, ax
+  	jnz	gotch
+  getch:
+! 	! ATTENTION: back to hlt once the Bionic debugger lets a HLT with
+! 	! interrupts on wait for INTR; it ends a run at a HLT now.
+! 	nop			! No hlt: the board's debugger stops at one
+  	movb	ah, #0x01	! Keyboard status
+  	int	0x16
+  	jz	0f		! Nothing typed
+***************
+*** 740,746 ****
+  !	power, or tells an x86 emulator that nothing is happening right now.
+  .define _pause
+  _pause:
+! 	hlt
+  	ret
+  
+  ! void set_mode(unsigned mode);
+--- 742,749 ----
+  !	power, or tells an x86 emulator that nothing is happening right now.
+  .define _pause
+  _pause:
+! 	! ATTENTION: back to hlt with the debugger's HLT wait, as in getch.
+! 	nop			! No hlt: the board's debugger stops at one
+  	ret
+  
+  ! void set_mode(unsigned mode);
+*** a/src/kernel/clock.c
+--- b/src/kernel/clock.c
+***************
+*** 65,70 ****
+--- 65,76 ----
+  #define TIMER_FREQ  1193182L	/* clock frequency for timer in PC and AT */
+  
+  #define CLOCK_ACK_BIT	0x80	/* PS/2 clock interrupt acknowledge bit */
++ 
++ /* The Bionic board's timer (debugger/i8086/timer.h) in place of the 8253. */
++ #define BN_TIMER_CTRL	0x58	/* bit 0: run */
++ #define BN_TIMER_TYPE	0x59	/* the interrupt type */
++ #define BN_TIMER_EOI	0x5A	/* write: acknowledge the tick */
++ #define BN_TIMER_RATE	0x5B	/* ticks a second, 0 for the BIOS's 18.2 Hz */
+  #endif
+  
+  #if (CHIP == M68000)
+***************
+*** 471,480 ****
+    register unsigned ticks;
+    clock_t now;
+  
+!   if (ps_mca) {
+! 	/* Acknowledge the PS/2 clock interrupt. */
+! 	outb(PORT_B, inb(PORT_B) | CLOCK_ACK_BIT);
+!   }
+  
+    /* Update user and system accounting times.
+     * First charge the current process for user time.
+--- 477,483 ----
+    register unsigned ticks;
+    clock_t now;
+  
+!   outb(BN_TIMER_EOI, 0);	/* acknowledge the tick */
+  
+    /* Update user and system accounting times.
+     * First charge the current process for user time.
+***************
+*** 525,538 ****
+   *===========================================================================*/
+  PRIVATE void init_clock()
+  {
+! /* Initialize channel 0 of the 8253A timer to e.g. 60 Hz. */
+    static irq_hook_t clock_hook;
+  
+!   outb(TIMER_MODE, SQUARE_WAVE);	/* set timer to run continuously */
+!   outb(TIMER0, TIMER_COUNT);		/* load timer low byte */
+!   outb(TIMER0, TIMER_COUNT >> 8);	/* load timer high byte */
+    put_irq_handler(&clock_hook, CLOCK_IRQ, clock_handler);/* register handler */
+    enable_irq(&clock_hook);		/* ready for clock interrupts */
+  }
+  
+  /*===========================================================================*
+--- 528,543 ----
+   *===========================================================================*/
+  PRIVATE void init_clock()
+  {
+! /* Run the board's timer at HZ. */
+    static irq_hook_t clock_hook;
+  
+!   lock();
+    put_irq_handler(&clock_hook, CLOCK_IRQ, clock_handler);/* register handler */
++   outb(BN_TIMER_TYPE, BIOS_VECTOR(CLOCK_IRQ));
++   outb(BN_TIMER_RATE, HZ);
++   outb(BN_TIMER_CTRL, 1);
+    enable_irq(&clock_hook);		/* ready for clock interrupts */
++   unlock();
+  }
+  
+  /*===========================================================================*
+***************
+*** 542,550 ****
+  {
+  /* Reset the clock to the BIOS rate. (For rebooting) */
+  
+!   outb(TIMER_MODE, 0x36);
+!   outb(TIMER0, 0);
+!   outb(TIMER0, 0);
+  }
+  
+  /*==========================================================================*
+--- 547,553 ----
+  {
+  /* Reset the clock to the BIOS rate. (For rebooting) */
+  
+!   outb(BN_TIMER_RATE, 0);
+  }
+  
+  /*==========================================================================*
+***************
+*** 584,617 ****
+     * number of microseconds have elapsed.  Micro_elapsed() can also be
+     * used to poll a device for some time.
+     */
+!   unsigned count;
+! 
+!   /* Read the counter of channel 0 of the 8253A timer.  This counter counts
+!    * down at a rate of TIMER_FREQ and restarts at TIMER_COUNT-1 when it
+!    * reaches zero.  We count each tick here, unlike the main task that cares
+!    * more about the HZ per second restarts.
+     */
+!   lock();
+!   outb(TIMER_MODE, LATCH_COUNT);
+!   count = inb(TIMER0);
+!   count |= (inb(TIMER0) << 8);
+!   unlock();
+! 
+!   /* Add difference between previous and new count unless the counter has
+!    * increased (restarted its cycle).  In that case add 1, which should be
+!    * correct when polling rapidly.
+!    */
+!   msp->accum_count += count <= msp->prev_count ? (msp->prev_count - count) : 1;
+!   msp->prev_count = count;
+  
+!   /* Return the number of microseconds counted, avoiding overflow. */
+!   if (msp->accum_count < ULONG_MAX / 1000000) {
+! 	/* Precise for about 3600 us. */
+! 	return msp->accum_count * 1000000 / TIMER_FREQ;
+!   } else {
+! 	/* Longer periods need not be so precise. */
+! 	return msp->accum_count / TIMER_FREQ * 1000000;
+!   }
+  }
+  #endif /* (CHIP == INTEL) */
+  
+--- 587,601 ----
+     * number of microseconds have elapsed.  Micro_elapsed() can also be
+     * used to poll a device for some time.
+     */
+!   /* The board's timer has no counter to read: count the ticks, or, with
+!    * interrupts off, at least 10 us a poll.
+     */
+!   unsigned long polled, ticked;
+  
+!   if (msp->accum_count++ == 0) msp->prev_count = (unsigned) (realtime + pending_ticks);
+!   polled = msp->accum_count * 10;
+!   ticked = ((unsigned) (realtime + pending_ticks) - msp->prev_count) * (1000000L / HZ);
+!   return ticked > polled ? ticked : polled;
+  }
+  #endif /* (CHIP == INTEL) */
+  
+*** a/src/kernel/i8259.c
+--- b/src/kernel/i8259.c
+***************
+*** 113,118 ****
+--- 113,119 ----
+    *line = hook;
+  
+    irq_use |= 1 << irq;
++   if (!protected_mode) set_vec(BIOS_VECTOR(irq), irq_vec[irq]);
+  }
+  
+  /*==========================================================================*
+*** a/src/kernel/klib88.s
+--- b/src/kernel/klib88.s
+***************
+*** 138,144 ****
+  	testb	ah, ah
+  	jnz	0f		! nonzero if INT, otherwise far call
+  	push	cs
+! 	push	#intret+2	! far return address
+  	push	6(bp)
+  	push	4(bp)		! far driver address
+  	mov	ax, #0x90CB	! RETF; NOP
+--- 138,145 ----
+  	testb	ah, ah
+  	jnz	0f		! nonzero if INT, otherwise far call
+  	push	cs
+! 	mov	ax, #intret+2	! far return address (no 186 push imm)
+! 	push	ax
+  	push	6(bp)
+  	push	4(bp)		! far driver address
+  	mov	ax, #0x90CB	! RETF; NOP
+***************
+*** 484,502 ****
+  	not	ax
+  	mov	bx, cx
+  	add	bx, bx
+! 	and	_irq_actids(bx), ax	! clear this id bit
+! 	jnz	en_done			! still masked by other handlers?
+! 	movb	ah, #~1
+! 	rolb	ah, cl			! ah = ~(1 << (irq % 8))
+! 	mov	dx, #INT_CTLMASK	! enable irq < 8 at the master 8259
+! 	cmpb	cl, #8
+! 	jb	0f
+! 	mov	dx, #INT2_CTLMASK	! enable irq >= 8 at the slave 8259
+! 0:	inb	dx
+! 	andb	al, ah
+! 	outb	dx			! clear bit at the 8259
+! en_done:popf
+! 	leave
+  	ret
+  
+  
+--- 485,494 ----
+  	not	ax
+  	mov	bx, cx
+  	add	bx, bx
+! 	and	_irq_actids(bx), ax	! clear this id bit (no 8259)
+! 	popf
+! 	mov	sp, bp			! no 186 leave
+! 	pop	bp
+  	ret
+  
+  
+***************
+*** 522,547 ****
+  	cli
+  	mov	bx, cx
+  	add	bx, bx
+! 	or	_irq_actids(bx), ax	! set this id bit
+! 	movb	ah, #1
+! 	rolb	ah, cl			! ah = (1 << (irq % 8))
+! 	mov	dx, #INT_CTLMASK	! disable irq < 8 at the master 8259
+! 	cmpb	cl, #8
+! 	jb	0f
+! 	mov	dx, #INT2_CTLMASK	! disable irq >= 8 at the slave 8259
+! 0:	inb	dx
+! 	testb	al, ah
+  	jnz	dis_already		! already disabled?
+! 	orb	al, ah
+! 	outb	dx			! set bit at the 8259
+! 	mov	ax, #1			! disabled by this function
+! 	popf
+! 	leave
+! 	ret
+  dis_already:
+- 	xor	ax, ax			! already disabled
+  	popf
+! 	leave
+  	ret
+  
+  
+--- 514,530 ----
+  	cli
+  	mov	bx, cx
+  	add	bx, bx
+! 	mov	dx, _irq_actids(bx)
+! 	or	_irq_actids(bx), ax	! set this id bit (no 8259)
+! 	xor	ax, ax
+! 	test	dx, dx
+  	jnz	dis_already		! already disabled?
+! 	inc	ax			! disabled by this function
+  dis_already:
+  	popf
+! 	popf
+! 	mov	sp, bp			! no 186 leave
+! 	pop	bp
+  	ret
+  
+  
+*** a/src/kernel/Makefile
+--- b/src/kernel/Makefile
+***************
+*** 19,31 ****
+  
+  HEAD =	mpx.o
+  
+  OBJS =	start.o protect.o klib.o table.o main.o proc.o \
+! 	exception.o system.o clock.o memory.o tty.o keyboard.o \
+! 	console.o i8259.o rs232.o dmp.o misc.o driver.o \
+! 	drvlib.o floppy.o at_wini.o bios_wini.o esdi_wini.o \
+! 	xt_wini.o printer.o aha1540.o dp8390.o pty.o \
+! 	wdeth.o ne2000.o 3c503.o rtl8139.o sb16_dsp.o sb16_mixer.o \
+! 	fatfile.o dosfile.o rtl8029.o pci.o pci_table.o
+  
+  # What to make.
+  kernel: $(HEAD) $(OBJS)
+--- 19,28 ----
+  
+  HEAD =	mpx.o
+  
++ # The Bionic 8086 board's: bnuart.c is its console, on the USART.
+  OBJS =	start.o protect.o klib.o table.o main.o proc.o \
+! 	exception.o system.o clock.o memory.o tty.o bnuart.o \
+! 	i8259.o dmp.o misc.o driver.o drvlib.o bios_wini.o pty.o
+  
+  # What to make.
+  kernel: $(HEAD) $(OBJS)
+***************
+*** 57,62 ****
+--- 54,67 ----
+  clock.o:	$h/com.h
+  clock.o:	proc.h
+  
++ bnuart.o:	$a
++ bnuart.o:	$i/termios.h
++ bnuart.o:	$h/callnr.h
++ bnuart.o:	$h/com.h
++ bnuart.o:	protect.h
++ bnuart.o:	tty.h
++ bnuart.o:	proc.h
++ 
+  console.o:	$a
+  console.o:	$i/termios.h
+  console.o:	$h/callnr.h
+*** a/src/kernel/mpx88.s
+--- b/src/kernel/mpx88.s
+***************
+*** 57,62 ****
+--- 57,63 ----
+  ! the entity.
+  
+  .define	_idle_task	! executed when there is no work
++ .define	_halt_cpu	! stops the CPU for good
+  .define	_int00		! handlers for traps and exceptions
+  .define	_int01
+  .define	_int02
+***************
+*** 171,194 ****
+  	mov	di, *[1<<irq]		/* irq mask bit			  */;\
+  	jmp	hwint_master		/* continue with common code	  */
+  hwint_master:
+! 	inb	INT_CTLMASK
+! 	or	ax, di			! al |= (1 << irq)
+! 	outb	INT_CTLMASK		! disable the irq
+! 	movb	al, *ENABLE
+! 	outb	INT_CTL			! reenable master 8259
+  	mov	cx, _irq_hooks(si)	! irq_hooks[irq]
+  	push	cx
+- 	sti				! enable interrupts
+  	call	_intr_handle		! intr_handle(irq_hooks[irq])
+- 	cli				! disable interrupts
+  	pop	cx
+! 	cmp	_irq_actids(si), *0	! interrupt still active?
+! 	jnz	0f
+! 	inb	INT_CTLMASK
+! 	not	di
+! 	and	ax, di			! al &= ~(1 << irq)
+! 	outb	INT_CTLMASK		! enable the irq
+! 0:	ret				! restart (another) process
+  
+  ! Each of these entry points is an expansion of the hwint_master macro
+  
+--- 172,184 ----
+  	mov	di, *[1<<irq]		/* irq mask bit			  */;\
+  	jmp	hwint_master		/* continue with common code	  */
+  hwint_master:
+! 	! No 8259: the handlers clear their device's request, with
+! 	! interrupts off throughout.
+  	mov	cx, _irq_hooks(si)	! irq_hooks[irq]
+  	push	cx
+  	call	_intr_handle		! intr_handle(irq_hooks[irq])
+  	pop	cx
+! 	ret				! restart (another) process
+  
+  ! Each of these entry points is an expansion of the hwint_master macro
+  
+***************
+*** 530,539 ****
+  	jmp	_idle_task
+  halt:
+  	sti
+! 	hlt
+  	cli
+  	ret
+  
+  
+  !*===========================================================================*
+  !*				data					     *
+--- 520,539 ----
+  	jmp	_idle_task
+  halt:
+  	sti
+! 	! ATTENTION: back to hlt once the Bionic debugger lets a HLT with
+! 	! interrupts on wait for INTR; it ends a run at a HLT now, so the
+! 	! idle task spins.
+! 	nop			! No hlt: the board's debugger stops at one
+  	cli
+  	ret
+  
++ ! PUBLIC void halt_cpu(void);
++ ! Stops the CPU for good: the debugger ends the run at the HLT.
++ _halt_cpu:
++ 	cli
++ 	hlt
++ 	jmp	_halt_cpu
++ 
+  
+  !*===========================================================================*
+  !*				data					     *
+*** a/src/kernel/table.c
+--- b/src/kernel/table.c
+***************
+*** 108,114 ****
+  #endif
+  	{ syn_alrm_task,	SYN_ALRM_STACK, "SYN_AL"	},
+  	{ idle_task,		IDLE_STACK,	"IDLE"		},
+! 	{ floppy_task,		FLOP_STACK,	"FLOPPY"	},
+  	{ mem_task,		MEM_STACK,	"MEMORY"	},
+  	{ clock_task,		CLOCK_STACK,	"CLOCK"		},
+  	{ sys_task,		SYS_STACK,	"SYS"		},
+--- 108,114 ----
+  #endif
+  	{ syn_alrm_task,	SYN_ALRM_STACK, "SYN_AL"	},
+  	{ idle_task,		IDLE_STACK,	"IDLE"		},
+! 	{ nop_task,		FLOP_STACK,	"(FLOP)"	},
+  	{ mem_task,		MEM_STACK,	"MEMORY"	},
+  	{ clock_task,		CLOCK_STACK,	"CLOCK"		},
+  	{ sys_task,		SYS_STACK,	"SYS"		},
