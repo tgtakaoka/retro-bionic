@@ -7,7 +7,7 @@
     scripts/cpm-disk.py sys IMAGE.dsk HEX...
     scripts/cpm-disk.py list IMAGE.dsk
     scripts/cpm-disk.py get IMAGE.dsk NAME.TYP [OUT]
-    scripts/cpm-disk.py ccp86 CPM.SYS OUT.hex
+    scripts/cpm-disk.py cpm86 CPM.SYS BIOS.hex OUT.SYS
     scripts/cpm-disk.py cpm68k SYSTEM OUT.s19
     scripts/cpm-disk.py sys68k OUT.SYS S19...
 
@@ -39,10 +39,12 @@ from it, as CP/M's ERA does.
 does, keeping the bytes they leave out: a new BIOS over an image's
 CCP and BDOS.
 
-`ccp86` writes CP/M-86 1.1's CCP and BDOS, the first 2500H bytes of
-CPM.SYS's code, as Intel HEX at F0000H, the system segment of
-samples/i8086/cpm86.inc, below its BIOS at F2500H. The CCP's autoload
-command, which DRI's CompuPro CPM.SYS sets to MFORM, is cleared.
+`cpm86` writes CP/M-86 1.1's CPM.SYS, as GENCMD's 8080 model makes it,
+for samples/i8086/cpm86.asm to load: one code group at F0000H, the
+system segment of samples/i8086/cpm86.inc, holding CCP and BDOS, the
+first 2500H bytes of the code of CPM.SYS, DRI's, and from 2500H the
+Intel HEX BIOS up to its last byte. The CCP's autoload command, which
+DRI's CompuPro CPM.SYS sets to MFORM, is cleared.
 
 `cpm68k` writes CP/M-68K's CCP and BDOS as S2 records, with their BSS
 as zeros, for samples/mc68000/cpm68kbios.s19 to follow: SYSTEM is a
@@ -115,6 +117,8 @@ def format_of(size, path='image'):
 
 
 def read_hex(path, memory):
+    """The data records' lowest address and the end of their highest."""
+    start, end = 0x10000, 0
     with open(path) as f:
         for line in f:
             line = line.strip()
@@ -124,8 +128,10 @@ def read_hex(path, memory):
             count, addr, kind = data[0], (data[1] << 8) | data[2], data[3]
             if kind == 0:
                 memory[addr:addr + count] = data[4:4 + count]
+                start, end = min(start, addr), max(end, addr + count)
             elif kind == 1:
                 break
+    return start, end
 
 
 def system_offsets(fmt):
@@ -311,21 +317,26 @@ CCP86_SIZE = 0x2500
 CCP86_AUTOLOAD = 0x0A   # the length of the CCP's command buffer
 
 
-def ccp86(cpm_sys, out):
+def cpm86(cpm_sys, bios, out):
     with open(cpm_sys, 'rb') as f:
         cmd = f.read()
     # The CMD header's first group descriptor: its form, 1 for code, and
     # its length in paragraphs.
     if cmd[0] != 1 or (cmd[1] | cmd[2] << 8) * 16 < CCP86_SIZE:
         sys.exit(f'{cpm_sys}: no CCP and BDOS')
-    system = bytearray(cmd[128:128 + CCP86_SIZE])
-    system[CCP86_AUTOLOAD] = 0
-    base = CCP86_SEG << 4
-    with open(out, 'w') as f:
-        f.write(ihex(4, 0, bytes([base >> 24, (base >> 16) & 0xFF])))
-        for at in range(0, len(system), 32):
-            f.write(ihex(0, (base + at) & 0xFFFF, system[at:at + 32]))
-        f.write(ihex(1, 0, b''))
+    memory = bytearray(0x10000)
+    start, end = read_hex(bios, memory)
+    if start < CCP86_SIZE:
+        sys.exit(f'{bios}: below {CCP86_SIZE:04X}H')
+    code = bytearray(cmd[128:128 + CCP86_SIZE]) + memory[CCP86_SIZE:end]
+    code[CCP86_AUTOLOAD] = 0
+    code += bytes(-len(code) % 16)
+    length = len(code) // 16
+    # Form, length, A-base, minimum, maximum.
+    header = bytes([1]) + b''.join(
+        w.to_bytes(2, 'little') for w in (length, CCP86_SEG, length, 0))
+    with open(out, 'wb') as f:
+        f.write(header.ljust(128, b'\0') + code)
 
 
 # DISK8/CPM15000.MAP: 19490+1436+2998 bytes from 15000H.
@@ -445,8 +456,8 @@ def main(argv):
             sys.exit(f'{want}: not found')
         with open(argv[3] if len(argv) == 4 else want.lower(), 'wb') as f:
             f.write(contents(image, es))
-    elif len(argv) == 3 and argv[0] == 'ccp86':
-        ccp86(argv[1], argv[2])
+    elif len(argv) == 4 and argv[0] == 'cpm86':
+        cpm86(argv[1], argv[2], argv[3])
     elif len(argv) >= 3 and argv[0] == 'sys68k':
         sys68k(argv[1], argv[2:])
     elif len(argv) == 3 and argv[0] == 'cpm68k':

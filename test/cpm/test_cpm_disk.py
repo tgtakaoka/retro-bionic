@@ -186,32 +186,50 @@ class Bios86Tables(unittest.TestCase):
             target = (at + 3 + (self.mem[at + 1] | self.mem[at + 2] << 8)) & 0xFFFF
             self.assertEqual(target, self.at[name], name)
 
-    def test_reset_vector(self):
-        # F000:FFF0 is FFFF0H: JMPF F000:init.
-        init = self.at['init']
-        self.assertEqual(bytes(self.mem[0xFFF0:0xFFF5]),
-                         bytes([0xEA, init & 0xFF, init >> 8, 0x00, 0xF0]))
-        with open(os.path.join(SAMPLES86, 'cpm86bios.hex')) as f:
-            self.assertEqual(f.readline().strip(), ':02000004000FEB')
+    def test_cold_boot_above_bios(self):
+        # cpm86.asm, with the reset vector, sits above the BIOS's
+        # scratch in the system segment: F000:FFF0 is FFFF0H, JMPF
+        # F000:boot.
+        boot = labels(os.path.join(SAMPLES86, 'cpm86.lst'))
+        mem = memory(os.path.join(SAMPLES86, 'cpm86.hex'))
+        self.assertGreater(boot['buffer'] - 32, self.at['stack'])
+        self.assertEqual(bytes(mem[0xFFF0:0xFFF5]),
+                         bytes([0xEA, boot['boot'] & 0xFF, boot['boot'] >> 8,
+                                0x00, 0xF0]))
+        self.assertEqual(self.mem[0xFFF0], 0xE5)
+        for name in ('cpm86.hex', 'cpm86bios.hex'):
+            with open(os.path.join(SAMPLES86, name)) as f:
+                self.assertEqual(f.readline().strip(), ':02000004000FEB')
         self.assertEqual(cpm_disk.CCP86_SEG, 0xF000)
 
-    def test_ccp86(self):
+    def test_cpm86(self):
         with tempfile.TemporaryDirectory() as tmp:
             sys_ = os.path.join(tmp, 'CPM.SYS')
             code = bytearray(range(256)) * 0x26
             code[0x0A] = 8  # an autoload command
             with open(sys_, 'wb') as f:
                 f.write(bytes([1, 0x60, 0x02]).ljust(128, b'\0') + code)
-            out = os.path.join(tmp, 'ccp.hex')
-            cpm_disk.ccp86(sys_, out)
-            with open(out) as f:
-                lines = f.read().split()
-            mem = memory(out)
-        self.assertEqual(lines[0], ':02000004000FEB')
-        self.assertTrue(all(len(line) < 80 for line in lines))
-        self.assertEqual(mem[0x0A], 0)
-        self.assertEqual(mem[0x24FF], code[0x24FF])
-        self.assertEqual(mem[0x2500], 0xE5)
+            bios = os.path.join(tmp, 'bios.hex')
+            with open(bios, 'w') as f:
+                f.write(':02000004000FEB\n')
+                f.write(cpm_disk.ihex(0, 0x2500, b'\xE9\x12\x34'))
+                f.write(cpm_disk.ihex(0, 0x2510, b'\x55'))
+                f.write(cpm_disk.ihex(1, 0, b''))
+            out = os.path.join(tmp, 'OUT.SYS')
+            cpm_disk.cpm86(sys_, bios, out)
+            with open(out, 'rb') as f:
+                cmd = f.read()
+        # GENCMD's 8080 model: one code group, its length in paragraphs
+        # as minimum, at F000H.
+        self.assertEqual(cmd[:9], bytes([1, 0x52, 0x02, 0x00, 0xF0,
+                                         0x52, 0x02, 0, 0]))
+        self.assertEqual(len(cmd), 128 + 0x252 * 16)
+        system = cmd[128:]
+        self.assertEqual(system[0x0A], 0)
+        self.assertEqual(system[0x24FF], code[0x24FF])
+        self.assertEqual(system[0x2500:0x2503], b'\xE9\x12\x34')
+        self.assertEqual(system[0x2510], 0x55)
+        self.assertEqual(system[0x2511:], bytes(15))
 
 
 def srec_memory(path):

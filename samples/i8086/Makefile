@@ -2,12 +2,12 @@ ASM=asm
 
 .PHONY: clean distclean cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk
 
-# The samples, the CP/M-86 BIOS and the PC BIOS with MS-DOS's boot
-# sector, MBR and IO.SYS half; the systems and their disks are
-# `make cpm86`, `make msdos200` and `make msdos211`.
+# The samples, CP/M-86's cold boot and BIOS and the PC BIOS with
+# MS-DOS's boot sector, MBR and IO.SYS half; the systems and their disks
+# are `make cpm86`, `make msdos200` and `make msdos211`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
-	mandelbrot_i80186.hex cpm86bios.hex rombios.hex msdosboot.hex mbr.hex \
-	msdosbio.hex
+	mandelbrot_i80186.hex cpm86.hex cpm86bios.hex rombios.hex \
+	msdosboot.hex mbr.hex msdosbio.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -15,17 +15,18 @@ all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 # `make <system>-dsk` makes a system's files, and `make -C .. sync-sd
 # CARD=<card> DISKS=1` puts them in i8086/ on an SD card.
 
-# The CP/M-86 BIOS's segment goes at F0000H (an extended linear address
-# record).
-cpm86bios.hex: cpm86bios.asm
-	$(ASM) -l cpm86bios.lst -o $@.tmp $<
+# CP/M-86's cold boot and BIOS are in segment F000H (an extended linear
+# address record).
+cpm86.hex cpm86bios.hex: %.hex: %.asm
+	$(ASM) -l $*.lst -o $@.tmp $<
 	(echo ':02000004000FEB'; cat $@.tmp) > $@
 	rm -f $@.tmp
 
-# CP/M-86 for L cpm86.hex: CCP and BDOS from CPM.SYS, DRI's CP/M-86 1.1,
-# with cpm86bios.hex, and an 8 MB hd8 A: of the files in $(CPM86)/a/.
-# DRI's files are downloaded once into $(CPM86)/ by cpm86-fetch.py;
-# `make cpm86` fetches them and makes the system and its disks.
+# CP/M-86 for L cpm86.hex, the cold boot, which loads CPM.SYS from A:,
+# an 8 MB hd8 of the files in $(CPM86)/a/: CCP and BDOS from DRI's
+# CP/M-86 1.1 CPM.SYS with cpm86bios.hex. DRI's files are downloaded
+# once into $(CPM86)/ by cpm86-fetch.py; `make cpm86` fetches them and
+# makes the system and its disks.
 CPM86 ?= cpm86.fetch
 FETCH = ../../debugger/i8086/tools/cpm86-fetch.py
 $(CPM86)/.fetched: $(FETCH)
@@ -35,17 +36,17 @@ cpm86: cpm86.hex cpm86a.dsk cpm86b.dsk
 
 cpm86-dsk: cpm86
 
-cpm86.hex: cpm86bios.hex $(CPM86)/.fetched
-	../../scripts/cpm-disk.py ccp86 $(CPM86)/CPM.SYS $@.tmp
-	(grep -v '^:00000001FF' $@.tmp; cat cpm86bios.hex) > $@
-	rm -f $@.tmp
+$(CPM86)/sys/CPM.SYS: cpm86bios.hex $(CPM86)/.fetched
+	mkdir -p $(CPM86)/sys
+	../../scripts/cpm-disk.py cpm86 $(CPM86)/CPM.SYS cpm86bios.hex $@
 
 # A:'s user 0 holds Digital Research's system and BASICs; user 1 DRI's C
 # and LINK86, which CBASIC shares; user 2 Aztec C86, whose headers share
 # names with DRI C's. Files that go on CP/M-86's disks are in cpm86/.
-cpm86a.dsk: $(CPM86)/.fetched $(wildcard $(CPM86)/a/*) \
+cpm86a.dsk: $(CPM86)/sys/CPM.SYS $(wildcard $(CPM86)/a/*) \
 	    $(wildcard $(CPM86)/a1/*) $(wildcard $(CPM86)/a2/*)
-	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM86)/a/*
+	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM86)/sys/CPM.SYS \
+	    $(CPM86)/a/*
 	../../scripts/cpm-disk.py put $@ --user 1 $(CPM86)/a1/* \
 	    $(CPM86)/a/LINK86.CMD
 	../../scripts/cpm-disk.py put $@ --user 2 $(CPM86)/a2/*
@@ -223,7 +224,7 @@ clean:
 # trees, Microsoft's and DRI's files the fetches downloaded and what the
 # board built.
 distclean:
-	-rm -f cpm86.hex msdos200.hex msdos211.hex bld211.hex bld200.hex *.dsk \
+	-rm -f msdos200.hex msdos211.hex bld211.hex bld200.hex *.dsk \
 	    fmandel.pb imandel.inc io.sys
 	-rm -rf bld211 bld200 msc211 $(CPM86) $(MSDOS) $(MSDOS211)
 

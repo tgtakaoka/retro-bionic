@@ -344,7 +344,4 @@ alv:    ds      ALV_BYTES*NDISKS
         ds      64
 stack:  equ     $
 
-        org     0FFF0H
-        jmpf    SYSSEG:init
-
         end

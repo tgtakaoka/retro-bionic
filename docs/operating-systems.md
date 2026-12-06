@@ -101,9 +101,11 @@ expect.
 ## CP/M-86 on the 8086
 
 [`samples/i8086/cpm86bios.asm`](../samples/i8086/cpm86bios.asm) is a CP/M-86 1.1 BIOS on
-the same console and sector disk. `L` loads CCP, BDOS and BIOS together in segment F000H;
-no system tracks are read. `make cpm86-dsk` in `samples/i8086` makes `cpm86.hex`,
-`cpm86a.dsk` and `cpm86b.dsk`, from DRI's
+the same console and sector disk. `L` loads the cold boot,
+[`cpm86.asm`](../samples/i8086/cpm86.asm), which, as DRI's loader does, finds `CPM.SYS` in
+A:'s user 0, loads it in segment F000H and enters the BIOS; a reset boots it again.
+`CPM.SYS` holds DRI's CCP and BDOS with the BIOS. `make cpm86-dsk` in `samples/i8086`
+makes `cpm86a.dsk`, with `CPM.SYS`, and `cpm86b.dsk`, from DRI's
 [CPM-86.zip](http://www.cpm.z80.de/download/CPM-86.zip) and its languages.
 DDT86's breakpoints and trace stop in the debugger, which owns INT 1-3.
 
