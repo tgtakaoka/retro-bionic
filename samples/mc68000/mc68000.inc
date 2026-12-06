@@ -40,6 +40,17 @@ VEC_ACIA:       equ     VECNUM_ACIA*4
 ACIA:           equ     $FFFFF0
         include "../mc6800/mc6850.inc"
 
+;;; Tick timer at $FFFFE8, reached as (TICK_xxx).w as the ACIA is: a
+;;; periodic interrupt with the vector number TICK_intr holds.
+TICK:           equ     $FFFFE8
+TICK_control:   equ     TICK+0  ; write: run; read: status, acknowledges a tick
+TICK_intr:      equ     TICK+1  ; vector number a tick interrupts with, 0 for none
+TICK_rate:      equ     TICK+2  ; ticks per second, 1-255
+TICK_RUN_bm:    equ     %00000001
+TICK_PENDING_bm: equ    %10000000
+VECNUM_TICK:    equ     65
+VEC_TICK:       equ     VECNUM_TICK*4
+
 ;;; Interrupts on, all levels; and off again. Neither touches CCR.
 INTR_ON:        equ     $F8FF   ; ANDI #INTR_ON,SR
 INTR_OFF:       equ     $0700   ; ORI  #INTR_OFF,SR

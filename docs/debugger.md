@@ -160,17 +160,18 @@ alone; a reset clears only the device's own registers and pending interrupts.
   extends DMA past 64K. Four drives are image files on the SD card, in the target's formats:
   `ibm-3740` (8" floppy, any image up to 256256 bytes) or `hd8` (exactly 8 MB); the
   8086 family adds the DOS floppies `fd360`, `fd720`, `fd1200` and `fd1440` and the
-  32 MB hard disk `hd32`, each an image of exactly its size. Other sizes are refused.
+  32 MB hard disk `hd32`, each an image of exactly its size, and the 68000 family `hd32`. Other sizes are refused.
   DRIVE reads back the drive's format in bits 4-7.
   `L i8080/cpm80.hex` mounts `cpm80a.dsk`-`cpm80d.dsk` beside it as
   A-D, those that exist; `O B work.dsk` mounts a single drive and `O B` unmounts it; `I -DISK` turns the
   disk off and `I DISK` on. Each mount prints the drive's line as `O` lists it, such as
   `A    hd8       i8080/cpm80a.dsk`, and each drive dropped prints `B unmounted`.
-- **Tick timer** (6809 family) — `debugger/tick.cpp`: `TICK`, a periodic interrupt for an
-  OS's clock, at DF08 on the 6809 boards: STATUS (+0) bit 7 is set while a tick waits and
-  reading it acknowledges the tick, a write runs the timer with bit 0 and acknowledges too,
-  INTR (+1) is the interrupt name a tick raises, 0 for none, and RATE (+2) the ticks per
-  second, 60 after a reset. `I -TICK` turns it off and `I TICK` on. NitrOS-9's clock runs it.
+- **Tick timer** (6809 and 68000 families) — `debugger/tick.cpp`: `TICK`, a periodic
+  interrupt for an OS's clock, at DF08 on the 6809 boards and FFFFE8 on the 68000 boards:
+  STATUS (+0) bit 7 is set while a tick waits and reading it acknowledges the tick, a write
+  runs the timer with bit 0 and acknowledges too, INTR (+1) is the interrupt name a tick
+  raises, the vector number on the 68000, 0 for none, and RATE (+2) the ticks per second,
+  60 after a reset. `I -TICK` turns it off and `I TICK` on. NitrOS-9's clock runs it.
 - **RAM disk** (6809 family) — `debugger/ram_disk.cpp`: `DISK`, a disk for a CPU that
   cannot wait, at DF10 on the 6809 boards. Its four drives, D0-D3, are image files on the
   SD card, each read whole into the disk cache at its mount, or refused; a command then

@@ -4,7 +4,7 @@ ASM=asm
 
 # The samples, and CP/M-68K's BIOS and cold boot; the system and its
 # disks are `make cpm68k`.
-all: echo.s19 echoir.s19 echoitr.s19 arith.s19 tas.s19 mandelbrot.s19 \
+all: echo.s19 echoir.s19 echoitr.s19 tick.s19 arith.s19 tas.s19 mandelbrot.s19 \
 	cpm68kbios.s19 cpm68k.s19
 
 %.s19:	%.asm

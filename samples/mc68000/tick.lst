@@ -1,0 +1,267 @@
+          0 :                            include "mc68000.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; MC68000 family
+(1)       0 :                            cpu     mc68000
+(1)       0 :
+(1)       0 :                    ;;; Status Register (SR)
+(1)       0 : =8000              SR_T:           equ     %1000000000000000 ; trace
+(1)       0 : =2000              SR_S:           equ     %0010000000000000 ; supervisor
+(1)       0 : =700               SR_I_gm:        equ     %0000011100000000 ; interrupt priority mask
+(1)       0 : =10                SR_X:           equ     %0000000000010000 ; extend
+(1)       0 : =8                 SR_N:           equ     %0000000000001000 ; negative
+(1)       0 : =4                 SR_Z:           equ     %0000000000000100 ; zero
+(1)       0 : =2                 SR_V:           equ     %0000000000000010 ; overflow
+(1)       0 : =1                 SR_C:           equ     %0000000000000001 ; carry
+(1)       0 :
+(1)       0 :                    ;;; Exception vectors with VBR 0 (M68000UM Table 6-2)
+(1)       0 : =0                 VEC_RESET:      equ     $000000 ; $000000: SSP, then PC
+(1)       0 : =8                 VEC_BERR:       equ     $000008 ; $000008: Bus Error
+(1)       0 : =C                 VEC_ADDR:       equ     $00000C ; $00000C: Address Error
+(1)       0 : =10                VEC_ILLEGAL:    equ     $000010 ; $000010: Illegal Instruction
+(1)       0 : =14                VEC_DIV0:       equ     $000014 ; $000014: Zero Divide
+(1)       0 : =18                VEC_CHK:        equ     $000018 ; $000018: CHK Instruction
+(1)       0 : =1C                VEC_TRAPV:      equ     $00001C ; $00001C: TRAPV Instruction
+(1)       0 : =20                VEC_PRIV:       equ     $000020 ; $000020: Privilege Violation
+(1)       0 : =24                VEC_TRACE:      equ     $000024 ; $000024: Trace
+(1)       0 : =3C                VEC_UNINIT:     equ     $00003C ; $00003C: Uninitialized Interrupt
+(1)       0 : =60                VEC_SPURIOUS:   equ     $000060 ; $000060: Spurious Interrupt
+(1)       0 : =64                VEC_LEVEL1:     equ     $000064 ; $000064: Level 1 Interrupt Autovector
+(1)       0 : =7C                VEC_LEVEL7:     equ     $00007C ; $00007C: Level 7 Interrupt Autovector
+(1)       0 : =80                VEC_TRAP0:      equ     $000080 ; $000080: TRAP #0
+(1)       0 : =100               VEC_USER:       equ     $000100 ; $000100: User Interrupt Vectors, 64-255
+(1)       0 :
+(1)       0 :                    ;;; Every interrupt is acknowledged with a vector number: the ACIA's is
+(1)       0 :                    ;;; the first user vector, as the regress wires it (I ACIA addr 64).
+(1)       0 : =40                VECNUM_ACIA:    equ     64
+(1)       0 : =100               VEC_ACIA:       equ     VECNUM_ACIA*4
+(1)       0 :
+(1)       0 :                    ;;; MC6850 Asynchronous Communication Interface Adapter at $FFFFF0,
+(1)       0 :                    ;;; reached as (ACIA_xxx).w on every board: a board with fewer address
+(1)       0 :                    ;;; lines sees it masked to them.
+(1)       0 : =FFFFF0            ACIA:           equ     $FFFFF0
+(1)       0 :                            include "../mc6800/mc6850.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :
+(2)       0 :                    ;;; MC6850
+(2)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(2)       0 :
+(2)       0 :                    ;;; Control register (write)
+(2)       0 : =FFFFF0            ACIA_control:   equ     ACIA+0
+(2)       0 :                            ;; Counter Divider Select Bits
+(2)       0 : =3                 CDS_gm:         equ     %11    ; Group mask
+(2)       0 : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(2)       0 : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(2)       0 : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(2)       0 : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(2)       0 :                            ;; Word Select Bits
+(2)       0 : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(2)       0 : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(2)       0 : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(2)       0 : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(2)       0 : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(2)       0 : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(2)       0 : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(2)       0 : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(2)       0 : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(2)       0 :                            ;; Transmit Control Bits
+(2)       0 : =60                TCB_gm:         equ     %01100000 ; Group mask
+(2)       0 : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(2)       0 : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(2)       0 : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(2)       0 : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(2)       0 :                                                      ; Transmit Break Level
+(2)       0 : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(2)       0 :
+(2)       0 :                    ;;; Status register (read)
+(2)       0 : =FFFFF0            ACIA_status:    equ     ACIA+0
+(2)       0 : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(2)       0 : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(2)       0 : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(2)       0 : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(2)       0 : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(2)       0 : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(2)       0 : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(2)       0 : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(2)       0 :
+(2)       0 :                    ;;; Data register
+(2)       0 : =FFFFF1            ACIA_data:      equ     ACIA+1          ; Data register
+(1)       0 :
+(1)       0 :                    ;;; Tick timer at $FFFFE8, reached as (TICK_xxx).w as the ACIA is: a
+(1)       0 :                    ;;; periodic interrupt with the vector number TICK_intr holds.
+(1)       0 : =FFFFE8            TICK:           equ     $FFFFE8
+(1)       0 : =FFFFE8            TICK_control:   equ     TICK+0  ; write: run; read: status, acknowledges a tick
+(1)       0 : =FFFFE9            TICK_intr:      equ     TICK+1  ; vector number a tick interrupts with, 0 for none
+(1)       0 : =FFFFEA            TICK_rate:      equ     TICK+2  ; ticks per second, 1-255
+(1)       0 : =1                 TICK_RUN_bm:    equ     %00000001
+(1)       0 : =80                TICK_PENDING_bm: equ    %10000000
+(1)       0 : =41                VECNUM_TICK:    equ     65
+(1)       0 : =104               VEC_TICK:       equ     VECNUM_TICK*4
+(1)       0 :
+(1)       0 :                    ;;; Interrupts on, all levels; and off again. Neither touches CCR.
+(1)       0 : =F8FF              INTR_ON:        equ     $F8FF   ; ANDI #INTR_ON,SR
+(1)       0 : =700               INTR_OFF:       equ     $0700   ; ORI  #INTR_OFF,SR
+          0 : =94                RX_INT_TX_NO:   equ     WSB_8N1_gc|RIEB_bm
+          0 :
+       2000 :                            org     $2000
+       2000 : =80                rx_queue_size:  equ     128
+       2000 :                    rx_queue:       ds.b    rx_queue_size
+       2080 :                    ticks:          ds.w    1       ; ticks taken
+       2082 :
+       2082 : =1000              stack:  equ     $1000           ; SSP: a push decrements it first
+       2082 :
+        100 :                            org     VEC_ACIA
+        100 : 0000 1102                  dc.l    isr_acia
+        104 :                            org     VEC_TICK
+        104 : 0000 1122                  dc.l    isr_tick
+        108 :
+          0 :                            org     VEC_RESET
+          0 : 0000 1000                  dc.l    stack
+          4 : 0000 1000                  dc.l    initialize
+          8 :
+       1000 :                            org     $1000
+       1000 :                    initialize:
+       1000 : 41F8 2000                  lea     (rx_queue).w,a0
+       1004 : 303C 0080                  move.w  #rx_queue_size,d0
+       1008 : 6100 0068                  bsr.w   queue_init
+       100C : 4278 2080                  clr.w   (ticks).w
+       1010 :                            ;; initialize ACIA
+       1010 : 11FC 0003 FFF0             move.b  #CDS_RESET_gc,(ACIA_control).w ; master reset
+       1016 : 11FC 0094 FFF0             move.b  #RX_INT_TX_NO,(ACIA_control).w
+       101C :                            ;; 60 ticks a second on their own vector
+       101C : 11FC 0041 FFE9             move.b  #VECNUM_TICK,(TICK_intr).w
+       1022 : 11FC 003C FFEA             move.b  #60,(TICK_rate).w
+       1028 : 11FC 0001 FFE8             move.b  #TICK_RUN_bm,(TICK_control).w
+       102E : 027C F8FF                  andi    #INTR_ON,sr     ; enable interrupts
+       1032 :
+       1032 :                    ;;; Echo each character once a tick has come after it.
+       1032 :                    loop:
+       1032 : 611A                       bsr.s   getchar
+       1034 : 64FC                       bcc.s   loop
+       1036 : 4A00                       tst.b   d0
+       1038 : 670E                       beq.s   halt_to_system
+       103A : 3238 2080                  move.w  (ticks).w,d1
+       103E :                    wait_tick:
+       103E : B278 2080                  cmp.w   (ticks).w,d1
+       1042 : 67FA                       beq.s   wait_tick
+       1044 : 611E                       bsr.s   putchar
+       1046 : 60EA                       bra.s   loop
+       1048 :                    halt_to_system:
+       1048 : 4238 FFE8                  clr.b   (TICK_control).w ; stop the ticks
+       104C : 4AFC                       illegal                 ; halt to system
+       104E :
+       104E :                    ;;; Get character
+       104E :                    ;;; @return D0.B
+       104E :                    ;;; @return CCR.C 0 if no character
+       104E :                    getchar:
+       104E : 2F08                       move.l  a0,-(sp)
+       1050 : 41F8 2000                  lea     (rx_queue).w,a0
+       1054 : 007C 0700                  ori     #INTR_OFF,sr    ; disable interrupts
+       1058 : 6100 006E                  bsr.w   queue_remove
+       105C : 027C F8FF                  andi    #INTR_ON,sr     ; enable interrupts
+       1060 : 205F                       movea.l (sp)+,a0        ; MOVEA leaves CCR alone
+       1062 : 4E75                       rts
+       1064 :
+       1064 :                    ;;; Put character
+       1064 :                    ;;; @param D0.B
+       1064 :                    putchar:
+       1064 : 0838 0001 FFF0             btst    #1,(ACIA_status).w ; TDRE
+       106A : 67F8                       beq.s   putchar
+       106C : 11C0 FFF1                  move.b  d0,(ACIA_data).w
+       1070 : 4E75                       rts
+       1072 :
+       1072 :                            include "queue.inc"
+(1)    1072 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    1072 :
+(1)    1072 :                    ;;; [queue] queue structure, in words
+(1)    1072 : =0                 queue_len:      equ     0       ; queue length
+(1)    1072 : =2                 queue_size:     equ     2       ; buffer size
+(1)    1072 : =4                 queue_put:      equ     4       ; put offset from the work space, queue_buf..
+(1)    1072 : =6                 queue_get:      equ     6       ; get offset from the work space, queue_buf..
+(1)    1072 : =8                 queue_end:      equ     8       ; offset past the buffer
+(1)    1072 : =A                 queue_buf:      equ     10      ; buffer start offset
+(1)    1072 :
+(1)    1072 :                    ;;; [queue] Initialize queue
+(1)    1072 :                    ;;; @param A0 queue work space pointer
+(1)    1072 :                    ;;; @param D0.W queue work space size
+(1)    1072 :                    queue_init:
+(1)    1072 : 3140 0008                  move.w  d0,(queue_end,a0)
+(1)    1076 : 907C 000A                  sub.w   #queue_buf,d0
+(1)    107A : 3140 0002                  move.w  d0,(queue_size,a0)
+(1)    107E : 4268 0000                  clr.w   (queue_len,a0)
+(1)    1082 : 317C 000A 0004             move.w  #queue_buf,(queue_put,a0)
+(1)    1088 : 317C 000A 0006             move.w  #queue_buf,(queue_get,a0)
+(1)    108E : 4E75                       rts
+(1)    1090 :
+(1)    1090 :                    ;;; [queue] Add an element to queue
+(1)    1090 :                    ;;; @param A0 queue work space pointer
+(1)    1090 :                    ;;; @param D0.B an element
+(1)    1090 :                    ;;; @return CCR.C 0 if queue is full
+(1)    1090 :                    queue_add:
+(1)    1090 : 2F01                       move.l  d1,-(sp)
+(1)    1092 : 3228 0000                  move.w  (queue_len,a0),d1
+(1)    1096 : B268 0002                  cmp.w   (queue_size,a0),d1
+(1)    109A : 6424                       bhs.s   queue_add_full
+(1)    109C : 3228 0004                  move.w  (queue_put,a0),d1
+(1)    10A0 : 1180 1000                  move.b  d0,(a0,d1.w)    ; store an element
+(1)    10A4 : 5268 0000                  addq.w  #1,(queue_len,a0)
+(1)    10A8 : 5241                       addq.w  #1,d1
+(1)    10AA : B268 0008                  cmp.w   (queue_end,a0),d1
+(1)    10AE : 6504                       blo.s   queue_add_put
+(1)    10B0 : 323C 000A                  move.w  #queue_buf,d1   ; wrap around
+(1)    10B4 :                    queue_add_put:
+(1)    10B4 : 3141 0004                  move.w  d1,(queue_put,a0)
+(1)    10B8 : 221F                       move.l  (sp)+,d1
+(1)    10BA : 003C 0001                  ori.b   #SR_C,ccr       ; set carry
+(1)    10BE : 4E75                       rts
+(1)    10C0 :                    queue_add_full:
+(1)    10C0 : 221F                       move.l  (sp)+,d1
+(1)    10C2 : 023C 00FE                  andi.b  #~SR_C,ccr      ; clear carry
+(1)    10C6 : 4E75                       rts
+(1)    10C8 :
+(1)    10C8 :                    ;;; [queue] Remove an element from queue
+(1)    10C8 :                    ;;; @param A0 queue work space pointer
+(1)    10C8 :                    ;;; @return D0.B an element
+(1)    10C8 :                    ;;; @return CCR.C 0 if queue is empty
+(1)    10C8 :                    queue_remove:
+(1)    10C8 : 4A68 0000                  tst.w   (queue_len,a0)
+(1)    10CC : 6606                       bne.s   queue_remove_elem
+(1)    10CE : 023C 00FE                  andi.b  #~SR_C,ccr      ; clear carry
+(1)    10D2 : 4E75                       rts
+(1)    10D4 :                    queue_remove_elem:
+(1)    10D4 : 2F01                       move.l  d1,-(sp)
+(1)    10D6 : 3228 0006                  move.w  (queue_get,a0),d1
+(1)    10DA : 1030 1000                  move.b  (a0,d1.w),d0    ; read an element
+(1)    10DE : 5368 0000                  subq.w  #1,(queue_len,a0)
+(1)    10E2 : 5241                       addq.w  #1,d1
+(1)    10E4 : B268 0008                  cmp.w   (queue_end,a0),d1
+(1)    10E8 : 6504                       blo.s   queue_remove_get
+(1)    10EA : 323C 000A                  move.w  #queue_buf,d1   ; wrap around
+(1)    10EE :                    queue_remove_get:
+(1)    10EE : 3141 0006                  move.w  d1,(queue_get,a0)
+(1)    10F2 : 221F                       move.l  (sp)+,d1
+(1)    10F4 : 003C 0001                  ori.b   #SR_C,ccr       ; set carry
+(1)    10F8 : 4E75                       rts
+(1)    10FA :
+(1)    10FA :                    ;;; [queue] Wait until queue is empty
+(1)    10FA :                    ;;; @param A0 queue work space pointer
+(1)    10FA :                    queue_wait_empty:
+(1)    10FA : 4A68 0000                  tst.w   (queue_len,a0)
+(1)    10FE : 66FA                       bne.s   queue_wait_empty
+(1)    1100 : 4E75                       rts
+       1102 :
+       1102 :                    isr_acia:
+       1102 : 48E7 C080                  movem.l d0-d1/a0,-(sp)
+       1106 : 1238 FFF0                  move.b  (ACIA_status).w,d1
+       110A : 0801 0000                  btst    #0,d1           ; RDRF
+       110E : 670C                       beq.s   isr_acia_exit
+       1110 : 1038 FFF1                  move.b  (ACIA_data).w,d0 ; receive character
+       1114 : 41F8 2000                  lea     (rx_queue).w,a0
+       1118 : 6100 FF76                  bsr.w   queue_add
+       111C :                    isr_acia_exit:
+       111C : 4CDF 0103                  movem.l (sp)+,d0-d1/a0
+       1120 : 4E73                       rte
+       1122 :
+       1122 :                    isr_tick:
+       1122 : 4A38 FFE8                  tst.b   (TICK_control).w ; acknowledge
+       1126 : 5278 2080                  addq.w  #1,(ticks).w
+       112A : 4E73                       rte

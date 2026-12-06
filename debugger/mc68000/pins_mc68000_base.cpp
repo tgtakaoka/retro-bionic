@@ -419,7 +419,7 @@ void PinsMc68000Base::assertInt(uint8_t) {
 }
 
 void PinsMc68000Base::negateInt(uint8_t) {
-    _intr = false;
+    _intr = _devs->vector() != 0;
     setIpl();
 }
 
