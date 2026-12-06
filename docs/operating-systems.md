@@ -19,8 +19,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#cpm-86-on-the-8086">CP/M-86 1.1</a></td><td>P8086, D8087</td><td><code>i8086/cpm86.hex</code></td><td>A: and B:, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c88.cast">80C88</a></td></tr>
 <tr><td><a href="#ms-dos-20-on-the-8086">MS-DOS 2.0</a></td><td>P8086, D8087</td><td><code>i8086/msdos200.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c86.cast">80C86</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c88.cast">80C88</a></td></tr>
 <tr><td><a href="#ms-dos-211-assembled-on-the-board">MS-DOS 2.11</a>, built on the board</td><td>P8086, D8087</td><td><code>i8086/msdos211.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast">80C88</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_build_80c86.cast">build</a></td></tr>
-<tr><td rowspan="2"><a href="#cpm-68k-on-the-68000">CP/M-68K 1.3</a></td><td>MC68000P, MC68000FN, MC68008P, MC68008FN</td><td><code>mc68000/cpm68k.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68000p.cast">MC68000P</a></td></tr>
-<tr><td>MC68010P, MC68010FN</td><td><code>mc68000/cpm68k10.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k10_mc68010p.cast">MC68010P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k10_build_mc68000p.cast">build</a></td></tr>
+<tr><td><a href="#cpm-68k-on-the-68000">CP/M-68K 1.3</a></td><td>MC68000P, MC68000FN, MC68008P, MC68008FN, MC68010P, MC68010FN</td><td><code>mc68000/cpm68k.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68000p.cast">MC68000P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68010p.cast">MC68010P</a></td></tr>
 <tr><td rowspan="2"><a href="#cpm-8000-on-the-z8002">CP/M-8000 1.1</a></td><td>Z8002</td><td><code>z8002/cpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/cpm8000.cast">Z8002</a></td></tr>
 <tr><td>Z8001</td><td><code>z8001/cpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/cpm8000.cast">Z8001</a></td></tr>
 <tr><td rowspan="2"><a href="#cpm-8000-12-from-source">CP/M-8000 1.2</a>, built on the board</td><td>Z8002</td><td><code>z8002/pcpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000.cast">Z8002</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000_build.cast">build</a></td></tr>
@@ -163,19 +162,19 @@ CPMLDR does, it finds `CPM.SYS` in A:'s directory, an absolute command file hold
 CCP and BDOS and the BIOS, and loads it at 15000H. `make cpm68k-dsk` in `samples/mc68000`
 makes `cpm68ka.dsk`, `CPM.SYS` on it, and `cpm68kb.dsk`, with the tools of
 [68kv1_3.zip](http://www.cpm.z80.de/download/68kv1_3.zip), the Alcyon C of 1.2 and
-CBASIC. It boots on the MC68000, the MC68HC001 on either bus width and the MC68008.
+CBASIC. It boots on the MC68000, the MC68HC001 on either bus width, the MC68008 and the
+MC68010.
 
 On the first boot, `AS68 -I AS68INIT` at `A>` initialises the assembler. Then at `B>`:
 
 - `CBASIC FMANDEL` compiles and runs `fmandel.bas`.
 - `CCFFP FMANDEL` and `CCIEEE FMANDEL` build `fmandel.c` in Motorola's fast floating
   point and in IEEE single precision.
-- `CC MANDEL` builds the integer `mandel.c`.
+- `CC IMANDEL` builds the integer `imandel.c`, `samples/arith/imandel.c`.
 
-DRI's system traps on the MC68010, where `MOVE from SR` is privileged, and its 68010
-BDOS links only on CP/M-68K itself. With a 68000 or 68008 board at the bench,
-`make cpm68k10-dsk` links it on the board and makes its disks, `cpm68k10a.dsk` with it in
-`CPM.SYS`, and `cpm68k10.s19`, a copy of the cold boot, for the MC68010.
+On the MC68010, where `MOVE from SR` is privileged, DRI's 68000 system and its programs
+take a privilege violation; the BIOS turns the instruction into `MOVE from CCR`, which
+reads the same flags, and runs it again, so one system serves both.
 
 ## CP/M-8000 on the Z8002
 
