@@ -20,14 +20,6 @@ DPH_DPB:        equ     10
 ALV_SIZE:       equ     127     ; hd8's 1016 blocks, a bit each
 CSV_SIZE:       equ     16      ; the 8" disk's 64 directory entries
 
-;;; The reset vector, for a system loaded whole: the debugger serves the
-;;; FCW itself. A program loaded at 0 overwrites it, so L the system
-;;; again before R. CPM.SYS leaves it out; the cold boot has its own.
-        org     ORG_RESET
-        word    0
-        word    FCW_SN
-        word    start
-
 ;;; The Program Status Area. The debugger takes #NMI itself and serves
 ;;; its own vector. The vectored and non-vectored interrupt handlers
 ;;; leave the interrupt disabled in the interrupted FCW: nothing here

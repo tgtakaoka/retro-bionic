@@ -27,8 +27,8 @@ object; with --map alone, undefined symbols are allowed.
 
 With --xout, OUT is a CPM.SYS instead, the system as an executable
 x.out of one segment: the image from BASE, an address or a symbol, as
-the cold boot copies it there, the gaps as zeros. Bytes below BASE,
-such as the Z8002 reset vector the cold boot supplies, are left out.
+the cold boot copies it there, the gaps as zeros. Bytes below BASE
+are left out.
 
 Only non-segmented objects link: a segmented relocation stops the link.
 """

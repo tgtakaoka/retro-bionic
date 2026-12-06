@@ -13,15 +13,15 @@ samples folder's cpm8000.fetch).
 `tree` writes into OUT/ the files of a build disk: the CCP, the BDOS
 and the glue, patched as below, and the DRI compiler and assembler that
 build them. The samples folder's Makefile puts them on bld8002a.dsk (or
-bld8001a.dsk), which the 1.1 system, bld8002.hex (bld8001.hex), mounts
-alone as A:.
+bld8001a.dsk) with 1.1's CPM.SYS, which the cold boot, bld8002.hex
+(bld8001.hex), loads from it as A:, the only drive.
 
 `bench` builds on the bench the bench tools pick: BIONIC_BENCH, the one
 the session holds (scripts/bionic-bench.py lock NAME) or the only one.
-Once CPU answers there, with the block cache off, it puts the 1.1
-system and the build disk on the SD card, runs the samples folder's
-pcpm8000_build.scenario, which loads the system from the card with the
-disk beside it, compiles and assembles there, copies the disk back,
+Once CPU answers there, with the block cache off, it puts the cold
+boot and the build disk on the SD card, runs the samples folder's
+pcpm8000_build.scenario, which uploads the cold boot and mounts the
+disk from the card, compiles and assembles there, copies the disk back,
 and puts the objects in OUT/, for the Makefile's 1.2 system, echoing
 what the board prints as it goes. It takes a few minutes. `check` compares OUT/'s objects with the known
 build, as `bench` does at its end before it writes OUT/.built.
@@ -47,7 +47,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.normpath(os.path.join(HERE, '..', '..', '..'))
 SCRIPTS = os.path.join(PROJ, 'scripts')
-# Per CPU: its samples folder, which names the build disk, the 1.1 system
+# Per CPU: its samples folder, which names the build disk, the cold boot
 # the board builds on and the card folder, and the BDOS and exception
 # glue: Kontron's for the Z8002, the M20's for the Z8001.
 CPUS = {
@@ -227,8 +227,8 @@ def bench(cpu, out):
     samples = os.path.join(PROJ, 'samples', folder)
     stem = 'bld' + folder[1:]
     disk = os.path.join(samples, f'{stem}a.dsk')
-    system = os.path.join(samples, f'{stem}.hex')
-    for path in (disk, system):
+    boot = os.path.join(samples, f'{stem}.hex')
+    for path in (disk, boot):
         if not os.path.exists(path):
             sys.exit(f'{path} missing: run make pcpm8000')
     control = os.path.join(SCRIPTS, 'bionic-control.py')
@@ -238,11 +238,11 @@ def bench(cpu, out):
                  f'{(p.stdout + p.stderr).strip()}')
     card = f'{folder}/{stem}a.dsk'
     # The block cache stays off from before the copy to the card until
-    # the copy back, as for MS-DOS's build (2026-11-25). The scenario
-    # loads the 1.1 system from the card, which mounts the disk beside it.
+    # the copy back, as for MS-DOS's build (2026-11-25). The cold boot
+    # goes on the card beside the disk, so L of it mounts the disk too.
     scenario(['type O', 'wait Disk?', 'command cache off'])
     run(os.path.join(SCRIPTS, 'sample-sd.py'), '--cpu', cpu.upper(),
-        '--dir', folder, system, disk)
+        '--dir', folder, boot, disk)
     run(os.path.join(SCRIPTS, 'record-scenario.py'),
         os.path.join(samples, 'pcpm8000_build.scenario'), '--nopace')
     scenario([line for d in 'ABCD'
