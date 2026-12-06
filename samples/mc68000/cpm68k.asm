@@ -3,8 +3,7 @@
 ;;; mounts cpm68ka.dsk as A:. It finds CPM.SYS, user 0, in A:'s
 ;;; directory, an absolute command file holding CCP, BDOS and the BIOS,
 ;;; loads its text and data at the text's address, zeroes its BSS and
-;;; enters it there with SSP at the BIOS. A: is an hd8 disk. cpm68k10.s19
-;;; is a copy, for cpm68k10a.dsk's MC68010 system.
+;;; enters it there with SSP at the BIOS. A: is an hd8 disk.
         include "mc68000.inc"
         include "cpm68k.inc"
 DISK:   equ     $FFFFE0

@@ -15,12 +15,15 @@ DPH_XLT:        equ     0
 DPH_DPB:        equ     14
 ALV_SIZE:       equ     127     ; hd8's 1016 blocks, a bit each
 VEC_TRAP3:      equ     VEC_TRAP0+3*4
+VECNUM_PRIV:    equ     VEC_PRIV/4
 
 ;;; CCP calls it once, from the cold start, before the BDOS. D0=0 logs
 ;;; in drive A: as user 0.
         org     BIOS
 init:
         move.l  #trap3,(VEC_TRAP3).w
+        move.l  (VEC_PRIV).w,(priv_next).l
+        move.l  #privilege,(VEC_PRIV).w
         move.b  #CDS_RESET_gc,(ACIA_control).w
         move.b  #WSB_8N1_gc,(ACIA_control).w
         lea     (signon,pc),a0
@@ -157,14 +160,40 @@ getmrt:
         move.l  #mrt,d0
         rts
 
-;;; Sets exception vector D1.W to D2 and returns the old one in D0.
+;;; Sets exception vector D1.W to D2 and returns the old one in D0. The
+;;; privilege violation's stays privilege, which passes on to D2.
 setexc:
         and.l   #$FF,d1
+        cmp.w   #VECNUM_PRIV,d1
+        beq.s   setexc_priv
         add.w   d1,d1
         add.w   d1,d1
         movea.l d1,a0
         move.l  (a0),d0
         move.l  d2,(a0)
+        rts
+setexc_priv:
+        move.l  (priv_next).l,d0
+        move.l  d2,(priv_next).l
+        rts
+
+;;; The MC68010 makes MOVE from SR privileged, which DRI's 68000 system
+;;; and its programs run in user mode: it becomes MOVE from CCR, the
+;;; flags they read, and runs again. Any other violation goes on to the
+;;; handler setexc set.
+privilege:
+        movem.l d0/a0,-(sp)
+        movea.l (10,sp),a0      ; the frame's PC, the instruction's
+        move.w  (a0),d0
+        and.w   #$FFC0,d0
+        cmp.w   #$40C0,d0
+        bne.s   privilege_next
+        ori.w   #$0200,(a0)     ; MOVE from CCR, same operand
+        movem.l (sp)+,d0/a0
+        rte
+privilege_next:
+        movem.l (sp)+,d0/a0
+        move.l  (priv_next).l,-(sp)
         rts
 
 home:
@@ -305,6 +334,8 @@ dirbuf: ds.b    128
 csv:    ds.b    16*NDISKS
 alv:    ds.b    ALV_SIZE*NDISKS
 iobyte: ds.b    1
+        align   2
+priv_next:      ds.l    1       ; the handler setexc set
 bios_end:
 
         end

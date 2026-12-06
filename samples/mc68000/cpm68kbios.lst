@@ -99,10 +99,8 @@
 (1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
 (1)       0 :
 (1)       0 :                    ;;; CP/M-68K 1.3's CCP and BDOS linked at 15000H with an empty BIOS at
-(1)       0 :                    ;;; 1B000H: DRI's DISK8/CPM15000.SR for the 68000, or the 68010 system
-(1)       0 :                    ;;; cpm68010.sub links. Both end below 1B000H, with their entry points
-(1)       0 :                    ;;; at the same addresses, and the S-record image zeroes their BSS. The
-(1)       0 :                    ;;; BIOS follows, and the TPA is the memory above it, up to TPA_GAP
+(1)       0 :                    ;;; 1B000H: DRI's DISK8/CPM15000.SR, which ends below 1B000H; the
+(1)       0 :                    ;;; S-record image zeroes its BSS. The BIOS follows, and the TPA is the memory above it, up to TPA_GAP
 (1)       0 :                    ;;; below the top of the board's address space, where the I/O devices
 (1)       0 :                    ;;; are.
 (1)       0 : =15000             CPM:            equ     $15000          ; cold start
@@ -135,312 +133,345 @@
           0 : =E                 DPH_DPB:        equ     14
           0 : =7F                ALV_SIZE:       equ     127     ; hd8's 1016 blocks, a bit each
           0 : =8C                VEC_TRAP3:      equ     VEC_TRAP0+3*4
+          0 : =8                 VECNUM_PRIV:    equ     VEC_PRIV/4
           0 :
           0 :                    ;;; CCP calls it once, from the cold start, before the BDOS. D0=0 logs
           0 :                    ;;; in drive A: as user 0.
       1B000 :                            org     BIOS
       1B000 :                    init:
-      1B000 : 21FC 0001 B08A             move.l  #trap3,(VEC_TRAP3).w
+      1B000 : 21FC 0001 B09A             move.l  #trap3,(VEC_TRAP3).w
       1B006 : 008C
-      1B008 : 11FC 0003 FFF0             move.b  #CDS_RESET_gc,(ACIA_control).w
-      1B00E : 11FC 0014 FFF0             move.b  #WSB_8N1_gc,(ACIA_control).w
-      1B014 : 41FA 0062                  lea     (signon,pc),a0
-      1B018 :                    init_signon:
-      1B018 : 1218                       move.b  (a0)+,d1
-      1B01A : 6706                       beq.s   init_end
-      1B01C : 6100 0102                  bsr.w   conout
-      1B020 : 60F6                       bra.s   init_signon
-      1B022 :                    init_end:
-      1B022 : 4239 0001 B56C             clr.b   (iobyte).l
-      1B028 : 6110                       bsr.s   sizemem
-      1B02A : 92BC 0002 C000             sub.l   #TPA_GAP+TPA,d1
-      1B030 : 23C1 0001 B2AC             move.l  d1,(mrt_size).l
-      1B036 : 7000                       moveq   #0,d0
-      1B038 : 4E75                       rts
-      1B03A :
-      1B03A :                    ;;; D1=the size of the address space: where a write past TPA lands back
-      1B03A :                    ;;; on TPA, 1 MB on the MC68008P, 4 MB on the MC68008FN, else 16 MB, and
-      1B03A :                    ;;; at most MEM_MAX.
-      1B03A :                    sizemem:
-      1B03A : 41F9 0001 C000             lea     (TPA).l,a0
-      1B040 : 223C 0010 0000             move.l  #$100000,d1
-      1B046 :                    sizemem_loop:
-      1B046 : 43F0 1800                  lea     (a0,d1.l),a1
-      1B04A : 20BC 4350 4D31             move.l  #$43504D31,(a0)
-      1B050 : 22BC 4350 4D32             move.l  #$43504D32,(a1)
-      1B056 : 0C90 4350 4D32             cmpi.l  #$43504D32,(a0)
-      1B05C : 670A                       beq.s   sizemem_end
-      1B05E : E589                       lsl.l   #2,d1
-      1B060 : B2BC 0100 0000             cmp.l   #$1000000,d1
-      1B066 : 65DE                       bcs.s   sizemem_loop
-      1B068 :                    sizemem_end:
-      1B068 : B2BC 0080 0000             cmp.l   #MEM_MAX,d1
-      1B06E : 6306                       bls.s   sizemem_max
-      1B070 : 223C 0080 0000             move.l  #MEM_MAX,d1
-      1B076 :                    sizemem_max:
-      1B076 : 4E75                       rts
-      1B078 :
-      1B078 :
-      1B078 :                    signon:
-      1B078 : 0D0A 4350 2F4D             dc.b    $0D, $0A, 'CP/M-68K 1.3', $0D, $0A, 0
-      1B07E : 2D36 384B 2031
-      1B084 : 2E33 0D0A 00
-      1B08A :                            align   2
-      1B08A :
-      1B08A :                    trap3:
-      1B08A : B07C 0017                  cmp.w   #NFUNCS,d0
-      1B08E : 640A                       bcc.s   trap3_end
-      1B090 : D040                       add.w   d0,d0
-      1B092 : D040                       add.w   d0,d0
-      1B094 : 207B 0006                  movea.l (functions,pc,d0.w),a0
-      1B098 : 4E90                       jsr     (a0)
-      1B09A :                    trap3_end:
-      1B09A : 4E73                       rte
-      1B09C :
-      1B09C :                    functions:
-      1B09C : 0001 B000                  dc.l    init
-      1B0A0 : 0001 B0F8                  dc.l    wboot
-      1B0A4 : 0001 B0FE                  dc.l    const
-      1B0A8 : 0001 B110                  dc.l    conin
-      1B0AC : 0001 B120                  dc.l    conout
-      1B0B0 : 0001 B12E                  dc.l    list
-      1B0B4 : 0001 B12E                  dc.l    auxout
-      1B0B8 : 0001 B138                  dc.l    auxin
-      1B0BC : 0001 B16C                  dc.l    home
-      1B0C0 : 0001 B18C                  dc.l    seldsk
-      1B0C4 : 0001 B16E                  dc.l    settrk
-      1B0C8 : 0001 B174                  dc.l    setsec
-      1B0CC : 0001 B17A                  dc.l    setdma
-      1B0D0 : 0001 B1DA                  dc.l    read
-      1B0D4 : 0001 B1E2                  dc.l    write
-      1B0D8 : 0001 B130                  dc.l    listst
-      1B0DC : 0001 B1F4                  dc.l    sectran
-      1B0E0 : 0001 B12E                  dc.l    unused
-      1B0E4 : 0001 B152                  dc.l    getmrt
-      1B0E8 : 0001 B13C                  dc.l    getiob
-      1B0EC : 0001 B146                  dc.l    setiob
-      1B0F0 : 0001 B14E                  dc.l    flush
-      1B0F4 : 0001 B15A                  dc.l    setexc
-      1B0F8 : =17                NFUNCS: equ     (*-functions)/4
-      1B0F8 :
-      1B0F8 :                    ;;; CCP and BDOS stay in memory: no reload.
-      1B0F8 :                    wboot:
-      1B0F8 : 4EF9 0001 50BC             jmp     (CCP).l
-      1B0FE :
-      1B0FE :                    ;;; Console status: D0=FFH when a character is waiting, else 0.
-      1B0FE :                    const:
-      1B0FE : 7000                       moveq   #0,d0
-      1B100 : 0838 0000 FFF0             btst    #0,(ACIA_status).w      ; RDRF
-      1B106 : 6706                       beq.s   const_end
-      1B108 : 203C 0000 00FF             move.l  #$FF,d0
-      1B10E :                    const_end:
-      1B10E : 4E75                       rts
-      1B110 :
-      1B110 :                    conin:
+      1B008 : 23F8 0020 0001             move.l  (VEC_PRIV).w,(priv_next).l
+      1B00E : B5BC
+      1B010 : 21FC 0001 B190             move.l  #privilege,(VEC_PRIV).w
+      1B016 : 0020
+      1B018 : 11FC 0003 FFF0             move.b  #CDS_RESET_gc,(ACIA_control).w
+      1B01E : 11FC 0014 FFF0             move.b  #WSB_8N1_gc,(ACIA_control).w
+      1B024 : 41FA 0062                  lea     (signon,pc),a0
+      1B028 :                    init_signon:
+      1B028 : 1218                       move.b  (a0)+,d1
+      1B02A : 6706                       beq.s   init_end
+      1B02C : 6100 0102                  bsr.w   conout
+      1B030 : 60F6                       bra.s   init_signon
+      1B032 :                    init_end:
+      1B032 : 4239 0001 B5BA             clr.b   (iobyte).l
+      1B038 : 6110                       bsr.s   sizemem
+      1B03A : 92BC 0002 C000             sub.l   #TPA_GAP+TPA,d1
+      1B040 : 23C1 0001 B2FA             move.l  d1,(mrt_size).l
+      1B046 : 7000                       moveq   #0,d0
+      1B048 : 4E75                       rts
+      1B04A :
+      1B04A :                    ;;; D1=the size of the address space: where a write past TPA lands back
+      1B04A :                    ;;; on TPA, 1 MB on the MC68008P, 4 MB on the MC68008FN, else 16 MB, and
+      1B04A :                    ;;; at most MEM_MAX.
+      1B04A :                    sizemem:
+      1B04A : 41F9 0001 C000             lea     (TPA).l,a0
+      1B050 : 223C 0010 0000             move.l  #$100000,d1
+      1B056 :                    sizemem_loop:
+      1B056 : 43F0 1800                  lea     (a0,d1.l),a1
+      1B05A : 20BC 4350 4D31             move.l  #$43504D31,(a0)
+      1B060 : 22BC 4350 4D32             move.l  #$43504D32,(a1)
+      1B066 : 0C90 4350 4D32             cmpi.l  #$43504D32,(a0)
+      1B06C : 670A                       beq.s   sizemem_end
+      1B06E : E589                       lsl.l   #2,d1
+      1B070 : B2BC 0100 0000             cmp.l   #$1000000,d1
+      1B076 : 65DE                       bcs.s   sizemem_loop
+      1B078 :                    sizemem_end:
+      1B078 : B2BC 0080 0000             cmp.l   #MEM_MAX,d1
+      1B07E : 6306                       bls.s   sizemem_max
+      1B080 : 223C 0080 0000             move.l  #MEM_MAX,d1
+      1B086 :                    sizemem_max:
+      1B086 : 4E75                       rts
+      1B088 :
+      1B088 :
+      1B088 :                    signon:
+      1B088 : 0D0A 4350 2F4D             dc.b    $0D, $0A, 'CP/M-68K 1.3', $0D, $0A, 0
+      1B08E : 2D36 384B 2031
+      1B094 : 2E33 0D0A 00
+      1B09A :                            align   2
+      1B09A :
+      1B09A :                    trap3:
+      1B09A : B07C 0017                  cmp.w   #NFUNCS,d0
+      1B09E : 640A                       bcc.s   trap3_end
+      1B0A0 : D040                       add.w   d0,d0
+      1B0A2 : D040                       add.w   d0,d0
+      1B0A4 : 207B 0006                  movea.l (functions,pc,d0.w),a0
+      1B0A8 : 4E90                       jsr     (a0)
+      1B0AA :                    trap3_end:
+      1B0AA : 4E73                       rte
+      1B0AC :
+      1B0AC :                    functions:
+      1B0AC : 0001 B000                  dc.l    init
+      1B0B0 : 0001 B108                  dc.l    wboot
+      1B0B4 : 0001 B10E                  dc.l    const
+      1B0B8 : 0001 B120                  dc.l    conin
+      1B0BC : 0001 B130                  dc.l    conout
+      1B0C0 : 0001 B13E                  dc.l    list
+      1B0C4 : 0001 B13E                  dc.l    auxout
+      1B0C8 : 0001 B148                  dc.l    auxin
+      1B0CC : 0001 B1BA                  dc.l    home
+      1B0D0 : 0001 B1DA                  dc.l    seldsk
+      1B0D4 : 0001 B1BC                  dc.l    settrk
+      1B0D8 : 0001 B1C2                  dc.l    setsec
+      1B0DC : 0001 B1C8                  dc.l    setdma
+      1B0E0 : 0001 B228                  dc.l    read
+      1B0E4 : 0001 B230                  dc.l    write
+      1B0E8 : 0001 B140                  dc.l    listst
+      1B0EC : 0001 B242                  dc.l    sectran
+      1B0F0 : 0001 B13E                  dc.l    unused
+      1B0F4 : 0001 B162                  dc.l    getmrt
+      1B0F8 : 0001 B14C                  dc.l    getiob
+      1B0FC : 0001 B156                  dc.l    setiob
+      1B100 : 0001 B15E                  dc.l    flush
+      1B104 : 0001 B16A                  dc.l    setexc
+      1B108 : =17                NFUNCS: equ     (*-functions)/4
+      1B108 :
+      1B108 :                    ;;; CCP and BDOS stay in memory: no reload.
+      1B108 :                    wboot:
+      1B108 : 4EF9 0001 50BC             jmp     (CCP).l
+      1B10E :
+      1B10E :                    ;;; Console status: D0=FFH when a character is waiting, else 0.
+      1B10E :                    const:
+      1B10E : 7000                       moveq   #0,d0
       1B110 : 0838 0000 FFF0             btst    #0,(ACIA_status).w      ; RDRF
-      1B116 : 67F8                       beq.s   conin
-      1B118 : 707F                       moveq   #$7F,d0
-      1B11A : C038 FFF1                  and.b   (ACIA_data).w,d0
+      1B116 : 6706                       beq.s   const_end
+      1B118 : 203C 0000 00FF             move.l  #$FF,d0
+      1B11E :                    const_end:
       1B11E : 4E75                       rts
       1B120 :
-      1B120 :                    conout:
-      1B120 : 0838 0001 FFF0             btst    #1,(ACIA_status).w      ; TDRE
-      1B126 : 67F8                       beq.s   conout
-      1B128 : 11C1 FFF1                  move.b  d1,(ACIA_data).w
-      1B12C : 4E75                       rts
-      1B12E :
-      1B12E :                    ;;; No list, auxiliary or I/O byte device.
-      1B12E :                    list:
-      1B12E :                    auxout:
-      1B12E :                    unused:
+      1B120 :                    conin:
+      1B120 : 0838 0000 FFF0             btst    #0,(ACIA_status).w      ; RDRF
+      1B126 : 67F8                       beq.s   conin
+      1B128 : 707F                       moveq   #$7F,d0
+      1B12A : C038 FFF1                  and.b   (ACIA_data).w,d0
       1B12E : 4E75                       rts
-      1B130 :                    listst:
-      1B130 : 203C 0000 00FF             move.l  #$FF,d0                 ; ready, to drop the output
-      1B136 : 4E75                       rts
-      1B138 :                    auxin:
-      1B138 : 701A                       moveq   #$1A,d0                 ; end of file
-      1B13A : 4E75                       rts
-      1B13C :
-      1B13C :                    getiob:
-      1B13C : 7000                       moveq   #0,d0
-      1B13E : 1039 0001 B56C             move.b  (iobyte).l,d0
-      1B144 : 4E75                       rts
-      1B146 :
-      1B146 :                    setiob:
-      1B146 : 13C1 0001 B56C             move.b  d1,(iobyte).l
-      1B14C : 4E75                       rts
-      1B14E :
-      1B14E :                    ;;; Every sector is written through.
-      1B14E :                    flush:
-      1B14E : 7000                       moveq   #0,d0
-      1B150 : 4E75                       rts
-      1B152 :
-      1B152 :                    ;;; D0=the memory region table.
-      1B152 :                    getmrt:
-      1B152 : 203C 0001 B2A6             move.l  #mrt,d0
-      1B158 : 4E75                       rts
-      1B15A :
-      1B15A :                    ;;; Sets exception vector D1.W to D2 and returns the old one in D0.
-      1B15A :                    setexc:
-      1B15A : C2BC 0000 00FF             and.l   #$FF,d1
-      1B160 : D241                       add.w   d1,d1
-      1B162 : D241                       add.w   d1,d1
-      1B164 : 2041                       movea.l d1,a0
-      1B166 : 2010                       move.l  (a0),d0
-      1B168 : 2082                       move.l  d2,(a0)
-      1B16A : 4E75                       rts
-      1B16C :
-      1B16C :                    home:
-      1B16C : 7200                       moveq   #0,d1
-      1B16E :                    settrk:
-      1B16E : 11C1 FFE1                  move.b  d1,(DISK_TRACK).w
-      1B172 : 4E75                       rts
-      1B174 :
-      1B174 :                    setsec:
-      1B174 : 11C1 FFE2                  move.b  d1,(DISK_SECTOR).w
-      1B178 : 4E75                       rts
-      1B17A :
-      1B17A :                    setdma:
-      1B17A : 11C1 FFE3                  move.b  d1,(DISK_DMAL).w
-      1B17E : E089                       lsr.l   #8,d1
-      1B180 : 11C1 FFE4                  move.b  d1,(DISK_DMAH).w
-      1B184 : E089                       lsr.l   #8,d1
-      1B186 : 11C1 FFE7                  move.b  d1,(DISK_DMAX).w
-      1B18A : 4E75                       rts
-      1B18C :
-      1B18C :                    ;;; D0=the DPH of drive D1.B, or 0 when it has no image or a format
-      1B18C :                    ;;; this BIOS lacks. DRIVE reads back the drive's format in bits 4-7,
-      1B18C :                    ;;; whose DPB and skew go in its DPH.
-      1B18C :                    seldsk:
-      1B18C : 7000                       moveq   #0,d0
-      1B18E : B23C 0004                  cmp.b   #NDISKS,d1
-      1B192 : 6434                       bcc.s   seldsk_end
-      1B194 : 0338 FFE6                  btst    d1,(DISK_MOUNTED).w
-      1B198 : 672E                       beq.s   seldsk_end
-      1B19A : 11C1 FFE0                  move.b  d1,(DISK_DRIVE).w
-      1B19E : 1438 FFE0                  move.b  (DISK_DRIVE).w,d2
-      1B1A2 : E80A                       lsr.b   #4,d2
-      1B1A4 : B43C 0002                  cmp.b   #NFORMATS,d2
-      1B1A8 : 641E                       bcc.s   seldsk_end
-      1B1AA : 4882                       ext.w   d2
-      1B1AC : E74A                       lsl.w   #3,d2
-      1B1AE : 43FB 201A                  lea     (formats,pc,d2.w),a1
-      1B1B2 : 1001                       move.b  d1,d0
-      1B1B4 : C0FC 001A                  mulu.w  #DPH_SIZE,d0
-      1B1B8 : D0BC 0001 B23E             add.l   #dph0,d0
-      1B1BE : 2040                       movea.l d0,a0
-      1B1C0 : 2159 0000                  move.l  (a1)+,(DPH_XLT,a0)
-      1B1C4 : 2151 000E                  move.l  (a1),(DPH_DPB,a0)
-      1B1C8 :                    seldsk_end:
-      1B1C8 : 4E75                       rts
-      1B1CA :
-      1B1CA :                    ;;; Each format's skew table, or 0 for none, and DPB, by the index DRIVE
-      1B1CA :                    ;;; reads back.
-      1B1CA :                    formats:
-      1B1CA : 0001 B204 0001             dc.l    xlt, dpb        ; 0: 8" single density, IBM 3740
-      1B1D0 : B21E
-      1B1D2 : 0000 0000 0001             dc.l    0, dpb_hd8      ; 1: hd8, 8 MB
-      1B1D8 : B22E
-      1B1DA : =2                 NFORMATS:       equ     (*-formats)/8
+      1B130 :
+      1B130 :                    conout:
+      1B130 : 0838 0001 FFF0             btst    #1,(ACIA_status).w      ; TDRE
+      1B136 : 67F8                       beq.s   conout
+      1B138 : 11C1 FFF1                  move.b  d1,(ACIA_data).w
+      1B13C : 4E75                       rts
+      1B13E :
+      1B13E :                    ;;; No list, auxiliary or I/O byte device.
+      1B13E :                    list:
+      1B13E :                    auxout:
+      1B13E :                    unused:
+      1B13E : 4E75                       rts
+      1B140 :                    listst:
+      1B140 : 203C 0000 00FF             move.l  #$FF,d0                 ; ready, to drop the output
+      1B146 : 4E75                       rts
+      1B148 :                    auxin:
+      1B148 : 701A                       moveq   #$1A,d0                 ; end of file
+      1B14A : 4E75                       rts
+      1B14C :
+      1B14C :                    getiob:
+      1B14C : 7000                       moveq   #0,d0
+      1B14E : 1039 0001 B5BA             move.b  (iobyte).l,d0
+      1B154 : 4E75                       rts
+      1B156 :
+      1B156 :                    setiob:
+      1B156 : 13C1 0001 B5BA             move.b  d1,(iobyte).l
+      1B15C : 4E75                       rts
+      1B15E :
+      1B15E :                    ;;; Every sector is written through.
+      1B15E :                    flush:
+      1B15E : 7000                       moveq   #0,d0
+      1B160 : 4E75                       rts
+      1B162 :
+      1B162 :                    ;;; D0=the memory region table.
+      1B162 :                    getmrt:
+      1B162 : 203C 0001 B2F4             move.l  #mrt,d0
+      1B168 : 4E75                       rts
+      1B16A :
+      1B16A :                    ;;; Sets exception vector D1.W to D2 and returns the old one in D0. The
+      1B16A :                    ;;; privilege violation's stays privilege, which passes on to D2.
+      1B16A :                    setexc:
+      1B16A : C2BC 0000 00FF             and.l   #$FF,d1
+      1B170 : B27C 0008                  cmp.w   #VECNUM_PRIV,d1
+      1B174 : 670C                       beq.s   setexc_priv
+      1B176 : D241                       add.w   d1,d1
+      1B178 : D241                       add.w   d1,d1
+      1B17A : 2041                       movea.l d1,a0
+      1B17C : 2010                       move.l  (a0),d0
+      1B17E : 2082                       move.l  d2,(a0)
+      1B180 : 4E75                       rts
+      1B182 :                    setexc_priv:
+      1B182 : 2039 0001 B5BC             move.l  (priv_next).l,d0
+      1B188 : 23C2 0001 B5BC             move.l  d2,(priv_next).l
+      1B18E : 4E75                       rts
+      1B190 :
+      1B190 :                    ;;; The MC68010 makes MOVE from SR privileged, which DRI's 68000 system
+      1B190 :                    ;;; and its programs run in user mode: it becomes MOVE from CCR, the
+      1B190 :                    ;;; flags they read, and runs again. Any other violation goes on to the
+      1B190 :                    ;;; handler setexc set.
+      1B190 :                    privilege:
+      1B190 : 48E7 8080                  movem.l d0/a0,-(sp)
+      1B194 : 206F 000A                  movea.l (10,sp),a0      ; the frame's PC, the instruction's
+      1B198 : 3010                       move.w  (a0),d0
+      1B19A : C07C FFC0                  and.w   #$FFC0,d0
+      1B19E : B07C 40C0                  cmp.w   #$40C0,d0
+      1B1A2 : 660A                       bne.s   privilege_next
+      1B1A4 : 0050 0200                  ori.w   #$0200,(a0)     ; MOVE from CCR, same operand
+      1B1A8 : 4CDF 0101                  movem.l (sp)+,d0/a0
+      1B1AC : 4E73                       rte
+      1B1AE :                    privilege_next:
+      1B1AE : 4CDF 0101                  movem.l (sp)+,d0/a0
+      1B1B2 : 2F39 0001 B5BC             move.l  (priv_next).l,-(sp)
+      1B1B8 : 4E75                       rts
+      1B1BA :
+      1B1BA :                    home:
+      1B1BA : 7200                       moveq   #0,d1
+      1B1BC :                    settrk:
+      1B1BC : 11C1 FFE1                  move.b  d1,(DISK_TRACK).w
+      1B1C0 : 4E75                       rts
+      1B1C2 :
+      1B1C2 :                    setsec:
+      1B1C2 : 11C1 FFE2                  move.b  d1,(DISK_SECTOR).w
+      1B1C6 : 4E75                       rts
+      1B1C8 :
+      1B1C8 :                    setdma:
+      1B1C8 : 11C1 FFE3                  move.b  d1,(DISK_DMAL).w
+      1B1CC : E089                       lsr.l   #8,d1
+      1B1CE : 11C1 FFE4                  move.b  d1,(DISK_DMAH).w
+      1B1D2 : E089                       lsr.l   #8,d1
+      1B1D4 : 11C1 FFE7                  move.b  d1,(DISK_DMAX).w
+      1B1D8 : 4E75                       rts
       1B1DA :
-      1B1DA :                    ;;; D0=0 when the sector moved, else 1.
-      1B1DA :                    read:
-      1B1DA : 11FC 0001 FFE5             move.b  #CMD_READ,(DISK_COMMAND).w
-      1B1E0 : 6006                       bra.s   status
-      1B1E2 :                    write:
-      1B1E2 : 11FC 0002 FFE5             move.b  #CMD_WRITE,(DISK_COMMAND).w
-      1B1E8 :                    status:
-      1B1E8 : 7000                       moveq   #0,d0
-      1B1EA : 4A38 FFE5                  tst.b   (DISK_COMMAND).w
-      1B1EE : 6702                       beq.s   status_end
-      1B1F0 : 7001                       moveq   #1,d0
-      1B1F2 :                    status_end:
-      1B1F2 : 4E75                       rts
-      1B1F4 :
-      1B1F4 :                    ;;; D0=the physical sector of logical sector D1.W, from 0, through the
-      1B1F4 :                    ;;; table at D2, or D1 itself when D2 is 0.
-      1B1F4 :                    sectran:
-      1B1F4 : 7000                       moveq   #0,d0
-      1B1F6 : 3001                       move.w  d1,d0
-      1B1F8 : 4A82                       tst.l   d2
-      1B1FA : 6706                       beq.s   sectran_end
-      1B1FC : 2042                       movea.l d2,a0
-      1B1FE : 1030 1000                  move.b  (a0,d1.w),d0
-      1B202 :                    sectran_end:
-      1B202 : 4E75                       rts
-      1B204 :
-      1B204 :                    ;;; Skew 6, the 8" standard.
-      1B204 :                    xlt:
-      1B204 : 0107 0D13 1905             dc.b    1, 7, 13, 19, 25, 5, 11, 17, 23, 3, 9, 15, 21
-      1B20A : 0B11 1703 090F
-      1B210 : 15
-      1B211 :   02 080E 141A 060C            dc.b    2, 8, 14, 20, 26, 6, 12, 18, 24, 4, 10, 16, 22
-      1B218 : 1218 040A 1016
-      1B21E :
-      1B21E :                    ;;; 8" single-density disk parameters: 1K blocks, 243 of them, 64
-      1B21E :                    ;;; directory entries, 2 system tracks.
-      1B21E :                    dpb:
-      1B21E : 001A                       dc.w    SPT             ; SPT, sectors a track
-      1B220 : 03                         dc.b    3               ; BSH, block shift
-      1B221 :   07                       dc.b    7               ; BLM, block mask
-      1B222 : 00                         dc.b    0               ; EXM, extent mask
-      1B223 :   00                       dc.b    0
-      1B224 : 00F2                       dc.w    242             ; DSM, last block
-      1B226 : 003F                       dc.w    63              ; DRM, last directory entry
-      1B228 : C0                         dc.b    $C0             ; AL0, the directory's blocks
-      1B229 :   00                       dc.b    0               ; AL1
-      1B22A : 0010                       dc.w    16              ; CKS, directory check size
-      1B22C : 0002                       dc.w    2               ; OFF, system tracks
-      1B22E :
-      1B22E :                    ;;; hd8, the debugger's 8 MB format: 256 tracks of 256 sectors from 0,
-      1B22E :                    ;;; no skew, 8K blocks, 1024 directory entries, 2 system tracks. The
-      1B22E :                    ;;; values are the format's, the same under every CP/M.
-      1B22E :                    dpb_hd8:
-      1B22E : 0100                       dc.w    256             ; SPT
-      1B230 : 06                         dc.b    6               ; BSH
-      1B231 :   3F                       dc.b    63              ; BLM
-      1B232 : 03                         dc.b    3               ; EXM
-      1B233 :   00                       dc.b    0
-      1B234 : 03F7                       dc.w    1015            ; DSM
-      1B236 : 03FF                       dc.w    1023            ; DRM
-      1B238 : F0                         dc.b    $F0             ; AL0
-      1B239 :   00                       dc.b    0               ; AL1
-      1B23A : 0000                       dc.w    0               ; CKS, a fixed disk
-      1B23C : 0002                       dc.w    2               ; OFF
-      1B23E :
-      1B23E :                    ;;; SELDSK sets each DPH's skew and DPB by the drive's format.
-      1B23E : 0001 B204          dph0:   dc.l    xlt
-      1B242 : 0000 0000 0000             dc.w    0, 0, 0
-      1B248 : 0001 B2B0 0001             dc.l    dirbuf, dpb, csv+16*0, alv+ALV_SIZE*0
-      1B24E : B21E 0001 B330
-      1B254 : 0001 B370
-      1B258 : 0001 B204                  dc.l    xlt
-      1B25C : 0000 0000 0000             dc.w    0, 0, 0
-      1B262 : 0001 B2B0 0001             dc.l    dirbuf, dpb, csv+16*1, alv+ALV_SIZE*1
-      1B268 : B21E 0001 B340
-      1B26E : 0001 B3EF
-      1B272 : 0001 B204                  dc.l    xlt
-      1B276 : 0000 0000 0000             dc.w    0, 0, 0
-      1B27C : 0001 B2B0 0001             dc.l    dirbuf, dpb, csv+16*2, alv+ALV_SIZE*2
-      1B282 : B21E 0001 B350
-      1B288 : 0001 B46E
-      1B28C : 0001 B204                  dc.l    xlt
+      1B1DA :                    ;;; D0=the DPH of drive D1.B, or 0 when it has no image or a format
+      1B1DA :                    ;;; this BIOS lacks. DRIVE reads back the drive's format in bits 4-7,
+      1B1DA :                    ;;; whose DPB and skew go in its DPH.
+      1B1DA :                    seldsk:
+      1B1DA : 7000                       moveq   #0,d0
+      1B1DC : B23C 0004                  cmp.b   #NDISKS,d1
+      1B1E0 : 6434                       bcc.s   seldsk_end
+      1B1E2 : 0338 FFE6                  btst    d1,(DISK_MOUNTED).w
+      1B1E6 : 672E                       beq.s   seldsk_end
+      1B1E8 : 11C1 FFE0                  move.b  d1,(DISK_DRIVE).w
+      1B1EC : 1438 FFE0                  move.b  (DISK_DRIVE).w,d2
+      1B1F0 : E80A                       lsr.b   #4,d2
+      1B1F2 : B43C 0002                  cmp.b   #NFORMATS,d2
+      1B1F6 : 641E                       bcc.s   seldsk_end
+      1B1F8 : 4882                       ext.w   d2
+      1B1FA : E74A                       lsl.w   #3,d2
+      1B1FC : 43FB 201A                  lea     (formats,pc,d2.w),a1
+      1B200 : 1001                       move.b  d1,d0
+      1B202 : C0FC 001A                  mulu.w  #DPH_SIZE,d0
+      1B206 : D0BC 0001 B28C             add.l   #dph0,d0
+      1B20C : 2040                       movea.l d0,a0
+      1B20E : 2159 0000                  move.l  (a1)+,(DPH_XLT,a0)
+      1B212 : 2151 000E                  move.l  (a1),(DPH_DPB,a0)
+      1B216 :                    seldsk_end:
+      1B216 : 4E75                       rts
+      1B218 :
+      1B218 :                    ;;; Each format's skew table, or 0 for none, and DPB, by the index DRIVE
+      1B218 :                    ;;; reads back.
+      1B218 :                    formats:
+      1B218 : 0001 B252 0001             dc.l    xlt, dpb        ; 0: 8" single density, IBM 3740
+      1B21E : B26C
+      1B220 : 0000 0000 0001             dc.l    0, dpb_hd8      ; 1: hd8, 8 MB
+      1B226 : B27C
+      1B228 : =2                 NFORMATS:       equ     (*-formats)/8
+      1B228 :
+      1B228 :                    ;;; D0=0 when the sector moved, else 1.
+      1B228 :                    read:
+      1B228 : 11FC 0001 FFE5             move.b  #CMD_READ,(DISK_COMMAND).w
+      1B22E : 6006                       bra.s   status
+      1B230 :                    write:
+      1B230 : 11FC 0002 FFE5             move.b  #CMD_WRITE,(DISK_COMMAND).w
+      1B236 :                    status:
+      1B236 : 7000                       moveq   #0,d0
+      1B238 : 4A38 FFE5                  tst.b   (DISK_COMMAND).w
+      1B23C : 6702                       beq.s   status_end
+      1B23E : 7001                       moveq   #1,d0
+      1B240 :                    status_end:
+      1B240 : 4E75                       rts
+      1B242 :
+      1B242 :                    ;;; D0=the physical sector of logical sector D1.W, from 0, through the
+      1B242 :                    ;;; table at D2, or D1 itself when D2 is 0.
+      1B242 :                    sectran:
+      1B242 : 7000                       moveq   #0,d0
+      1B244 : 3001                       move.w  d1,d0
+      1B246 : 4A82                       tst.l   d2
+      1B248 : 6706                       beq.s   sectran_end
+      1B24A : 2042                       movea.l d2,a0
+      1B24C : 1030 1000                  move.b  (a0,d1.w),d0
+      1B250 :                    sectran_end:
+      1B250 : 4E75                       rts
+      1B252 :
+      1B252 :                    ;;; Skew 6, the 8" standard.
+      1B252 :                    xlt:
+      1B252 : 0107 0D13 1905             dc.b    1, 7, 13, 19, 25, 5, 11, 17, 23, 3, 9, 15, 21
+      1B258 : 0B11 1703 090F
+      1B25E : 15
+      1B25F :   02 080E 141A 060C            dc.b    2, 8, 14, 20, 26, 6, 12, 18, 24, 4, 10, 16, 22
+      1B266 : 1218 040A 1016
+      1B26C :
+      1B26C :                    ;;; 8" single-density disk parameters: 1K blocks, 243 of them, 64
+      1B26C :                    ;;; directory entries, 2 system tracks.
+      1B26C :                    dpb:
+      1B26C : 001A                       dc.w    SPT             ; SPT, sectors a track
+      1B26E : 03                         dc.b    3               ; BSH, block shift
+      1B26F :   07                       dc.b    7               ; BLM, block mask
+      1B270 : 00                         dc.b    0               ; EXM, extent mask
+      1B271 :   00                       dc.b    0
+      1B272 : 00F2                       dc.w    242             ; DSM, last block
+      1B274 : 003F                       dc.w    63              ; DRM, last directory entry
+      1B276 : C0                         dc.b    $C0             ; AL0, the directory's blocks
+      1B277 :   00                       dc.b    0               ; AL1
+      1B278 : 0010                       dc.w    16              ; CKS, directory check size
+      1B27A : 0002                       dc.w    2               ; OFF, system tracks
+      1B27C :
+      1B27C :                    ;;; hd8, the debugger's 8 MB format: 256 tracks of 256 sectors from 0,
+      1B27C :                    ;;; no skew, 8K blocks, 1024 directory entries, 2 system tracks. The
+      1B27C :                    ;;; values are the format's, the same under every CP/M.
+      1B27C :                    dpb_hd8:
+      1B27C : 0100                       dc.w    256             ; SPT
+      1B27E : 06                         dc.b    6               ; BSH
+      1B27F :   3F                       dc.b    63              ; BLM
+      1B280 : 03                         dc.b    3               ; EXM
+      1B281 :   00                       dc.b    0
+      1B282 : 03F7                       dc.w    1015            ; DSM
+      1B284 : 03FF                       dc.w    1023            ; DRM
+      1B286 : F0                         dc.b    $F0             ; AL0
+      1B287 :   00                       dc.b    0               ; AL1
+      1B288 : 0000                       dc.w    0               ; CKS, a fixed disk
+      1B28A : 0002                       dc.w    2               ; OFF
+      1B28C :
+      1B28C :                    ;;; SELDSK sets each DPH's skew and DPB by the drive's format.
+      1B28C : 0001 B252          dph0:   dc.l    xlt
       1B290 : 0000 0000 0000             dc.w    0, 0, 0
-      1B296 : 0001 B2B0 0001             dc.l    dirbuf, dpb, csv+16*3, alv+ALV_SIZE*3
-      1B29C : B21E 0001 B360
-      1B2A2 : 0001 B4ED
-      1B2A6 :
-      1B2A6 :                    ;;; One region: the TPA, sized at cold boot.
-      1B2A6 : 0001               mrt:    dc.w    1
-      1B2A8 : 0001 C000                  dc.l    TPA
-      1B2AC :                    mrt_size:
-      1B2AC : 0000 0000                  dc.l    0
-      1B2B0 :
-      1B2B0 :                    ;;; Scratch areas.
-      1B2B0 :                    dirbuf: ds.b    128
-      1B330 :                    csv:    ds.b    16*NDISKS
-      1B370 :                    alv:    ds.b    ALV_SIZE*NDISKS
-      1B56C :                    iobyte: ds.b    1
-      1B56D :                    bios_end:
-      1B56D :
-      1B56D :                            end
+      1B296 : 0001 B2FE 0001             dc.l    dirbuf, dpb, csv+16*0, alv+ALV_SIZE*0
+      1B29C : B26C 0001 B37E
+      1B2A2 : 0001 B3BE
+      1B2A6 : 0001 B252                  dc.l    xlt
+      1B2AA : 0000 0000 0000             dc.w    0, 0, 0
+      1B2B0 : 0001 B2FE 0001             dc.l    dirbuf, dpb, csv+16*1, alv+ALV_SIZE*1
+      1B2B6 : B26C 0001 B38E
+      1B2BC : 0001 B43D
+      1B2C0 : 0001 B252                  dc.l    xlt
+      1B2C4 : 0000 0000 0000             dc.w    0, 0, 0
+      1B2CA : 0001 B2FE 0001             dc.l    dirbuf, dpb, csv+16*2, alv+ALV_SIZE*2
+      1B2D0 : B26C 0001 B39E
+      1B2D6 : 0001 B4BC
+      1B2DA : 0001 B252                  dc.l    xlt
+      1B2DE : 0000 0000 0000             dc.w    0, 0, 0
+      1B2E4 : 0001 B2FE 0001             dc.l    dirbuf, dpb, csv+16*3, alv+ALV_SIZE*3
+      1B2EA : B26C 0001 B3AE
+      1B2F0 : 0001 B53B
+      1B2F4 :
+      1B2F4 :                    ;;; One region: the TPA, sized at cold boot.
+      1B2F4 : 0001               mrt:    dc.w    1
+      1B2F6 : 0001 C000                  dc.l    TPA
+      1B2FA :                    mrt_size:
+      1B2FA : 0000 0000                  dc.l    0
+      1B2FE :
+      1B2FE :                    ;;; Scratch areas.
+      1B2FE :                    dirbuf: ds.b    128
+      1B37E :                    csv:    ds.b    16*NDISKS
+      1B3BE :                    alv:    ds.b    ALV_SIZE*NDISKS
+      1B5BA :                    iobyte: ds.b    1
+      1B5BC :                            align   2
+      1B5BC :                    priv_next:      ds.l    1       ; the handler setexc set
+      1B5C0 :                    bios_end:
+      1B5C0 :
+      1B5C0 :                            end

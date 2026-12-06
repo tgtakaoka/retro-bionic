@@ -5,7 +5,7 @@
 
 Downloads each archive below into DIR/dl/ (kept, so later runs work
 offline), checks its sha256, and extracts the listed files: CPM15000.SR
-into DIR/, the A: files and NOBIOSHI.S into DIR/a/. The
+into DIR/, the A: files into DIR/a/. The
 command files are renamed from .REL to .68K, as the CCP runs them.
 Writes DIR/.fetched when done. The 1.2 and 1.3 archives are shrunk and
 imploded, PKZIP 1 methods Python's zipfile cannot read, so those members
@@ -43,8 +43,7 @@ SOURCES = [
      {'DISK8/CPM15000.SR': '',
       **rel('DISK1/PIP.REL'), **rel('DISK1/STAT.REL'), **rel('DISK3/ED.REL'),
       **rel('DISK2/DUMP.REL'), **rel('DISK6/LINK68.REL'),
-      **rel('DISK1/RELOC.REL'),
-      'DISK8/CPMLIB': 'a/', 'DISK7/NOBIOSHI.S': 'a/'}),
+      **rel('DISK1/RELOC.REL')}),
     (CPM + '68kv1_2.zip',
      'a55e21d67a3b8f9a1191945c21c15f69cc021d2cee178540aa7475287b84aa13',
      {**rel('DISK3/CP68.REL'), **rel('DISK4/C068.REL'),
