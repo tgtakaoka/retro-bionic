@@ -1,0 +1,447 @@
+*** Makefile
+--- Makefile
+***************
+*** 15,30 ****
+  i	= /usr/include
+  
+  
+! SOBJ	= stmpx.o copy68k.o stdskclks.o
+  COBJ	= stmain.o proc.o system.o stshadow.o \
+! 	  tty.o clock.o memory.o stdma.o stfloppy.o stwini.o \
+! 	  stcon.o stkbd.o stvdu.o stfnt.o stprint.o rs232.o \
+!  	  table.o stdmp.o misc.o stdskclk.o
+  OBJ	= $(SOBJ) $(COBJ)
+  MAP	= keymap.ge.h keymap.uk.h keymap.us.h
+  HDR	= const.h glo.h kernel.h proc.h proto.h \
+  	  stacia.h staddr.h stdma.h stfdc.h sthdc.h stmfp.h \
+! 	  stram.h stsound.h stvideo.h tty.h type.h
+  DEP	= $i/errno.h $i/limits.h $i/sgtty.h $i/signal.h \
+  	  $i/minix/boot.h $i/minix/callnr.h $i/minix/com.h \
+  	  $i/minix/config.h $i/minix/const.h $i/minix/type.h \
+--- 15,29 ----
+  i	= /usr/include
+  
+  
+! SOBJ	= stmpx.o copy68k.o
+  COBJ	= stmain.o proc.o system.o stshadow.o \
+! 	  tty.o clock.o memory.o bnwini.o bnacia.o bnstub.o \
+! 	  stcon.o table.o stdmp.o misc.o
+  OBJ	= $(SOBJ) $(COBJ)
+  MAP	= keymap.ge.h keymap.uk.h keymap.us.h
+  HDR	= const.h glo.h kernel.h proc.h proto.h \
+  	  stacia.h staddr.h stdma.h stfdc.h sthdc.h stmfp.h \
+! 	  stram.h stsound.h stvideo.h tty.h type.h bionic.h
+  DEP	= $i/errno.h $i/limits.h $i/sgtty.h $i/signal.h \
+  	  $i/minix/boot.h $i/minix/callnr.h $i/minix/com.h \
+  	  $i/minix/config.h $i/minix/const.h $i/minix/type.h \
+***************
+*** 49,56 ****
+  	$(CC) $(CFLAGS) -c stmpx.s
+  copy68k.o:	copy68k.s
+  	$(CC) $(CFLAGS) -c copy68k.s
+- stdskclks.o:	stdskclks.s
+- 	$(CC) $(CFLAGS) -c stdskclks.s
+  
+  # too crude
+  $(OBJ):	$(DEP)
+--- 48,53 ----
+*** clock.c
+--- clock.c
+***************
+*** 273,295 ****
+  #endif
+  
+  #if (CHIP == M68000)
+! #include "staddr.h"
+! #include "stmfp.h"
+  
+  /*===========================================================================*
+   *				init_clock				     *
+   *===========================================================================*/
+  PRIVATE void init_clock()
+  {
+! /* Initialize the timer C in the MFP 68901.
+!  * Reducing to HZ is not possible by hardware.  The resulting interrupt
+!  * rate is further reduced by software with a factor of 4.
+!  * Note that the expression below works for both HZ=50 and HZ=60.
+!  */
+!   do
+! 	MFP->mf_tcdr = TIMER_FREQ/(64*4*HZ);
+!   while ((MFP->mf_tcdr & 0xFF) != TIMER_FREQ/(64*4*HZ));
+!   MFP->mf_tcdcr |= (T_Q064<<4);
+  }
+  #endif
+  
+--- 273,291 ----
+  #endif
+  
+  #if (CHIP == M68000)
+! #include "bionic.h"
+! 
+! PRIVATE int tick_status;
+  
+  /*===========================================================================*
+   *				init_clock				     *
+   *===========================================================================*/
+  PRIVATE void init_clock()
+  {
+! /* The board's tick timer, HZ ticks a second. */
+!   BN_TICK->tk_intr = TICK_VECTOR;
+!   BN_TICK->tk_rate = HZ;
+!   BN_TICK->tk_cs = TK_RUN;
+  }
+  #endif
+  
+***************
+*** 343,348 ****
+--- 339,348 ----
+  
+    register struct proc *rp;
+  
++ #if (CHIP == M68000)
++   tick_status = BN_TICK->tk_cs;	/* the read acknowledges the tick */
++ #endif
++ 
+    /* Update user and system accounting times.
+     * First charge the current process for user time.
+     * If the current process is not the billable process (usually because it
+*** stmain.c
+--- stmain.c
+***************
+*** 221,255 ****
+   *===========================================================================*/
+  PRIVATE void initst()
+  {
+!   long ad;
+  
+!   /*
+!    * both 8-bit ports of the sound chip are configured for output
+!    */
+!   SOUND->sd_selr = YM_MFR;
+!   SOUND->sd_wdat = PA_OUT|PB_OUT;
+!   /*
+!    * init port A (Note: low 3 bits inverted)
+!    */
+!   SOUND->sd_selr = YM_IOA;
+!   SOUND->sd_wdat = SOUND->sd_rdat | PA_PSTROBE;
+!   /*
+!    * initialize MFP
+!    */
+!   MFP->mf_ierb |= (IB_DINT|IB_AINT|IB_TIMC|IB_PBSY);
+!   MFP->mf_imrb |= (IB_DINT|IB_AINT|IB_TIMC|IB_PBSY);
+!   MFP->mf_iera |= (IA_RRDY|IA_RERR|IA_TRDY|IA_TERR);
+!   MFP->mf_imra |= (IA_RRDY|IA_RERR|IA_TRDY|IA_TERR);
+!   MFP->mf_vr = V_INIT;
+!   /*
+!    * The following code is needed if TOS is not in ROM.
+!    * It is harmless for more modern systems.
+!    */
+!   ad = *((long *)0x042E);	/* TOS variable 'phystop' */
+!   ad -= 0x8000L;		/* size of VIDEO memory */
+!   *((long *)0x0436) = ad;	/* TOS variable '_memtop' */
+!   VIDEO->vd_ramm = (char)(ad >> 8);
+!   VIDEO->vd_ramh = (char)(ad >> 16);
+  }
+  
+  /*===========================================================================*
+--- 221,246 ----
+   *===========================================================================*/
+  PRIVATE void initst()
+  {
+! /* MM takes the memory from 0 up to the long at 0x0436, TOS's _memtop. The
+!  * board's memory wraps at its address lines, 1 MB on the MC68008P and 4 MB
+!  * on the MC68008FN, where the I/O registers take the top; the 24-line
+!  * boards stop at 8 MB, as 800000H-FF7FFFH raises a bus error.
+!  */
+!   register long *low = (long *) 0x0500L;	/* the ST's gap for TOS */
+!   long top;
+  
+!   *low = 0x12345678L;
+!   for (top = 0x100000L; top < 0x800000L; top <<= 2) {
+! 	*(long *) (0x0500L + top) = 0x0BADF00DL;
+! 	if (*low == 0x0BADF00DL)
+! 		break;
+!   }
+!   if (top < 0x800000L)
+! 	top -= 0x1000L;
+!   else
+! 	top = 0x800000L;
+!   *((long *)0x0436) = top;
+!   kbdinit();			/* the console, for a panic before TTY runs */
+  }
+  
+  /*===========================================================================*
+***************
+*** 257,266 ****
+   *===========================================================================*/
+  PUBLIC void aciaint()
+  {
+!   if (KBD->ac_cs & A_IRQ)
+! 	kbdint();
+!   if (MDI->ac_cs & A_IRQ)
+! 	mdiint();
+  }
+  
+  /*===========================================================================*
+--- 248,254 ----
+   *===========================================================================*/
+  PUBLIC void aciaint()
+  {
+!   kbdint();			/* the board's ACIA, the console */
+  }
+  
+  /*===========================================================================*
+*** stmpx.s
+--- stmpx.s
+***************
+*** 30,35 ****
+--- 30,36 ----
+  	.define	_restore
+  	.define	_reboot
+  	.define	_sizes
++ 	.define	_m68010
+  #ifdef ACK
+  	.define	.trpim
+  	.define	.trppc
+***************
+*** 71,77 ****
+  !
+  ! Trap vectors
+  !
+! .data2	0,	0,	0,	start,	0x0200,	err,	0x0300,	err
+  .data2	0x0400,	trp,	0x0500,	trp,	0x0600,	trp,	0x0700,	trp
+  .data2	0x0800,	trp,	0x0900,	trc,	0x0A00,	trp,	0x0B00,	trp
+  .data2	0x0C00,	trp,	0x0D00,	trp,	0x0E00,	trp,	0x0F00,	trp
+--- 72,79 ----
+  !
+  ! Trap vectors
+  !
+! .data4	k_stktop
+! .data2	0,	start,	0x0200,	err,	0x0300,	err
+  .data2	0x0400,	trp,	0x0500,	trp,	0x0600,	trp,	0x0700,	trp
+  .data2	0x0800,	trp,	0x0900,	trc,	0x0A00,	trp,	0x0B00,	trp
+  .data2	0x0C00,	trp,	0x0D00,	trp,	0x0E00,	trp,	0x0F00,	trp
+***************
+*** 87,93 ****
+  .data2	0x3400,	non,	0x3500,	non,	0x3600,	non,	0x3700,	non
+  .data2	0x3800,	non,	0x3900,	non,	0x3A00,	non,	0x3B00,	non
+  .data2	0x3C00,	non,	0x3D00,	non,	0x3E00,	non,	0x3F00,	non
+! .data2	0x0000,	pia,	0x0100,	iob,	0x0200,	iob,	0x0300,	iob
+  .data2	0x0300,	tim,	0x0200,	clk,	0,	acia,	0,	dma
+  .data2	0x0100,	tim,	0x0300,	sia,	0x0200,	sia,	0x0100,	sia
+  .data2	0x0000,	sia,	0x0000,	tim,	0x0600,	iob,	0x0700,	iob
+--- 89,95 ----
+  .data2	0x3400,	non,	0x3500,	non,	0x3600,	non,	0x3700,	non
+  .data2	0x3800,	non,	0x3900,	non,	0x3A00,	non,	0x3B00,	non
+  .data2	0x3C00,	non,	0x3D00,	non,	0x3E00,	non,	0x3F00,	non
+! .data2	0x4000,	acia,	0x4100,	clk,	0x4200,	non,	0x4300,	non
+  .data2	0x0300,	tim,	0x0200,	clk,	0,	acia,	0,	dma
+  .data2	0x0100,	tim,	0x0300,	sia,	0x0200,	sia,	0x0100,	sia
+  .data2	0x0000,	sia,	0x0000,	tim,	0x0600,	iob,	0x0700,	iob
+***************
+*** 148,153 ****
+--- 150,170 ----
+  !	reset
+  	move.w	#0x2700,sr
+  	move.l  #k_stktop,sp	
++ ! An MC68010 exception frame ends in a format word: a trap pushes 8
++ ! bytes there, 6 on an MC68000.
++ 	move.l	0xBC,a0			! TRAP #15
++ 	move.l	#frame,0xBC
++ 	move.l	sp,a1
++ 	trap	#15
++ frame:
++ 	move.l	a1,d0
++ 	sub.l	sp,d0
++ 	move.l	#k_stktop,sp
++ 	move.l	a0,0xBC
++ 	cmp.l	#8,d0
++ 	bne	m68000
++ 	move.w	#1,_m68010
++ m68000:
+  !	move.l	#_end,d0
+  !	move.l	#_edata,a0
+  !	bra	L2
+***************
+*** 163,168 ****
+--- 180,187 ----
+  ! The vector handlers for synchronous traps. save full context.
+  !
+  err:
++ 	tst.w	_m68010
++ 	bne	trp		! the 68010 state follows the format word
+  	add.l	#8,sp		! remove extra context
+  trp:
+  	bsr	save
+***************
+*** 203,213 ****
+  	move.l	#_timint,a0
+  	bsr	async
+  clk:
+- 	sub.w	#1,clkcnt
+- 	beq	cont
+- 	rte
+- cont:
+- 	move.w	#4,clkcnt
+  	movem.l	FREEREGS,-(sp)
+  	move.l	#_clock_handler,a0
+  	bsr	async
+--- 222,227 ----
+***************
+*** 276,282 ****
+  	movem.l	d0-d7/a0-a5,(a6)
+  	move.l	(sp)+,sava6(a6)		! a6
+  	lea	10(sp),a1
+! 	btst	#5,4(sp)		! test old S-bit
+  	bne	L5			! jump if S-bit on
+  	move.l	usp,a1
+  L5:	move.l	a1,savsp(a6)		! old sp: usp or ksp
+--- 290,302 ----
+  	movem.l	d0-d7/a0-a5,(a6)
+  	move.l	(sp)+,sava6(a6)		! a6
+  	lea	10(sp),a1
+! 	tst.w	_m68010
+! 	beq	L5a
+! 	add.l	#2,a1			! format word
+! 	btst	#7,10(sp)		! format 8: bus or address error
+! 	beq	L5a
+! 	lea	50(a1),a1		! its internal state
+! L5a:	btst	#5,4(sp)		! test old S-bit
+  	bne	L5			! jump if S-bit on
+  	move.l	usp,a1
+  L5:	move.l	a1,savsp(a6)		! old sp: usp or ksp
+***************
+*** 285,291 ****
+  	move.l	(sp)+,a1		! return address
+  	move.w	(sp)+,savsr(a6)		! sr
+  	move.l	(sp)+,savpc(a6)		! pc
+! 	add.b	#1,_k_reenter		! from -1 if not reentering
+  	jmp	(a1)
+  
+  restart:
+--- 305,317 ----
+  	move.l	(sp)+,a1		! return address
+  	move.w	(sp)+,savsr(a6)		! sr
+  	move.l	(sp)+,savpc(a6)		! pc
+! 	tst.w	_m68010
+! 	beq	L5c
+! 	btst	#7,(sp)			! format 8?
+! 	beq	L5b
+! 	lea	50(sp),sp
+! L5b:	add.l	#2,sp			! format word
+! L5c:	add.b	#1,_k_reenter		! from -1 if not reentering
+  	jmp	(a1)
+  
+  restart:
+***************
+*** 310,316 ****
+  	move.l	a0,usp
+  	bra	L7
+  L6:	move.l	a0,sp
+! L7:	move.l	savpc(a6),-(sp)		! pc
+  	move.w	savsr(a6),-(sp)		! sr
+  	movem.l	(a6),d0-d7/a0-a6
+  	rte
+--- 336,345 ----
+  	move.l	a0,usp
+  	bra	L7
+  L6:	move.l	a0,sp
+! L7:	tst.w	_m68010
+! 	beq	L8
+! 	clr.w	-(sp)			! format 0
+! L8:	move.l	savpc(a6),-(sp)		! pc
+  	move.w	savsr(a6),-(sp)		! sr
+  	movem.l	(a6),d0-d7/a0-a6
+  	rte
+***************
+*** 333,351 ****
+  
+  _sizes:
+  	.data2	0x526F,0,0,0,0,0,0,0
+  conf:
+  	.extern	_proc
+  	.data4	_proc
+- 	.extern	_keynorm
+- 	.data4	_keynorm
+- 	.extern	_keyshft
+- 	.data4	_keyshft
+- 	.extern	_keycaps
+- 	.data4	_keycaps
+- 	.extern	_font8
+- 	.data4	_font8
+- 	.extern	_font16
+- 	.data4	_font16
+  	.data4	0
+  
+  clkcnt: .data2  4
+--- 362,372 ----
+  
+  _sizes:
+  	.data2	0x526F,0,0,0,0,0,0,0
++ _m68010:
++ 	.data2	0
+  conf:
+  	.extern	_proc
+  	.data4	_proc
+  	.data4	0
+  
+  clkcnt: .data2  4
+*** system.c
+--- system.c
+***************
+*** 851,857 ****
+   *				do_gboot				    *
+   *==========================================================================*/
+  PUBLIC struct bparam_s boot_parameters = {	/* overwritten if new boot */
+!   DROOTDEV, DRAMIMAGEDEV, DRAMSIZE, DSCANCODE, DPROCESSOR,
+  };
+  
+  PRIVATE int do_gboot(m_ptr)
+--- 851,857 ----
+   *				do_gboot				    *
+   *==========================================================================*/
+  PUBLIC struct bparam_s boot_parameters = {	/* overwritten if new boot */
+!   DEV_HD0 + 0, DEV_HD0 + 0, 0, DSCANCODE, DPROCESSOR,	/* drive A */
+  };
+  
+  PRIVATE int do_gboot(m_ptr)
+*** tty.h
+--- tty.h
+***************
+*** 6,12 ****
+  #define OPERATOR        (-1)	/* handle CTRL-ALT-PFX sequences */
+  #endif
+  
+! #define	NR_RS_LINES	   1	/* how many rs232 terminals can system handle*/
+  #define TTY_IN_BYTES    1000	/* input queue size */
+  #define TTY_RAM_WORDS    320	/* ram buffer size */
+  #define TTY_BUF_SIZE     256	/* unit for copying to/from queues */
+--- 6,12 ----
+  #define OPERATOR        (-1)	/* handle CTRL-ALT-PFX sequences */
+  #endif
+  
+! #define	NR_RS_LINES	   0	/* how many rs232 terminals can system handle*/
+  #define TTY_IN_BYTES    1000	/* input queue size */
+  #define TTY_RAM_WORDS    320	/* ram buffer size */
+  #define TTY_BUF_SIZE     256	/* unit for copying to/from queues */
+***************
+*** 17,25 ****
+  #define MAX_OVERRUN      500	/* size of overrun input buffer */
+  #define MAX_ESC_PARMS      2	/* number of escape sequence params allowed */
+  
+! #define ERASE_CHAR      '\b'	/* default erase character */
+! #define KILL_CHAR        '@'	/* default kill character */
+! #define INTR_CHAR (char)0177	/* default interrupt character */
+  #define QUIT_CHAR (char) 034	/* default quit character */
+  #define XOFF_CHAR (char) 023	/* default x-off character (CTRL-S) */
+  #define XON_CHAR  (char) 021	/* default x-on character (CTRL-Q) */
+--- 17,25 ----
+  #define MAX_OVERRUN      500	/* size of overrun input buffer */
+  #define MAX_ESC_PARMS      2	/* number of escape sequence params allowed */
+  
+! #define ERASE_CHAR (char)0177	/* default erase character */
+! #define KILL_CHAR  (char) 025	/* default kill character */
+! #define INTR_CHAR  (char) 003	/* default interrupt character */
+  #define QUIT_CHAR (char) 034	/* default quit character */
+  #define XOFF_CHAR (char) 023	/* default x-off character (CTRL-S) */
+  #define XON_CHAR  (char) 021	/* default x-on character (CTRL-Q) */
