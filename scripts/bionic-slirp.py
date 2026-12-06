@@ -388,8 +388,11 @@ class Bridge:
             return
         self.slirp_mac = frame[6:12]
         kind = struct.unpack('!H', frame[12:14])[0]
-        if kind == ETH_P_IP:
-            self.slip_send(frame[14:])
+        if kind == ETH_P_IP and len(frame) >= 34:
+            # Without the padding of a short frame, which Minix takes
+            # as the packet's.
+            size = struct.unpack('!H', frame[16:18])[0]
+            self.slip_send(frame[14:14 + size])
         elif kind == ETH_P_ARP and len(frame) >= 42 and frame[20:22] == b'\0\1':
             arp = frame[14:42]
             reply = (arp[:6] + b'\0\2' + GUEST_MAC + arp[24:28] +

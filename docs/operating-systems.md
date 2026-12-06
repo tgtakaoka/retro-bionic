@@ -19,6 +19,8 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#cpm-86-on-the-8086">CP/M-86 1.1</a></td><td>P8086, D8087</td><td><code>i8086/cpm86.hex</code></td><td>A: and B:, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/cpm86_80c88.cast">80C88</a></td></tr>
 <tr><td><a href="#ms-dos-20-on-the-8086">MS-DOS 2.0</a></td><td>P8086, D8087</td><td><code>i8086/msdos200.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c86.cast">80C86</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos200_80c88.cast">80C88</a></td></tr>
 <tr><td><a href="#ms-dos-211-assembled-on-the-board">MS-DOS 2.11</a>, built on the board</td><td>P8086, D8087</td><td><code>i8086/msdos211.hex</code></td><td>A: and B: floppies, C: hard disk, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c86_8087.cast">80C86 and 8087</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/msdos211_80c88.cast">80C88</a></td></tr>
+<tr><td><a href="#minix-204-on-the-8086">Minix 2.0.4</a></td><td>P8086, D8087</td><td><code>i8086/minix2.hex</code></td><td>C: and D: hard disks, sector disk at 50H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/minix2_80c86.cast">80C86</a></td></tr>
+<tr><td><a href="#minix-on-the-network">Minix 2.0.4 on the network</a></td><td>P8086, D8087</td><td><code>i8086/minix2.hex</code></td><td>C: hard disk, sector disk at 50H; tty00 on USART2</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8086/minix2_net_80c86.cast">SLIP</a></td></tr>
 <tr><td><a href="#cpm-68k-on-the-68000">CP/M-68K 1.3</a></td><td>MC68000P, MC68000FN, MC68008P, MC68008FN, MC68010P, MC68010FN</td><td><code>mc68000/cpm68k.s19</code></td><td>A: and B:, sector disk at FFFFE0H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68000p.cast">MC68000P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/cpm68k_mc68010p.cast">MC68010P</a></td></tr>
 <tr><td><a href="#minix-15-on-the-68000">Minix 1.5</a>, built for the board</td><td>MC68000P, MC68000FN, MC68010P, MC68010FN</td><td><code>mc68000/minix15.s19</code></td><td>A: and B:, 32 MB each, sector disk at FFFFE0H; tick at FFFFE8H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_mc68000p.cast">MC68000P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_mc68010p.cast">MC68010P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_build_mc68000p.cast">build</a></td></tr>
 <tr><td rowspan="2"><a href="#cpm-8000-on-the-z8002">CP/M-8000 1.1</a></td><td>Z8002</td><td><code>z8002/cpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/cpm8000.cast">Z8002</a></td></tr>
@@ -156,6 +158,43 @@ build, and makes `msdos211.hex` and its disks. C: also has MASM, LINK and Micros
 5.10; B: has `fmandel.c` and `imandel.c`. `MSC` sets the compiler's paths, then
 `CL FMANDEL.C` on B: builds `FMANDEL.EXE`, which uses an 8087 when the board has one.
 `COUNTRY=081` in CONFIG.SYS gives Japan's date format, `044` the UK's.
+
+## Minix 2.0.4 on the 8086
+
+Minix 2.0.4's 16-bit kernel, under Prentice Hall's BSD licence, runs in real mode on the
+PC BIOS as on a PC/XT, and the hard disk boots the PC's way: the BIOS reads Minix's
+masterboot, which reads the root partition's boot block, which loads the boot monitor
+`/boot`, which loads the kernel image `/minix`. The board's drivers are in
+[`samples/i8086/minix2`](../samples/i8086/minix2): a console on the USART in place of the
+PC's screen and keyboard, and the clock on the debugger's timer at 60 Hz; the boot monitor
+polls for keys instead of waiting with HLT, at which the debugger ends a run. The disks go
+through the BIOS's INT 13H (`c0=bios`); the kernel has no other driver. The patch and the
+console driver carry Minix's licence, [`LICENSE`](../samples/i8086/minix2/LICENSE).
+
+`make minix2-dsk` in `samples/i8086` downloads the distribution
+(`debugger/i8086/tools/minix2-fetch.py`) and builds it on the host with Minix's own
+compiler: `debugger/i8086/tools/minix2-run.py` runs Minix's 8086 programs (`sh`, `make`,
+ACK's `cc`, `installboot`) on unicorn, with their system calls served by the host. It makes
+`minix2.hex`, the BIOS; `minix2c.dsk`, a 32 MB hard disk, as C:, with root on partition 0
+and `/usr` on 1, the system's sources included; and `minix2d.dsk`, a user disk with
+`imandel.c`, as D:. The boot asks the date as MMDDYYhhmmss, the board having no clock chip,
+and comes up multi-user; root has no password, and `mount /dev/c0d1p0 /mnt` mounts D:. Real
+mode cannot return to the boot monitor, so `shutdown -h now` halts the CPU. The board's
+RAM goes on past the PC's 640K, so the monitor's `memory` gives Minix A0000H-EFFFFH too.
+
+### Minix on the network
+
+The boot monitor's `n` starts Minix with `servers=inet`, its TCP/IP server, on a pseudo IP
+network (`/etc/inet.conf`). `/etc/rc.net` runs `slip` on `/dev/tty00`, the second USART on
+the Teensy's third USB serial, as Minix 10.211.0.2, sets the clock with `rdate` and starts
+`in.telnetd`. On the host, `scripts/bionic-slirp.py` joins the line to the network through
+libslirp, as for 2.11BSD: it is the gateway 10.211.0.1 and the name server 10.211.0.3, and
+its port 2323 is Minix's telnet. `login` takes root's empty password on the console only;
+over telnet, Tanenbaum's account `ast` logs in with the password `obsolete`. Minix's
+`nonamed` serves names from `/etc/hosts` and asks 10.211.0.3 for the rest. `host` wants a
+fully qualified name with a trailing dot, as in `host freechess.org.`: it tries the
+board's domain `by.minix` first, and gives up on that name server's answer, which is not
+authoritative.
 
 ## CP/M-68K on the 68000
 
