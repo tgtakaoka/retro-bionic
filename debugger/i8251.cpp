@@ -4,7 +4,7 @@
 namespace debugger {
 
 const char *I8251::name() const {
-    return "USART";
+    return _name;
 }
 
 const char *I8251::description() const {
@@ -31,8 +31,11 @@ void I8251::resetUart() {
 
 void I8251::loopUart() {
     if (rxEnabled()) {
-        if (Console.available() > 0 && rtsEnabled()) {
-            _rxData = Console.read();
+        // A line's next character waits on the USB until the last is
+        // read, so the host waits instead of overrunning it.
+        Stream &in = _line ? *_line : Console;
+        if (in.available() > 0 && rtsEnabled() && !(_line && rxReady())) {
+            _rxData = in.read();
             if (rxReady())
                 _status |= ST_OE_bm;
             _status |= ST_RxRDY_bm;
@@ -46,8 +49,13 @@ void I8251::loopUart() {
             _status |= ST_TxEMPTY_bm;
             assertTxIntr();
         }
-        if (Console.availableForWrite() > 0 && !txReady()) {
-            consoleWrite(_txData);
+        Stream &out = _line ? *_line : Console;
+        if (out.availableForWrite() > 0 && !txReady()) {
+            if (_line) {
+                _line->write(_txData);
+            } else {
+                consoleWrite(_txData);
+            }
             _status |= ST_TxRDY_bm;
             _txDone = true;     // defer Tx interrupt
         }

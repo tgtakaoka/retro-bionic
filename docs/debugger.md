@@ -129,6 +129,10 @@ alone; a reset clears only the device's own registers and pending interrupts.
 
 - **MC6850 ACIA** — `debugger/mc6850.cpp`
 - **i8251 USART** — `debugger/i8251.cpp`
+- **USART2** (8086 family) — a second i8251 at 48H on the Teensy's third USB serial,
+  its Rx and Tx interrupt types at +2 and +3 as the console USART's: Minix's SLIP line.
+  As on the DL11B, a character is taken from the USB only once the program has read the
+  last.
 - **DL11** (DCT11, DCJ11) — `debugger/pdp11/dl11.cpp`: the console at 177560, its
   vectors being the Rx and Tx interrupt names. `I DL11 177` masks each character to 7
   bits, as a console terminal's line was: Unix sends each character with a parity
@@ -188,8 +192,10 @@ alone; a reset clears only the device's own registers and pending interrupts.
   written blocks go to the card when the CPU stops, on `O sync` or at an unmount.
 - **Timer** (8086 family) — `debugger/i8086/timer.cpp`: `TIMER`, the PC's 18.2 Hz
   tick on four ports from 58H: CTRL (+0) bit 0 starts it, TYPE (+1) is the interrupt
-  type it raises INTR with, a write to EOI (+2) acknowledges a tick. `I -TIMER` turns
-  it off and `I TIMER` on. The PC BIOS (`samples/i8086/rombios.asm`) runs it as INT 8.
+  type it raises INTR with, a write to EOI (+2) acknowledges a tick, and RATE (+3) sets
+  the ticks a second, 0 the PC's 18.2 Hz, which reset restores. `I -TIMER` turns it off
+  and `I TIMER` on. The PC BIOS (`samples/i8086/rombios.asm`) runs it as INT 8, and
+  Minix at 60 Hz.
 - **8087 INT** (D8087 board) — `debugger/i8086/devs_d8087.cpp`: `NPX`, disabled at
   power-up, `I NPX` turns it on and `I -NPX` off. While the 8087 holds INT high it requests
   interrupt type 2 by default, which raises NMI and stops the run in the debugger;
