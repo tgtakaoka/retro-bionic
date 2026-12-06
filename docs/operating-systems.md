@@ -23,8 +23,8 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#minix-15-on-the-68000">Minix 1.5</a>, built for the board</td><td>MC68000P, MC68000FN, MC68010P, MC68010FN</td><td><code>mc68000/minix15.s19</code></td><td>A: and B:, 32 MB each, sector disk at FFFFE0H; tick at FFFFE8H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_mc68000p.cast">MC68000P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_mc68010p.cast">MC68010P</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc68000/minix15_build_mc68000p.cast">build</a></td></tr>
 <tr><td rowspan="2"><a href="#cpm-8000-on-the-z8002">CP/M-8000 1.1</a></td><td>Z8002</td><td><code>z8002/cpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/cpm8000.cast">Z8002</a></td></tr>
 <tr><td>Z8001</td><td><code>z8001/cpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/cpm8000.cast">Z8001</a></td></tr>
-<tr><td rowspan="2"><a href="#cpm-8000-12-from-source">CP/M-8000 1.2</a>, built on the board</td><td>Z8002</td><td><code>z8002/pcpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000.cast">Z8002</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000_build.cast">build</a></td></tr>
-<tr><td>Z8001</td><td><code>z8001/pcpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000.cast">Z8001</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000_build.cast">build</a></td></tr>
+<tr><td rowspan="2"><a href="#cpm-8000-12-from-source">CP/M-8000 1.2</a>, built on the board</td><td>Z8002</td><td><code>z8002/pcpm8002.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/pcpm8000.cast">Z8002</a></td></tr>
+<tr><td>Z8001</td><td><code>z8001/pcpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000.cast">Z8001</a></td></tr>
 <tr><td rowspan="2"><a href="#nitros-9-on-the-6809">NitrOS-9 Level 1</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast">MC6809</a></td></tr>
 <tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast">HD6309</a></td></tr>
 <tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
@@ -226,11 +226,12 @@ emulator, so `fmandel.c` builds the same way. DDT does not fit in the TPA.
 
 ### CP/M-8000 1.2 from source
 
-`z8002/pcpm8002.hex` is CP/M-8000 1.2: DRI's 1983 P-CP/M-Z8K sources,
-[8k0583.zip](http://www.cpm.z80.de/download/8k0583.zip), with the Z8002 glue of Kontron's
-port, compiled on the board with the same BIOS. With the Z8002's bench locked, or the only
-one on USB, `make pcpm8000-dsk` boots 1.1 on a build disk, compiles there, checks the
-objects against the known build, and links the kernel. Its A: and B: are 1.1's.
+`z8002/pcpm8002.hex`, the same cold boot, loads CP/M-8000 1.2: DRI's 1983 P-CP/M-Z8K
+sources, [8k0583.zip](http://www.cpm.z80.de/download/8k0583.zip), with the Z8002 glue of
+Kontron's port, compiled on the board with the same BIOS. With the Z8002's bench locked,
+or the only one on USB, `make pcpm8000-dsk` boots 1.1 on a build disk, compiles there,
+checks the objects against the known build, and links the kernel as A:'s `CPM.SYS`. Its
+A: and B: are otherwise 1.1's.
 
 ## CP/M-8000 on the Z8001
 
@@ -244,7 +245,7 @@ program.
 
 ### CP/M-8000 1.2 on the Z8001
 
-`z8001/pcpm8001.hex` is the 1.2 kernel built as on the Z8002, with the M20's Z8001 glue:
+`z8001/pcpm8001.hex` loads the 1.2 kernel built as on the Z8002, with the M20's Z8001 glue:
 `make pcpm8000-dsk` in `samples/z8001`, with the Z8001's bench locked.
 
 ## NitrOS-9 on the 6809

@@ -1,0 +1,310 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; The cold boot of CP/M-8000 1.2, built on the board: loads A:'s CPM.SYS.
+          0 :                            include "cpm8000boot.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; CP/M-8000's cold boot on the Z8001, which U or L loads: reads A:'s
+(1)       0 :                    ;;; CPM.SYS, the PSA, the BIOS and the kernel, to where they run in
+(1)       0 :                    ;;; segment 0 and enters the system as a reset does, by the PSA's reset
+(1)       0 :                    ;;; entry. It runs nonsegmented, above the system.
+(1)       0 :                            cpu     z8002
+(1)       0 :                            include "cpm8000.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; CP/M-8000 1.1 on the Z8001: where everything sits, shared by
+(2)       0 :                    ;;; cpm8000bios.asm and the Makefile's link. DRI released 1.1 for the
+(2)       0 :                    ;;; Olivetti M20, a Z8001, and this follows its memory: the system in
+(2)       0 :                    ;;; one segment, running nonsegmented, and each program in a segment of
+(2)       0 :                    ;;; its own.
+(2)       0 :                            include "z8001.inc"
+(3)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(3)       0 :                    ;;; Z8001. A sample says `cpu z8001` for segmented code, its addresses
+(3)       0 :                    ;;; seg<<16|off written <<seg>>off, or `cpu z8002` for code that runs
+(3)       0 :                    ;;; nonsegmented, its addresses offsets in the PC's segment.
+(3)       0 :
+(3)       0 :                    ;;; Reset reads the FCW at 0002H, then the PC's segment at 0004H and its
+(3)       0 :                    ;;; offset at 0006H, the reset entry of a Program Status Area at 0000H in
+(3)       0 :                    ;;; segment 0.
+(3)       0 : =0                 ORG_RESET:      equ     0000H
+(3)       0 :                    ;;; Program Status Area offsets: a reserved word, an FCW, then a PC's
+(3)       0 :                    ;;; segment and offset.
+(3)       0 : =8                 PSA_EPA:        equ     08H     ; extended instruction trap
+(3)       0 : =10                PSA_PRIV:       equ     10H     ; privileged instruction trap
+(3)       0 : =18                PSA_SC:         equ     18H     ; system call
+(3)       0 : =20                PSA_SEGT:       equ     20H     ; segment trap
+(3)       0 : =28                PSA_NMI:        equ     28H     ; non-maskable interrupt
+(3)       0 : =30                PSA_NVI:        equ     30H     ; non-vectored interrupt
+(3)       0 : =38                PSA_VI:         equ     38H     ; vectored interrupt: the FCW, then a PC
+(3)       0 :                                                    ; for each even identifier from 3CH, the
+(3)       0 :                                                    ; one for identifier n at PSA_VI+4+2*n
+(3)       0 :                    ;;; Flag and Control Word
+(3)       0 : =8000              FCW_SEG:        equ     8000H   ; segmented mode
+(3)       0 : =4000              FCW_SN:         equ     4000H   ; system mode
+(3)       0 : =2000              FCW_EPA:        equ     2000H   ; extended processor architecture
+(3)       0 : =1000              FCW_VIE:        equ     1000H   ; vectored interrupt enable
+(3)       0 : =800               FCW_NVIE:       equ     0800H   ; non-vectored interrupt enable
+(3)       0 :
+(3)       0 :                    ;;; Where the segmented samples live, each in a segment of its own.
+(3)       0 : =10000             CODE:           equ     010000H ; code, segment 1
+(3)       0 : =100               CODE_SEG:       equ     0100H   ; its segment word: the number in bits 14-8
+(3)       0 : =20000             SEGDATA:        equ     020000H ; their DATA: queues and variables, segment 2
+(3)       0 : =3001000           STACK:          equ     03001000H ; RR14: segment 3, offset 1000H
+(3)       0 :                    ;;; The normal mode stack, NSPSEG and NSPOFF: segment 4, offset 1000H.
+(3)       0 : =400               USTACK_SEG:     equ     0400H
+(3)       0 : =1000              USTACK_OFF:     equ     1000H
+(3)       0 :
+(3)       0 :                    ;;; SC #SC_EXIT hands control back to the debugger, as a breakpoint does.
+(3)       0 : =FF                SC_EXIT:        equ     0FFH
+(2)       0 :
+(2)       0 :                    ;;; The system segment, 0: the Program Status Area at 0000H, whose first
+(2)       0 :                    ;;; entry is the reset's, the BIOS, then the kernel, CCP and BDOS as DRI
+(2)       0 :                    ;;; linked them with its commons linked after it at SYSTEM by
+(2)       0 :                    ;;; xout-link.py, and the system stack at the top.
+(2)       0 : =0                 PSA:            equ     0000H
+(2)       0 :                    ;;; Through the vectored interrupts' table, identifiers 0 to 30.
+(2)       0 : =80                PSA_SIZE:       equ     80H
+(2)       0 : =100               BIOS_ORG:       equ     0100H
+(2)       0 : =2000              SYSTEM:         equ     2000H
+(2)       0 : =FFFE              SYSSTK:         equ     0FFFEH
+(2)       0 :                    ;;; The debugger's sector disk, 10H above the USART.
+(2)       0 : =150               DISK:           equ     150H
+(2)       0 :
+(2)       0 :                    ;;; Where programs run, each segment's number in bits 14-8 of a long
+(2)       0 :                    ;;; address's high word, as the memory region table hands them out: a
+(2)       0 :                    ;;; merged program in 0AH; a split one's code and data both at 8, whose
+(2)       0 :                    ;;; instruction space the debugger keeps in 0BH, the segment the loader
+(2)       0 :                    ;;; writes the code through; DDT in 9.
+(2)       0 : =A00               SEG_MERGED:     equ     0A00H
+(2)       0 : =800               SEG_SPLIT:      equ     0800H
+(2)       0 : =B00               SEG_ISPACE:     equ     0B00H
+(2)       0 : =900               SEG_DDT:        equ     0900H
+(2)       0 :
+(2)       0 :                    ;;; System call numbers: SC #n.
+(2)       0 : =1                 MEM_SC:         equ     1       ; memory management and context switch
+(2)       0 : =2                 BDOS_SC:        equ     2
+(2)       0 : =3                 BIOS_SC:        equ     3
+(2)       0 :                    ;;; The exception vector the BIOS keeps: 48 longs, traps 0-31 and system
+(2)       0 :                    ;;; calls 0-15 as 32-47, numbered as CP/M-68K's.
+(2)       0 : =30                NTRAPS:         equ     48
+(2)       0 : =20                SC0TRAP:        equ     32
+(2)       0 : =1                 EPUTRAP:        equ     1
+(2)       0 : =2                 SEGTRAP:        equ     2
+(2)       0 : =8                 PITRAP:         equ     8
+(2)       0 : =0                 NMITRAP:        equ     0
+(2)       0 :
+(2)       0 :                    ;;; The trap frame the dispatcher builds on the system stack, the M20's,
+(2)       0 :                    ;;; which DRI's kernel reads: R0-R13, the normal R14 and R15, then what
+(2)       0 :                    ;;; the CPU pushed, the SC identifier, FCW and PC's segment and offset.
+(2)       0 :                    ;;; A handler is called segmented, with CO bytes of return address on
+(2)       0 :                    ;;; top, and sees each CO higher. A program's startup context, which
+(2)       0 :                    ;;; xfer copies over the frame, has the same layout.
+(2)       0 : =0                 FR_R0:          equ     0
+(2)       0 : =C                 FR_R6:          equ     12
+(2)       0 : =E                 FR_R7:          equ     14
+(2)       0 : =1C                FR_NR14:        equ     28
+(2)       0 : =1E                FR_NR15:        equ     30
+(2)       0 : =20                FR_ID:          equ     32
+(2)       0 : =22                FR_FCW:         equ     34
+(2)       0 : =24                FR_PCSEG:       equ     36
+(2)       0 : =26                FR_PC:          equ     38
+(2)       0 : =28                FRAME:          equ     40
+(2)       0 : =4                 CO:             equ     4
+(2)       0 :
+(2)       0 :                    ;;; The SPLIT device's control port: on, a normal-mode program fetch in
+(2)       0 :                    ;;; segment 8 reads segment 0BH, the M20's instruction space.
+(2)       0 : =160               SPLIT_CTRL:     equ     160H
+(2)       0 : =1                 SPLIT_ON:       equ     1
+(1)       0 :
+(1)       0 : =F000              BOOT:           equ     0F000H
+(1)       0 : =0                 SYS_BASE:       equ     PSA
+(1)       0 : =EF00              SYS_END:        equ     BOOT-100H       ; the stack below the cold boot
+(1)       0 :
+(1)       0 :                    ;;; The reset entry, in segment 0, nonsegmented; the debugger serves the
+(1)       0 :                    ;;; FCW itself. CPM.SYS's PSA replaces it.
+(1)       0 :                            org     ORG_RESET
+(1)       0 : 0000                       word    0
+(1)       2 : 4000                       word    FCW_SN
+(1)       4 : 0000                       word    0
+(1)       6 : F000                       word    boot
+(1)       8 :
+(1)    F000 :                            org     BOOT
+(1)    F000 :                    boot:
+(1)    F000 : 210F F000                  ld      r15, #BOOT
+(1)    F004 : 5F00 F020                  call    load_system
+(1)    F008 : EE0A                       jr      nz, boot_fail
+(1)    F00A : 6100 0002                  ld      r0, ORG_RESET+2         ; the reset entry's FCW
+(1)    F00E : 6F00 F150                  ld      reset_ps, r0
+(1)    F012 : 6100 0006                  ld      r0, ORG_RESET+6         ; and PC offset, in segment 0
+(1)    F016 : 6F00 F152                  ld      reset_ps+2, r0
+(1)    F01A : 7900 F150                  ldps    reset_ps
+(1)    F01E :                    boot_fail:
+(1)    F01E : 7A00                       halt
+(1)    F020 :                            include "../z8002/cpm8000load.inc"
+(2)    F020 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    F020 :                    ;;; Loads A:'s CPM.SYS, as DRI's CPMLDR would: finds user 0's CPM.SYS in
+(2)    F020 :                    ;;; the directory of A:, an hd8 disk, and copies its x.out segment to
+(2)    F020 :                    ;;; SYS_BASE, below SYS_END. Z when it is there, NZ when A: has no hd8
+(2)    F020 :                    ;;; image or no CPM.SYS, or a disk read failed, or CPM.SYS is not an
+(2)    F020 :                    ;;; executable x.out of one segment that fits. Nonsegmented code, in
+(2)    F020 :                    ;;; segment 0 on a Z8001; the disk's DMA reaches the system segment.
+(2)    F020 :
+(2)    F020 :                            include "../i8080/sector_disk.inc"
+(3)    F020 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(3)    F020 :
+(3)    F020 :                    ;;; The debugger's paravirtual sector disk (debugger/sector_disk.h).
+(3)    F020 :                    ;;; DISK is its base port.
+(3)    F020 : =150               DISK_DRIVE:     equ     DISK+0  ; 0-3
+(3)    F020 : =151               DISK_TRACK:     equ     DISK+1  ; 0-76
+(3)    F020 : =152               DISK_SECTOR:    equ     DISK+2  ; 1-26, physical
+(3)    F020 : =153               DISK_DMAL:      equ     DISK+3  ; DMA address, low byte
+(3)    F020 : =154               DISK_DMAH:      equ     DISK+4  ; high byte
+(3)    F020 : =155               DISK_COMMAND:   equ     DISK+5  ; write a command, read its status
+(3)    F020 : =156               DISK_MOUNTED:   equ     DISK+6  ; bit n: drive n has its image
+(3)    F020 : =157               DISK_DMAX:      equ     DISK+7  ; DMA address bits 16-23
+(3)    F020 : =1                 CMD_READ:       equ     1
+(3)    F020 : =2                 CMD_WRITE:      equ     2
+(2)    F020 :                    ;;; hd8: 2 system tracks, then the directory, which fills track 2, 256
+(2)    F020 :                    ;;; sectors of 128 bytes a track from 0, and 8K blocks, 4 a track, which
+(2)    F020 :                    ;;; a directory entry lists as 16-bit numbers, 8 of them.
+(2)    F020 : =1                 HD8_FORMAT:     equ     1       ; DRIVE's bits 4-7
+(2)    F020 : =2                 HD8_OFF:        equ     2
+(2)    F020 : =40                BLOCK_RECORDS:  equ     64
+(2)    F020 :                    ;;; A directory entry: user, name, type, EX, S1, S2, RC, the blocks.
+(2)    F020 : =C                 DIR_EX:         equ     12
+(2)    F020 : =E                 DIR_S2:         equ     14
+(2)    F020 : =F                 DIR_RC:         equ     15
+(2)    F020 : =10                DIR_BLOCKS:     equ     16
+(2)    F020 : =20                DIR_ENTRY:      equ     32
+(2)    F020 :                    ;;; An x.out header of one segment: the magic, the number of segments,
+(2)    F020 :                    ;;; three lengths, then the segment's number, type and length.
+(2)    F020 : =EE03              XOUT_MAGIC:     equ     0EE03H  ; non-segmented, executable
+(2)    F020 : =2                 XOUT_NSEG:      equ     2
+(2)    F020 : =12                XOUT_SG_LEN:    equ     18
+(2)    F020 : =14                XOUT_HEADER:    equ     20
+(2)    F020 : =1DE               MAX_RECORDS:    equ     (SYS_END-SYS_BASE+XOUT_HEADER)/128
+(2)    F020 :
+(2)    F020 :                    load_system:
+(2)    F020 : 8C88                       clrb    rl0
+(2)    F022 : 3A86 0150                  outb    DISK_DRIVE, rl0         ; A:
+(2)    F026 : 3A86 0157                  outb    DISK_DMAX, rl0          ; segment 0
+(2)    F02A : 3A84 0156                  inb     rl0, DISK_MOUNTED
+(2)    F02E : A680                       bitb    rl0, #0
+(2)    F030 : E625                       jr      z, load_fail
+(2)    F032 : 3A84 0150                  inb     rl0, DISK_DRIVE
+(2)    F036 : B281 00FC                  srlb    rl0, #4
+(2)    F03A : 0A08 0101                  cpb     rl0, #HD8_FORMAT
+(2)    F03E : EE1E                       jr      ne, load_fail
+(2)    F040 :                    ;;; The directory, a sector at a time, for an entry whose user, name and
+(2)    F040 :                    ;;; type, without attribute bits, are cpm_sys's.
+(2)    F040 : CE02                       ldb     rl6, #HD8_OFF
+(2)    F042 : 8CF8                       clrb    rl7
+(2)    F044 :                    find_sector:
+(2)    F044 : 2101 F150                  ld      r1, #dirbuf
+(2)    F048 : 5F00 F126                  call    read_record
+(2)    F04C : EE17                       jr      nz, load_fail
+(2)    F04E : 2102 F150                  ld      r2, #dirbuf
+(2)    F052 : 2103 0004                  ld      r3, #128/DIR_ENTRY
+(2)    F056 :                    find_entry:
+(2)    F056 : A124                       ld      r4, r2
+(2)    F058 : 2105 F144                  ld      r5, #cpm_sys
+(2)    F05C : 2100 000C                  ld      r0, #12
+(2)    F060 :                    find_compare:
+(2)    F060 : 2041                       ldb     rh1, @r4
+(2)    F062 : 0601 7F7F                  andb    rh1, #7FH
+(2)    F066 : 0A51                       cpb     rh1, @r5
+(2)    F068 : EE04                       jr      ne, find_next
+(2)    F06A : A940                       inc     r4, #1
+(2)    F06C : A950                       inc     r5, #1
+(2)    F06E : F088                       djnz    r0, find_compare
+(2)    F070 : E808                       jr      found
+(2)    F072 :                    find_next:
+(2)    F072 : 0102 0020                  add     r2, #DIR_ENTRY
+(2)    F076 : F391                       djnz    r3, find_entry
+(2)    F078 : A8F0                       incb    rl7, #1
+(2)    F07A : EEE4                       jr      nz, find_sector
+(2)    F07C :                    load_fail:
+(2)    F07C : C801                       ldb     rl0, #1
+(2)    F07E : 8C84                       testb   rl0                     ; NZ
+(2)    F080 : 9E08                       ret
+(2)    F082 :
+(2)    F082 :                    ;;; R9, its records: all in one entry, whose EX counts 16K extents.
+(2)    F082 :                    found:
+(2)    F082 : 4C24 000E                  testb   DIR_S2(r2)
+(2)    F086 : EEFA                       jr      nz, load_fail
+(2)    F088 : 6028 000C                  ldb     rl0, DIR_EX(r2)
+(2)    F08C : 0A08 0303                  cpb     rl0, #3
+(2)    F090 : EBF5                       jr      ugt, load_fail
+(2)    F092 : 8C08                       clrb    rh0
+(2)    F094 : B301 0007                  sll     r0, #7
+(2)    F098 : A109                       ld      r9, r0
+(2)    F09A : 6028 000F                  ldb     rl0, DIR_RC(r2)
+(2)    F09E : 8C08                       clrb    rh0
+(2)    F0A0 : 8109                       add     r9, r0
+(2)    F0A2 : E6EC                       jr      z, load_fail
+(2)    F0A4 : 0B09 01DE                  cp      r9, #MAX_RECORDS
+(2)    F0A8 : EBE9                       jr      ugt, load_fail
+(2)    F0AA :                    ;;; Each block's records in turn, the first, the header's, to recbuf,
+(2)    F0AA :                    ;;; the rest straight to where they belong.
+(2)    F0AA : A12A                       ld      r10, r2
+(2)    F0AC : 010A 0010                  add     r10, #DIR_BLOCKS
+(2)    F0B0 : 210B F1D0                  ld      r11, #recbuf
+(2)    F0B4 :                    load_block:
+(2)    F0B4 : 21A0                       ld      r0, @r10                ; little-endian
+(2)    F0B6 : AC08                       exb     rl0, rh0
+(2)    F0B8 : A9A1                       inc     r10, #2
+(2)    F0BA : A106                       ld      r6, r0
+(2)    F0BC : B361 FFFE                  srl     r6, #2
+(2)    F0C0 : 0106 0002                  add     r6, #HD8_OFF            ; RL6 its track
+(2)    F0C4 : A107                       ld      r7, r0
+(2)    F0C6 : 0707 0003                  and     r7, #3
+(2)    F0CA : B371 0006                  sll     r7, #6                  ; RL7 its first sector
+(2)    F0CE : 210D 0040                  ld      r13, #BLOCK_RECORDS
+(2)    F0D2 :                    load_record:
+(2)    F0D2 : A1B1                       ld      r1, r11
+(2)    F0D4 : 5F00 F126                  call    read_record
+(2)    F0D8 : EED1                       jr      nz, load_fail
+(2)    F0DA : 0B0B F1D0                  cp      r11, #recbuf
+(2)    F0DE : EE1C                       jr      ne, load_next
+(2)    F0E0 : 6100 F1D0                  ld      r0, recbuf
+(2)    F0E4 : 0B00 EE03                  cp      r0, #XOUT_MAGIC
+(2)    F0E8 : EEC9                       jr      ne, load_fail
+(2)    F0EA : 6100 F1D2                  ld      r0, recbuf+XOUT_NSEG
+(2)    F0EE : 0B00 0001                  cp      r0, #1
+(2)    F0F2 : EEC4                       jr      ne, load_fail
+(2)    F0F4 : A190                       ld      r0, r9                  ; the file holds the segment
+(2)    F0F6 : B301 0007                  sll     r0, #7
+(2)    F0FA : 0300 0014                  sub     r0, #XOUT_HEADER
+(2)    F0FE : 4B00 F1E2                  cp      r0, recbuf+XOUT_SG_LEN
+(2)    F102 : E7BC                       jr      ult, load_fail
+(2)    F104 : 2104 0000                  ld      r4, #SYS_BASE
+(2)    F108 : 2105 F1E4                  ld      r5, #recbuf+XOUT_HEADER
+(2)    F10C : 2100 006C                  ld      r0, #128-XOUT_HEADER
+(2)    F110 : BA51 0040                  ldirb   @r4, @r5, r0
+(2)    F114 : A14B                       ld      r11, r4
+(2)    F116 : E802                       jr      load_count
+(2)    F118 :                    load_next:
+(2)    F118 : 010B 0080                  add     r11, #128
+(2)    F11C :                    load_count:
+(2)    F11C : AB90                       dec     r9, #1
+(2)    F11E : 9E06                       ret     z
+(2)    F120 : A8F0                       incb    rl7, #1
+(2)    F122 : FDA9                       djnz    r13, load_record
+(2)    F124 : E8C7                       jr      load_block
+(2)    F126 :
+(2)    F126 :                    ;;; Reads track RL6 sector RL7 to R1. Z when it did.
+(2)    F126 :                    read_record:
+(2)    F126 : 3AE6 0151                  outb    DISK_TRACK, rl6
+(2)    F12A : 3AF6 0152                  outb    DISK_SECTOR, rl7
+(2)    F12E : 3A96 0153                  outb    DISK_DMAL, rl1
+(2)    F132 : 3A16 0154                  outb    DISK_DMAH, rh1
+(2)    F136 : C801                       ldb     rl0, #CMD_READ
+(2)    F138 : 3A86 0155                  outb    DISK_COMMAND, rl0
+(2)    F13C : 3A84 0155                  inb     rl0, DISK_COMMAND
+(2)    F140 : 8C84                       testb   rl0
+(2)    F142 : 9E08                       ret
+(2)    F144 :
+(2)    F144 :                    cpm_sys:
+(2)    F144 : 0043 504D 2020             byte    0, 'CPM     SYS'
+       F14A : 2020 2053 5953
+(2)    F150 :                            align   2
+(2)    F150 : =F150              dirbuf: equ     $
+(2)    F150 : =F1D0              recbuf: equ     dirbuf+128
+(1)    F150 : =F150              reset_ps:       equ     dirbuf

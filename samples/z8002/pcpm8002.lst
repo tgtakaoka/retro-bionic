@@ -1,0 +1,306 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; The cold boot of CP/M-8000 1.2, built on the board: loads A:'s CPM.SYS.
+          0 :                            include "cpm8000boot.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; CP/M-8000's cold boot on the Z8002, which U or L loads: reads A:'s
+(1)       0 :                    ;;; CPM.SYS, the BIOS and the kernel, to where they run and enters the
+(1)       0 :                    ;;; BIOS's cold boot. It runs in the TPA, below the system.
+(1)       0 :                            include "cpm8000.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; CP/M-8000 1.1 on the Z8002: where everything sits in the 64K, shared
+(2)       0 :                    ;;; by cpm8000bios.asm, cpm8000glue.asm and the Makefile's link.
+(2)       0 :                            include "z8002.inc"
+(3)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(3)       0 :                    ;;; Z8002
+(3)       0 :                            cpu     z8002
+(3)       0 :
+(3)       0 :                    ;;; Reset reads the FCW at 0002H and the PC at 0004H, the reset entry of
+(3)       0 :                    ;;; a Program Status Area at 0000H.
+(3)       0 : =0                 ORG_RESET:      equ     0000H
+(3)       0 :                    ;;; Program Status Area offsets: an FCW, then a PC.
+(3)       0 : =4                 PSA_EPA:        equ     04H     ; extended instruction trap
+(3)       0 : =8                 PSA_PRIV:       equ     08H     ; privileged instruction trap
+(3)       0 : =C                 PSA_SC:         equ     0CH     ; system call
+(3)       0 : =14                PSA_NMI:        equ     14H     ; non-maskable interrupt
+(3)       0 : =18                PSA_NVI:        equ     18H     ; non-vectored interrupt
+(3)       0 : =1C                PSA_VI:         equ     1CH     ; vectored interrupt: the FCW, then a PC
+(3)       0 :                                                    ; for each identifier from 1EH, the one
+(3)       0 :                                                    ; for identifier n at PSA_VI+2+2*n
+(3)       0 :                    ;;; Flag and Control Word
+(3)       0 : =4000              FCW_SN:         equ     4000H   ; system mode
+(3)       0 : =2000              FCW_EPA:        equ     2000H   ; extended processor architecture
+(3)       0 : =1000              FCW_VIE:        equ     1000H   ; vectored interrupt enable
+(3)       0 : =800               FCW_NVIE:       equ     0800H   ; non-vectored interrupt enable
+(3)       0 :
+(3)       0 :                    ;;; The data area: queues and variables.
+(3)       0 : =4000              DATA:           equ     4000H
+(3)       0 :
+(3)       0 :                    ;;; SC #SC_EXIT hands control back to the debugger, as a breakpoint does.
+(3)       0 : =FF                SC_EXIT:        equ     0FFH
+(2)       0 :
+(2)       0 :                    ;;; The TPA runs from 0: a program is linked at 0 and the loader moves
+(2)       0 :                    ;;; nothing, so the reset vector at 0004H belongs to the program once one
+(2)       0 :                    ;;; has loaded. The loader also takes the TPA for a whole 64K segment: it
+(2)       0 :                    ;;; puts the base page at 0FE00H and the program's stack below 0FD00H,
+(2)       0 :                    ;;; whatever the memory region table says, and only sizes the program by
+(2)       0 :                    ;;; it. So the BIOS comes first, the kernel, CCP and BDOS as DRI linked
+(2)       0 :                    ;;; them with its commons linked after it at SYSTEM by xout-link.py, and
+(2)       0 :                    ;;; the memory above the kernel is the program's stack.
+(2)       0 : =7400              BIOS_ORG:       equ     7400H
+(2)       0 : =8400              SYSTEM:         equ     8400H
+(2)       0 : =7400              TPA_SIZE:       equ     BIOS_ORG
+(2)       0 :                    ;;; The Program Status Area, on a 256-byte boundary: FCW and PC pairs
+(2)       0 :                    ;;; through the vectored interrupts' table, identifiers 0 to 15.
+(2)       0 : =7400              PSA:            equ     BIOS_ORG
+(2)       0 : =40                PSA_SIZE:       equ     40H
+(2)       0 :                    ;;; The system stack grows down from the kernel to the BIOS's data.
+(2)       0 : =83FE              SYSSTK:         equ     SYSTEM-2
+(2)       0 :                    ;;; The cold boot, right after the PSA, where cpm8000boot.inc enters.
+(2)       0 : =7440              COLD:           equ     PSA+PSA_SIZE
+(2)       0 :                    ;;; The debugger's sector disk, 10H above the USART.
+(2)       0 : =150               DISK:           equ     150H
+(2)       0 :
+(2)       0 :                    ;;; System call numbers: SC #n.
+(2)       0 : =1                 MEM_SC:         equ     1       ; memory management and context switch
+(2)       0 : =2                 BDOS_SC:        equ     2
+(2)       0 : =3                 BIOS_SC:        equ     3
+(2)       0 :                    ;;; The exception vector the BIOS keeps: 48 longs, traps 0-31 and system
+(2)       0 :                    ;;; calls 0-15 as 32-47, numbered as CP/M-68K's.
+(2)       0 : =30                NTRAPS:         equ     48
+(2)       0 : =20                SC0TRAP:        equ     32
+(2)       0 : =1                 EPUTRAP:        equ     1
+(2)       0 : =2                 SEGTRAP:        equ     2
+(2)       0 : =8                 PITRAP:         equ     8
+(2)       0 : =0                 NMITRAP:        equ     0
+(2)       0 :
+(2)       0 :                    ;;; The trap frame the dispatcher builds on the system stack, offsets
+(2)       0 :                    ;;; from R15 in the dispatcher; a handler, called with CO bytes of return
+(2)       0 :                    ;;; address on top, sees each CO higher. DRI's Z8002 glue (biosdefs2.z8k)
+(2)       0 :                    ;;; shares it: R0-R14, the normal R15, then what the CPU pushed, the SC
+(2)       0 :                    ;;; identifier, FCW and PC.
+(2)       0 : =0                 FR_R0:          equ     0
+(2)       0 : =C                 FR_R6:          equ     12
+(2)       0 : =E                 FR_R7:          equ     14
+(2)       0 : =1C                FR_R14:         equ     28
+(2)       0 : =1E                FR_NR15:        equ     30
+(2)       0 : =20                FR_ID:          equ     32
+(2)       0 : =22                FR_FCW:         equ     34
+(2)       0 : =24                FR_PC:          equ     36
+(2)       0 : =26                FRAME:          equ     38
+(2)       0 :                    ;;; A program's startup context (the CCP's go.c), which xfer loads: R0-R15,
+(2)       0 :                    ;;; a word it ignores, the FCW and the PC as segment and offset.
+(2)       0 : =22                CTX_FCW:        equ     34
+(2)       0 : =26                CTX_PC:         equ     38
+(2)       0 : =2                 CO:             equ     2
+(2)       0 :
+(2)       0 :                    ;;; The firmware's synthesized segments for a split instruction/data
+(2)       0 :                    ;;; program: the system (the kernel and a merged program), the running
+(2)       0 :                    ;;; program's code, and its data. A segment is the high half of the
+(2)       0 :                    ;;; EXTMEM address the debugger forms, segment<<16 | offset.
+(2)       0 : =0                 SEG_SYS:        equ     0
+(2)       0 : =1                 SEG_CODE:       equ     1
+(2)       0 : =2                 SEG_DATA:       equ     2
+(2)       0 :
+(2)       0 :                    ;;; The SPLIT device: a control port that turns the routing on for a
+(2)       0 :                    ;;; split program, and a copy engine that moves bytes across the
+(2)       0 :                    ;;; segments so the BIOS, in system mode, can load a program's code and
+(2)       0 :                    ;;; data and reach a split program's disk buffers.
+(2)       0 : =160               SPLIT:          equ     160H
+(2)       0 : =160               SPLIT_CTRL:     equ     SPLIT+0
+(2)       0 : =161               SPLIT_SRCSEG:   equ     SPLIT+1
+(2)       0 : =162               SPLIT_SRCL:     equ     SPLIT+2
+(2)       0 : =163               SPLIT_SRCH:     equ     SPLIT+3
+(2)       0 : =164               SPLIT_DSTSEG:   equ     SPLIT+4
+(2)       0 : =165               SPLIT_DSTL:     equ     SPLIT+5
+(2)       0 : =166               SPLIT_DSTH:     equ     SPLIT+6
+(2)       0 : =167               SPLIT_COUNTL:   equ     SPLIT+7
+(2)       0 : =168               SPLIT_COUNTH:   equ     SPLIT+8
+(2)       0 : =1                 SPLIT_ON:       equ     1
+(1)       0 :
+(1)       0 : =100               BOOT:           equ     0100H
+(1)       0 : =7400              SYS_BASE:       equ     BIOS_ORG
+(1)       0 : =10000             SYS_END:        equ     10000H
+(1)       0 :
+(1)       0 :                    ;;; The reset vector: the debugger serves the FCW itself. A program
+(1)       0 :                    ;;; loaded at 0 overwrites it, so load the cold boot again before R.
+(1)       0 :                            org     ORG_RESET
+(1)       0 : 0000                       word    0
+(1)       2 : 4000                       word    FCW_SN
+(1)       4 : 0100                       word    boot
+(1)       6 :
+(1)     100 :                            org     BOOT
+(1)     100 :                    boot:
+(1)     100 : 210F 0100                  ld      r15, #BOOT
+(1)     104 : 5F00 010E                  call    load_system
+(1)     108 : 5E06 7440                  jp      z, COLD
+(1)     10C : 7A00                       halt
+(1)     10E :                            include "cpm8000load.inc"
+(2)     10E :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)     10E :                    ;;; Loads A:'s CPM.SYS, as DRI's CPMLDR would: finds user 0's CPM.SYS in
+(2)     10E :                    ;;; the directory of A:, an hd8 disk, and copies its x.out segment to
+(2)     10E :                    ;;; SYS_BASE, below SYS_END. Z when it is there, NZ when A: has no hd8
+(2)     10E :                    ;;; image or no CPM.SYS, or a disk read failed, or CPM.SYS is not an
+(2)     10E :                    ;;; executable x.out of one segment that fits. Nonsegmented code, in
+(2)     10E :                    ;;; segment 0 on a Z8001; the disk's DMA reaches the system segment.
+(2)     10E :
+(2)     10E :                            include "../i8080/sector_disk.inc"
+(3)     10E :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(3)     10E :
+(3)     10E :                    ;;; The debugger's paravirtual sector disk (debugger/sector_disk.h).
+(3)     10E :                    ;;; DISK is its base port.
+(3)     10E : =150               DISK_DRIVE:     equ     DISK+0  ; 0-3
+(3)     10E : =151               DISK_TRACK:     equ     DISK+1  ; 0-76
+(3)     10E : =152               DISK_SECTOR:    equ     DISK+2  ; 1-26, physical
+(3)     10E : =153               DISK_DMAL:      equ     DISK+3  ; DMA address, low byte
+(3)     10E : =154               DISK_DMAH:      equ     DISK+4  ; high byte
+(3)     10E : =155               DISK_COMMAND:   equ     DISK+5  ; write a command, read its status
+(3)     10E : =156               DISK_MOUNTED:   equ     DISK+6  ; bit n: drive n has its image
+(3)     10E : =157               DISK_DMAX:      equ     DISK+7  ; DMA address bits 16-23
+(3)     10E : =1                 CMD_READ:       equ     1
+(3)     10E : =2                 CMD_WRITE:      equ     2
+(2)     10E :                    ;;; hd8: 2 system tracks, then the directory, which fills track 2, 256
+(2)     10E :                    ;;; sectors of 128 bytes a track from 0, and 8K blocks, 4 a track, which
+(2)     10E :                    ;;; a directory entry lists as 16-bit numbers, 8 of them.
+(2)     10E : =1                 HD8_FORMAT:     equ     1       ; DRIVE's bits 4-7
+(2)     10E : =2                 HD8_OFF:        equ     2
+(2)     10E : =40                BLOCK_RECORDS:  equ     64
+(2)     10E :                    ;;; A directory entry: user, name, type, EX, S1, S2, RC, the blocks.
+(2)     10E : =C                 DIR_EX:         equ     12
+(2)     10E : =E                 DIR_S2:         equ     14
+(2)     10E : =F                 DIR_RC:         equ     15
+(2)     10E : =10                DIR_BLOCKS:     equ     16
+(2)     10E : =20                DIR_ENTRY:      equ     32
+(2)     10E :                    ;;; An x.out header of one segment: the magic, the number of segments,
+(2)     10E :                    ;;; three lengths, then the segment's number, type and length.
+(2)     10E : =EE03              XOUT_MAGIC:     equ     0EE03H  ; non-segmented, executable
+(2)     10E : =2                 XOUT_NSEG:      equ     2
+(2)     10E : =12                XOUT_SG_LEN:    equ     18
+(2)     10E : =14                XOUT_HEADER:    equ     20
+(2)     10E : =118               MAX_RECORDS:    equ     (SYS_END-SYS_BASE+XOUT_HEADER)/128
+(2)     10E :
+(2)     10E :                    load_system:
+(2)     10E : 8C88                       clrb    rl0
+(2)     110 : 3A86 0150                  outb    DISK_DRIVE, rl0         ; A:
+(2)     114 : 3A86 0157                  outb    DISK_DMAX, rl0          ; segment 0
+(2)     118 : 3A84 0156                  inb     rl0, DISK_MOUNTED
+(2)     11C : A680                       bitb    rl0, #0
+(2)     11E : E625                       jr      z, load_fail
+(2)     120 : 3A84 0150                  inb     rl0, DISK_DRIVE
+(2)     124 : B281 00FC                  srlb    rl0, #4
+(2)     128 : 0A08 0101                  cpb     rl0, #HD8_FORMAT
+(2)     12C : EE1E                       jr      ne, load_fail
+(2)     12E :                    ;;; The directory, a sector at a time, for an entry whose user, name and
+(2)     12E :                    ;;; type, without attribute bits, are cpm_sys's.
+(2)     12E : CE02                       ldb     rl6, #HD8_OFF
+(2)     130 : 8CF8                       clrb    rl7
+(2)     132 :                    find_sector:
+(2)     132 : 2101 023E                  ld      r1, #dirbuf
+(2)     136 : 5F00 0214                  call    read_record
+(2)     13A : EE17                       jr      nz, load_fail
+(2)     13C : 2102 023E                  ld      r2, #dirbuf
+(2)     140 : 2103 0004                  ld      r3, #128/DIR_ENTRY
+(2)     144 :                    find_entry:
+(2)     144 : A124                       ld      r4, r2
+(2)     146 : 2105 0232                  ld      r5, #cpm_sys
+(2)     14A : 2100 000C                  ld      r0, #12
+(2)     14E :                    find_compare:
+(2)     14E : 2041                       ldb     rh1, @r4
+(2)     150 : 0601 7F7F                  andb    rh1, #7FH
+(2)     154 : 0A51                       cpb     rh1, @r5
+(2)     156 : EE04                       jr      ne, find_next
+(2)     158 : A940                       inc     r4, #1
+(2)     15A : A950                       inc     r5, #1
+(2)     15C : F088                       djnz    r0, find_compare
+(2)     15E : E808                       jr      found
+(2)     160 :                    find_next:
+(2)     160 : 0102 0020                  add     r2, #DIR_ENTRY
+(2)     164 : F391                       djnz    r3, find_entry
+(2)     166 : A8F0                       incb    rl7, #1
+(2)     168 : EEE4                       jr      nz, find_sector
+(2)     16A :                    load_fail:
+(2)     16A : C801                       ldb     rl0, #1
+(2)     16C : 8C84                       testb   rl0                     ; NZ
+(2)     16E : 9E08                       ret
+(2)     170 :
+(2)     170 :                    ;;; R9, its records: all in one entry, whose EX counts 16K extents.
+(2)     170 :                    found:
+(2)     170 : 4C24 000E                  testb   DIR_S2(r2)
+(2)     174 : EEFA                       jr      nz, load_fail
+(2)     176 : 6028 000C                  ldb     rl0, DIR_EX(r2)
+(2)     17A : 0A08 0303                  cpb     rl0, #3
+(2)     17E : EBF5                       jr      ugt, load_fail
+(2)     180 : 8C08                       clrb    rh0
+(2)     182 : B301 0007                  sll     r0, #7
+(2)     186 : A109                       ld      r9, r0
+(2)     188 : 6028 000F                  ldb     rl0, DIR_RC(r2)
+(2)     18C : 8C08                       clrb    rh0
+(2)     18E : 8109                       add     r9, r0
+(2)     190 : E6EC                       jr      z, load_fail
+(2)     192 : 0B09 0118                  cp      r9, #MAX_RECORDS
+(2)     196 : EBE9                       jr      ugt, load_fail
+(2)     198 :                    ;;; Each block's records in turn, the first, the header's, to recbuf,
+(2)     198 :                    ;;; the rest straight to where they belong.
+(2)     198 : A12A                       ld      r10, r2
+(2)     19A : 010A 0010                  add     r10, #DIR_BLOCKS
+(2)     19E : 210B 02BE                  ld      r11, #recbuf
+(2)     1A2 :                    load_block:
+(2)     1A2 : 21A0                       ld      r0, @r10                ; little-endian
+(2)     1A4 : AC08                       exb     rl0, rh0
+(2)     1A6 : A9A1                       inc     r10, #2
+(2)     1A8 : A106                       ld      r6, r0
+(2)     1AA : B361 FFFE                  srl     r6, #2
+(2)     1AE : 0106 0002                  add     r6, #HD8_OFF            ; RL6 its track
+(2)     1B2 : A107                       ld      r7, r0
+(2)     1B4 : 0707 0003                  and     r7, #3
+(2)     1B8 : B371 0006                  sll     r7, #6                  ; RL7 its first sector
+(2)     1BC : 210D 0040                  ld      r13, #BLOCK_RECORDS
+(2)     1C0 :                    load_record:
+(2)     1C0 : A1B1                       ld      r1, r11
+(2)     1C2 : 5F00 0214                  call    read_record
+(2)     1C6 : EED1                       jr      nz, load_fail
+(2)     1C8 : 0B0B 02BE                  cp      r11, #recbuf
+(2)     1CC : EE1C                       jr      ne, load_next
+(2)     1CE : 6100 02BE                  ld      r0, recbuf
+(2)     1D2 : 0B00 EE03                  cp      r0, #XOUT_MAGIC
+(2)     1D6 : EEC9                       jr      ne, load_fail
+(2)     1D8 : 6100 02C0                  ld      r0, recbuf+XOUT_NSEG
+(2)     1DC : 0B00 0001                  cp      r0, #1
+(2)     1E0 : EEC4                       jr      ne, load_fail
+(2)     1E2 : A190                       ld      r0, r9                  ; the file holds the segment
+(2)     1E4 : B301 0007                  sll     r0, #7
+(2)     1E8 : 0300 0014                  sub     r0, #XOUT_HEADER
+(2)     1EC : 4B00 02D0                  cp      r0, recbuf+XOUT_SG_LEN
+(2)     1F0 : E7BC                       jr      ult, load_fail
+(2)     1F2 : 2104 7400                  ld      r4, #SYS_BASE
+(2)     1F6 : 2105 02D2                  ld      r5, #recbuf+XOUT_HEADER
+(2)     1FA : 2100 006C                  ld      r0, #128-XOUT_HEADER
+(2)     1FE : BA51 0040                  ldirb   @r4, @r5, r0
+(2)     202 : A14B                       ld      r11, r4
+(2)     204 : E802                       jr      load_count
+(2)     206 :                    load_next:
+(2)     206 : 010B 0080                  add     r11, #128
+(2)     20A :                    load_count:
+(2)     20A : AB90                       dec     r9, #1
+(2)     20C : 9E06                       ret     z
+(2)     20E : A8F0                       incb    rl7, #1
+(2)     210 : FDA9                       djnz    r13, load_record
+(2)     212 : E8C7                       jr      load_block
+(2)     214 :
+(2)     214 :                    ;;; Reads track RL6 sector RL7 to R1. Z when it did.
+(2)     214 :                    read_record:
+(2)     214 : 3AE6 0151                  outb    DISK_TRACK, rl6
+(2)     218 : 3AF6 0152                  outb    DISK_SECTOR, rl7
+(2)     21C : 3A96 0153                  outb    DISK_DMAL, rl1
+(2)     220 : 3A16 0154                  outb    DISK_DMAH, rh1
+(2)     224 : C801                       ldb     rl0, #CMD_READ
+(2)     226 : 3A86 0155                  outb    DISK_COMMAND, rl0
+(2)     22A : 3A84 0155                  inb     rl0, DISK_COMMAND
+(2)     22E : 8C84                       testb   rl0
+(2)     230 : 9E08                       ret
+(2)     232 :
+(2)     232 :                    cpm_sys:
+(2)     232 : 0043 504D 2020             byte    0, 'CPM     SYS'
+        238 : 2020 2053 5953
+(2)     23E :                            align   2
+(2)     23E : =23E               dirbuf: equ     $
+(2)     23E : =2BE               recbuf: equ     dirbuf+128

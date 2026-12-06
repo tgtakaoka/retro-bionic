@@ -3,11 +3,11 @@ ASM=asm
 .PHONY: clean distclean cpm8000 pcpm8000 cpm8000-dsk pcpm8000-dsk \
 	pcpm8000-build fmandel
 
-# The samples, and CP/M-8000's BIOSes and cold boot; the systems and
+# The samples, and CP/M-8000's BIOSes and cold boots; the systems and
 # their disks are `make cpm8000` and `make pcpm8000`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	cpm8000.lst cpm8000bios.hex cpm8000glue.hex pcpm8000bios.hex fpefix.hex \
-	fmandel.ihx cpm8002.hex
+	fmandel.ihx cpm8002.hex pcpm8002.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -73,16 +73,17 @@ cpm8002b.dsk: $(CPM8000B)
 imandel.inc fmandel.inc: %.inc: ../arith/%.c
 	cp $< $@
 
-# CP/M-8000 1.2 for L pcpm8002.hex: the CCP and BDOS of P-CP/M-Z8K's
-# sources with Kontron's Z8002 glue, compiled on the board by DRI's
-# compiler, linked at SYSTEM with the same BIOS as 1.1's. bld8002a.dsk
-# is the disk the board builds on, with 1.1's CPM.SYS, which L
-# bld8002.hex, 1.1's cold boot, mounts alone. With the Z8002's bench locked, or the only one on USB,
-# `make pcpm8000`, when $(CPM8012)/ has no build yet, runs
-# pcpm8000-build.py's bench, which compiles there, in a few minutes, and
-# puts the objects in $(CPM8012)/, then links the kernel; `make
-# pcpm8000-build` does only the board's part. pcpm8002a.dsk and
-# pcpm8002b.dsk are 1.1's A:, without its CPM.SYS, and B:.
+# CP/M-8000 1.2 for pcpm8002.hex, the same cold boot: the CCP and BDOS
+# of P-CP/M-Z8K's sources with Kontron's Z8002 glue, compiled on the
+# board by DRI's compiler, linked at SYSTEM with the same BIOS as 1.1's,
+# as A:'s CPM.SYS. bld8002a.dsk is the disk the board builds on, with
+# 1.1's CPM.SYS, which bld8002.hex, the cold boot again, loads. With the
+# Z8002's bench locked, or the only one on USB, `make pcpm8000`, when
+# $(CPM8012)/ has no build yet, runs pcpm8000-build.py's bench, which
+# compiles there, in a few minutes, and puts the objects in $(CPM8012)/,
+# then links the kernel; `make pcpm8000-build` does only the board's
+# part. pcpm8002a.dsk and pcpm8002b.dsk are 1.1's A:, with 1.2's
+# CPM.SYS, and B:.
 CPM8012 ?= pcpm8000.built
 
 pcpm8000: pcpm8002.hex pcpm8002a.dsk pcpm8002b.dsk
@@ -123,13 +124,15 @@ pcpm8000sys.inc: $(if $(wildcard $(CPM8012)/.built),cpm8000.lst $(KERNEL12) $(LI
 	    --provide _usrseg --export fp_epu --map $@ $(KERNEL12)
 pcpm8000bios.hex: pcpm8000sys.inc
 
-pcpm8002.hex: pcpm8000bios.hex cpm8000.lst $(CPM8012)/.built $(CPM8000)/.fetched \
+SYS12 = $(CPM8012)/sys/cpm.sys
+$(SYS12): pcpm8000bios.hex cpm8000.lst $(CPM8012)/.built $(CPM8000)/.fetched \
 	    $(LINK)
+	mkdir -p $(@D)
 	$(LINK) --symbols cpm8000.lst --symbols pcpm8000bios.lst --org SYSTEM \
-	    --overlay pcpm8000bios.hex -o $@ $(KERNEL12)
+	    --overlay pcpm8000bios.hex --xout BIOS_ORG -o $@ $(KERNEL12)
 
-pcpm8002a.dsk: $(CPM8000)/.fetched
-	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000)/a/*
+pcpm8002a.dsk: $(CPM8000)/.fetched $(SYS12)
+	../../scripts/cpm-disk.py make $@ --format hd8 $(SYS12) $(CPM8000)/a/*
 
 pcpm8002b.dsk: $(CPM8000B)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000B)
@@ -167,7 +170,7 @@ clean:
 # disks, the build tree, DRI's files the fetch downloaded and the
 # objects the board built.
 distclean:
-	-rm -f pcpm8002.hex bld8002.hex fmandel.hex fmandel.ihx *.dsk imandel.inc fmandel.inc
+	-rm -f bld8002.hex fmandel.hex fmandel.ihx *.dsk imandel.inc fmandel.inc
 	-rm -rf bld8002 $(CPM8000) $(CPM8012)
 
 include ../deps.mk

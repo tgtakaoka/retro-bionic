@@ -137,10 +137,6 @@ class Bios8000Tables(unittest.TestCase):
         self.assertTrue(all(b - a >= 1015 // 8 + 1 for a, b in zip(alv, alv[1:])))
         self.assertLessEqual(self.at['bss_end'], self.at['SYSSTK'] - 1024)
 
-    def test_reset_vector(self):
-        # The debugger serves the FCW at 0002H; the PC at 0004H starts the BIOS.
-        self.assertEqual(self.word(4), self.at['start'])
-
     def test_layout(self):
         # The TPA ends at the BIOS, whose PSA is on a 256-byte boundary;
         # the kernel the link lays out follows the system stack, and ends
