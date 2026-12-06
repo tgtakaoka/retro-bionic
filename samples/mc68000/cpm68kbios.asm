@@ -16,10 +16,6 @@ DPH_DPB:        equ     14
 ALV_SIZE:       equ     127     ; hd8's 1016 blocks, a bit each
 VEC_TRAP3:      equ     VEC_TRAP0+3*4
 
-        org     VEC_RESET
-        dc.l    BIOS            ; SSP until the CCP sets its own
-        dc.l    CPM             ; L zeroed CCP and BDOS's BSS
-
 ;;; CCP calls it once, from the cold start, before the BDOS. D0=0 logs
 ;;; in drive A: as user 0.
         org     BIOS

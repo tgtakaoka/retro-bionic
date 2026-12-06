@@ -157,9 +157,11 @@ build, and makes `msdos211.hex` and its disks. C: also has MASM, LINK and Micros
 ## CP/M-68K on the 68000
 
 [`samples/mc68000/cpm68kbios.asm`](../samples/mc68000/cpm68kbios.asm) is a CP/M-68K 1.3
-BIOS on the ACIA and the sector disk. `L` loads DRI's CCP and BDOS with the BIOS; no
-system tracks are read. `make cpm68k-dsk` in `samples/mc68000` makes `cpm68k.s19`,
-`cpm68ka.dsk` and `cpm68kb.dsk`, with the tools of
+BIOS on the ACIA and the sector disk. `cpm68k.s19`, from
+[`samples/mc68000/cpm68k.asm`](../samples/mc68000/cpm68k.asm), is the cold boot: as DRI's
+CPMLDR does, it finds `CPM.SYS` in A:'s directory, an absolute command file holding DRI's
+CCP and BDOS and the BIOS, and loads it at 15000H. `make cpm68k-dsk` in `samples/mc68000`
+makes `cpm68ka.dsk`, `CPM.SYS` on it, and `cpm68kb.dsk`, with the tools of
 [68kv1_3.zip](http://www.cpm.z80.de/download/68kv1_3.zip), the Alcyon C of 1.2 and
 CBASIC. It boots on the MC68000, the MC68HC001 on either bus width and the MC68008.
 
@@ -172,8 +174,8 @@ On the first boot, `AS68 -I AS68INIT` at `A>` initialises the assembler. Then at
 
 DRI's system traps on the MC68010, where `MOVE from SR` is privileged, and its 68010
 BDOS links only on CP/M-68K itself. With a 68000 or 68008 board at the bench,
-`make cpm68k10-dsk` links it on the board and makes `cpm68k10.s19` and its disks, for
-`L mc68000/cpm68k10.s19` on the MC68010.
+`make cpm68k10-dsk` links it on the board and makes its disks, `cpm68k10a.dsk` with it in
+`CPM.SYS`, and `cpm68k10.s19`, a copy of the cold boot, for the MC68010.
 
 ## CP/M-8000 on the Z8002
 
