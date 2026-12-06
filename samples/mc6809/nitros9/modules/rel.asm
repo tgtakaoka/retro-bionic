@@ -3,9 +3,10 @@
 *
 * The last 256 bytes of memory: the reset vector lands here, and the
 * other hardware vectors point at the kernel's jump table at $0100,
-* as krn lays it out. The kernel track (Krn, KrnP2, Init, Boot) is
-* loaded at Krn.Start by the debugger's L command, so REL only finds
-* Krn's entry point in its module header and jumps there.
+* as krn lays it out. The bootstrap, samples/mc6809/nitros9.asm, loads
+* the kernel track: Krn, KrnP2, Init and Boot at Krn.Start and REL, its
+* last sector, here. REL only finds Krn's entry point in its module
+* header and jumps there.
 *
 * Derived from NitrOS-9's level1/corsham/modules/rel.asm; distributed
 * under the GNU General Public License version 2, like NitrOS-9.
