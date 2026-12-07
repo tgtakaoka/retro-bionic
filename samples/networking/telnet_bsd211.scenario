@@ -1,0 +1,133 @@
+# Scenario for scripts/record-scenario.py: the 2.11BSD half of a demo of
+# two boards on one network, beside telnet_minix2.scenario on the bench
+# with the 8086 board (docs/operating-systems.md, "Boards on one
+# network"). 2.11BSD boots from dcj11/bsd211.dsk on the DCJ11, looks up
+# Minix, pings it and telnets to it as ast, printing the host name, who
+# and a banner from 2.11BSD, then imandel.c from Minix's user disk, which
+# it compiles and runs, and every process, while Minix does the same
+# here.
+#
+# Each board waits until the other's telnetd answers before it telnets,
+# and keeps a status file, /tmp/visitor, on the board it visits: ongoing
+# while it is logged in there, finished once it is done. Each board
+# waits for its visitor's file to say finished, deletes it and only then
+# goes down. Run both from samples/networking at once, each with
+# BIONIC_BENCH naming its bench:
+#
+#   BIONIC_BENCH=bench2 ../../scripts/record-scenario.py telnet_bsd211.scenario &
+#   BIONIC_BENCH=bench1 ../../scripts/record-scenario.py telnet_minix2.scenario
+#
+# The kernel sends each character with a parity bit, so the console is
+# masked to 7 bits.
+
+setup I DL11 177
+setup !../../scripts/bionic-slirp.py --name live-free-or-die.unix,pdp11 --address 10.211.0.2 -f 2323:pdp11:23
+# Keys a little slower than usual: a board busy with its visitor's cc
+# can drop one.
+typing 0.15
+
+key ?
+pace 2.0
+key R
+upload samples/dcj11/bsd211.hex
+type O
+wait Disk?
+command hp0 dcj11/bsd211.dsk
+type O
+wait Disk?
+command
+pace 2.0
+key R
+pace 1.0
+
+type G 10\r
+waitfor 30 :
+type \r
+waitfor 300 intr ^C
+waitfor 30 #
+pace 1.5
+type \x04
+waitfor 400 login:
+type root\r
+waitfor 60 intr ^C
+waitfor 30 #
+pace 1.5
+
+# No visitor's file from an earlier run; Minix writes its own.
+type rm -f /tmp/visitor\r
+waitfor 30 #
+pace 1.5
+# Minix's telnetd is up once a telnet gets as far as its escape
+# character; telnet takes /dev/null's end as its cue to quit. sh gives
+# a pipe telnet's status, not grep's, so test looks at what grep found.
+type until test -n "`telnet minix </dev/null 2>&1 | grep Escape`"; do sleep 5; done\r
+waitfor 1200 #
+pace 1.5
+
+type nslookup minix\r
+waitfor 60 Name:
+waitfor 30 #
+pace 2.0
+type ping -c 3 minix\r
+waitfor 60 round-trip
+waitfor 10 #
+pace 2.0
+type telnet minix\r
+waitfor 60 login:
+pace 1.5
+type ast\r
+waitfor 30 Password:
+pace 1.5
+type amsterdam\r
+waitfor 60 Terminal type?
+pace 1.5
+type vt100\r
+waitfor 30 $
+pace 1.5
+type echo ongoing > /tmp/visitor\r
+waitfor 30 $
+pace 1.5
+type uname -n; who\r
+waitfor 30 $
+pace 1.5
+type banner from 2.11BSD\r
+waitfor 120 $
+pace 1.5
+type cat /mnt/imandel.c\r
+waitfor 120 return 0;
+waitfor 30 $
+pace 1.5
+type cc -o imandel /mnt/imandel.c && ./imandel\r
+waitfor 1200 $
+pace 2.0
+# Every process on Minix, this session's telnetd and shell among them.
+type ps -axl\r
+waitfor 60 $
+pace 2.0
+type echo finished > /tmp/visitor\r
+waitfor 30 $
+pace 1.5
+# Out from this end: telnet's escape, ^], gives its prompt, and quit
+# closes the session.
+type \x1d
+waitfor 10 telnet>
+pace 1.0
+type quit\r
+waitfor 30 #
+pace 2.0
+
+# Down once Minix is done here, its file deleted first, after a pause
+# that gives Minix time to exit once it has written finished.
+type until test -f /tmp/visitor && test "`cat /tmp/visitor`" = finished; do sleep 5; done\r
+waitfor 1200 #
+pace 10.0
+type rm /tmp/visitor\r
+waitfor 30 #
+pace 1.5
+type halt\r
+waitfor 120 >
+pace 2.0
+# The line goes only once this board is down: a run that fails short of
+# here leaves it to Minix, which may still be logged in.
+host ../../scripts/bionic-slirp.py --detach
+teardown I DL11 377

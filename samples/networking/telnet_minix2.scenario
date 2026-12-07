@@ -1,0 +1,129 @@
+# Scenario for scripts/record-scenario.py: the Minix half of a demo of
+# two boards on one network, beside telnet_bsd211.scenario on the bench
+# with the DCJ11 board (docs/operating-systems.md, "Boards on one
+# network"). Minix boots from i8086/minix2c.dsk on the 8086, mounts its
+# user disk minix2d.dsk on /mnt, looks up 2.11BSD, pings it and telnets
+# to it as wnj, printing the host name, who and a banner from MINIX 2.0.4,
+# then imandel.c, which it compiles and runs, and every process, while
+# 2.11BSD does the same here. The two halves keep in step as
+# telnet_bsd211.scenario tells.
+
+setup OA
+setup !../../scripts/bionic-slirp.py --name linux-is-obsolete.by.minix,minix --address 10.211.0.4 -f 2324:minix:23
+# Keys a little slower than usual: a board busy with its visitor's cc
+# can drop one.
+typing 0.15
+teardown OC
+teardown OD
+
+key ?
+pace 2.0
+key R
+upload samples/i8086/minix2.hex
+type O
+wait Disk?
+command C i8086/minix2c.dsk
+type O
+wait Disk?
+command D i8086/minix2d.dsk
+type O
+wait Disk?
+command
+pace 2.0
+
+key R
+type G
+wait backtrace?
+type 5\r
+waitfor 60 Start Minix
+pace 2.0
+type n
+waitfor 300 RETURN key.
+pace 1.0
+type \r
+waitfor 400 login:
+pace 1.0
+type root\r
+waitfor 60 #
+pace 1.5
+type mount /dev/c0d1p0 /mnt\r
+waitfor 60 #
+pace 1.5
+# No visitor's file from an earlier run; 2.11BSD writes its own.
+type rm -f /tmp/visitor\r
+waitfor 30 #
+pace 1.5
+# 2.11BSD's telnetd is up once a telnet gets as far as Connected;
+# telnet takes /dev/null's end as its cue to quit.
+type until test -n "`telnet pdp11 </dev/null 2>&1 | grep Connected`"; do sleep 5; done\r
+waitfor 1200 #
+pace 1.5
+
+type host pdp11.\r
+waitfor 60 address
+waitfor 30 #
+pace 2.0
+type ping pdp11\r
+waitfor 60 pdp11 is alive
+waitfor 10 #
+pace 2.0
+type telnet pdp11\r
+# 2.11BSD's login: can be minutes coming.
+waitfor 600 login:
+pace 1.5
+type wnj\r
+waitfor 30 Password:
+pace 1.5
+type berkeley\r
+# The motd comes before .login, which may ask the terminal: Enter takes
+# vt100 there, or gives csh's prompt again.
+waitfor 60 CDT 1995
+pace 3.0
+type \r
+waitfor 30 %
+pace 1.5
+type echo ongoing > /tmp/visitor\r
+waitfor 30 %
+pace 1.5
+type hostname; who\r
+waitfor 30 %
+pace 1.5
+type banner -w40 from MINIX 2.0.4\r
+waitfor 120 %
+pace 1.5
+type cat /usr/root/imandel.c\r
+waitfor 120 putchar('\n');
+waitfor 30 %
+pace 1.5
+type cc -o imandel /usr/root/imandel.c && ./imandel\r
+waitfor 1200 %
+pace 2.0
+# Every process on 2.11BSD, this session's telnetd and shell among them.
+type ps axl\r
+waitfor 60 %
+pace 2.0
+type echo finished > /tmp/visitor\r
+waitfor 30 %
+pace 1.5
+# Minix's telnet has no escape to leave by, so csh's exit ends the
+# session; csh takes no # comment typed at it, and Minix's telnet says
+# nothing when the far end closes.
+type exit\r
+waitfor 30 #
+pace 2.0
+
+# Down once 2.11BSD is done here, its file deleted first, after a pause
+# that gives 2.11BSD time to exit once it has written finished.
+type until test -f /tmp/visitor && test "`cat /tmp/visitor`" = finished; do sleep 5; done\r
+waitfor 1200 #
+pace 10.0
+type rm /tmp/visitor\r
+waitfor 30 #
+pace 1.5
+type shutdown -h now\r
+waitfor 120 System Halted
+waitfor 30 Elapsed
+pace 2.0
+# The line goes only once this board is down: a run that fails short of
+# here leaves it to 2.11BSD, which may still be logged in.
+host ../../scripts/bionic-slirp.py --detach

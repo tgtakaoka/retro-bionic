@@ -215,6 +215,13 @@ forwards a host port to it. The bridge passes packets between guests itself and 
 their names, so with both benches attached Minix runs `ping pdp11` and `telnet pdp11`, and
 2.11BSD runs `ftp minix`. A scenario attaches its line in `setup` and detaches it in
 `teardown`.
+[`samples/networking`](../samples/networking) has a demo of both boards at once,
+`telnet_bsd211.scenario` and `telnet_minix2.scenario`, run together: each board waits in
+a shell loop until the other's telnetd answers, looks it up, pings it, telnets to it,
+prints its name, `who` and a banner from itself, then `imandel.c`, which it compiles and
+runs there, and lists every process there before it leaves. The visitor keeps `/tmp/visitor` on the board it visits,
+`ongoing` and then `finished`; each board waits for its visitor's `finished`, deletes the
+file and only then goes down, so that neither halts while the other is logged in to it.
 
 ## CP/M-68K on the 68000
 
