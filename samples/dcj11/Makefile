@@ -1,12 +1,11 @@
 ASM=asm
 
-.PHONY: clean distclean unix_v6 unix_v6-dsk unix_v7 unix_v7-dsk bsd211 bsd211-dsk \
-	bsd211_net bsd211_net-dsk
+.PHONY: clean distclean unix_v6 unix_v6-dsk unix_v7 unix_v7-dsk bsd211 bsd211-dsk
 
 # The samples and the systems' boot loaders; their disks are
-# `make unix_v6`, `make unix_v7`, `make bsd211` and `make bsd211_net`.
+# `make unix_v6`, `make unix_v7` and `make bsd211`.
 all: mandelbrot.hex fmandel.hex dmandel.hex clock.hex rh70.hex unix_v6.hex unix_v7.hex \
-	bsd211.hex bsd211_net.hex
+	bsd211.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -61,9 +60,10 @@ V7FILES = v7/dmandel.f
 unix_v7.dsk: $(V7)/.fetched $(SIMH)/.fetched $(V7INSTALL) $(V7FILES)
 	$(V7INSTALL) $(PDP11) $(V7)/v7.tap $@ $(V7FILES)
 
-# 2.11BSD for L bsd211.hex: bsd211-fetch.py fetches the tape once into
-# $(BSD)/, and bsd211-install.py types the installation at the
-# simulator's console. `make bsd211` fetches and installs.
+# 2.11BSD for L bsd211.hex, on the network over the second DL11's SLIP
+# line: bsd211-fetch.py fetches the tape once into $(BSD)/, and
+# bsd211-install.py types the installation at the simulator's console.
+# `make bsd211` fetches and installs.
 BSD ?= bsd211.fetch
 BSDFETCH = ../../debugger/pdp11/tools/bsd211-fetch.py
 BSDINSTALL = ../../debugger/pdp11/tools/bsd211-install.py
@@ -75,24 +75,10 @@ bsd211: bsd211.hex bsd211.dsk
 bsd211-dsk: bsd211
 
 # /usr/root holds dmandel.c for 2.11BSD's cc, whose floating point is
-# double precision.
-BSDFILES = ../arith/dmandel.c
+# double precision, and imandel.c, in 16-bit int.
+BSDFILES = ../arith/dmandel.c ../arith/imandel.c
 bsd211.dsk: $(BSD)/.fetched $(SIMH)/.fetched $(BSDINSTALL) $(BSDFILES)
 	$(BSDINSTALL) $(PDP11) $(BSD)/PL500.tap $@ $(BSDFILES)
-
-# 2.11BSD on the network over the second DL11's SLIP line: the BIONIC
-# kernel with TCP/IP, on a disk of its own, as autoconfig reads /unix
-# alone.
-# L bsd211_net.hex, the same loader, mounts it.
-bsd211_net: bsd211_net.hex bsd211_net.dsk
-
-bsd211_net-dsk: bsd211_net
-
-bsd211_net.hex: bsd211.hex
-	cp bsd211.hex $@
-
-bsd211_net.dsk: $(BSD)/.fetched $(SIMH)/.fetched $(BSDINSTALL) $(BSDFILES)
-	$(BSDINSTALL) --net $(PDP11) $(BSD)/PL500.tap $@ $(BSDFILES)
 
 clean:
 	-rm -f *.lst *.hex
