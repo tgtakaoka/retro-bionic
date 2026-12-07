@@ -65,6 +65,10 @@ ignored.
                       like the console's commands, while the target runs
                       on; its output joins the recording (e.g. a host
                       tool talking to the target over another line)
+    host CMD         run CMD in a host shell off camera, at its place,
+                      and wait for it, e.g. to leave or wait for a file
+                      another bench's scenario waits for or leaves, so
+                      the two keep in step
     upload PATH      type 'U', wait for "Upload waiting...", paste the
                       Intel HEX/S-record file at PATH (relative to the
                       repo root), end with ^C, wait for the prompt
@@ -72,7 +76,9 @@ ignored.
                       camera, e.g. 'I DL11 177' to mask a console line
     teardown TEXT    one sent after the scenario ends, off camera, with
                       the board at its prompt, e.g. 'I DL11 377'; both
-                      run in order, whatever their place in the file
+                      run in order, whatever their place in the file;
+                      a TEXT of !CMD runs CMD in a host shell instead,
+                      a teardown's whatever the board's state
     rows N           terminal size of the --save/--upload recording
     cols N            (default 60 rows, 90 columns); a live run keeps
                       the real terminal's
@@ -123,7 +129,18 @@ def read_offcamera(path, directive):
 
 def send_offcamera(board, texts):
     for text in texts:
-        board.send(text.encode() + b'\r', wait=4.0, idle=0.5, delay=0.3)
+        if text.startswith('!'):
+            run_offcamera(text[1:])
+        else:
+            board.send(text.encode() + b'\r', wait=4.0, idle=0.5, delay=0.3)
+
+
+def run_offcamera(cmd):
+    done = subprocess.run(cmd, shell=True, stdout=subprocess.DEVNULL,
+                          stderr=subprocess.PIPE)
+    if done.returncode:
+        sys.stderr.write('%s: exit %d\n%s' % (cmd, done.returncode,
+                                              done.stderr.decode()))
 
 
 def read_size(path):
@@ -358,6 +375,8 @@ def run_scenario(con, path):
             do_upload(con, rest)
         elif word == 'shell':
             do_shell(rest)
+        elif word == 'host':
+            run_offcamera(rest)
         elif word in ('rows', 'cols', 'setup', 'teardown'):
             pass   # consumed before the recording started
         else:
@@ -455,6 +474,9 @@ def restore_devices(board, wiring, teardowns):
     """Send the teardowns and put back, off camera, any device the
     scenario moved or rewired: R keeps the wiring, so it would outlive the
     recording."""
+    for text in [t for t in teardowns if t.startswith('!')]:
+        run_offcamera(text[1:])
+    teardowns = [t for t in teardowns if not t.startswith('!')]
     if board.state() != 'prompt':
         print('board not at its prompt: devices left as the scenario set them',
               file=sys.stderr)
