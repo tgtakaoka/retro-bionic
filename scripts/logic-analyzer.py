@@ -45,9 +45,7 @@ TRIGGER_WAIT = 60
 # analog channels trade against it.
 NO_RATE = 1
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from script_loader import load_script  # noqa: E402
-bench = load_script('bench', os.path.join(os.path.dirname(
-        os.path.abspath(__file__)), 'bionic-bench.py'))
+import bionic_benches as bench  # noqa: E402
 
 
 def analyzer():
