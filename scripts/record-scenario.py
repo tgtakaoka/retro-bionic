@@ -53,6 +53,8 @@ ignored.
                       since the last typed input, up to 5 seconds
     waitfor S TEXT   the same, up to S seconds, for a slow program
     pace SECONDS     a narration pause
+    typing SECONDS   the gap between typed keys from here on (0.05), for a
+                      board that drops keys while it is busy
     step N           'S' repeated N times, each waiting for the prompt
     run N [TIMEOUT]  'G' capped to RUN_BACKTRACE_LIMIT lines, then wait
                       for N more blank-line frames from a sample that
@@ -101,6 +103,7 @@ retime_cast = load_script(
 PROJ = bc.PROJ
 
 SCALE = 1.0   # set from --nopace in run_direct(); pace() reads this each call
+TYPING = 0.05  # the gap between typed keys; a scenario's typing sets it
 
 # A drawing sample's frame can be thousands of instructions; 'run N' abstracts
 # it into "watch N frames render", so the backtrace after the halt is for
@@ -235,7 +238,7 @@ class Console:
             self._mark = self._total
         for i, ch in enumerate(text):
             os.write(self.fd, ch.encode())
-            pace(0.05 + 0.03 * (i % 3))   # human-ish jitter
+            pace(TYPING + 0.03 * (i % 3))   # human-ish jitter
         if cr:
             os.write(self.fd, b'\r')
 
@@ -336,6 +339,7 @@ def do_run(con, n, timeout=120.0):
 
 
 def run_scenario(con, path):
+    global TYPING
     for lineno, raw in enumerate(open(path), 1):
         line = raw.strip()
         if not line or line.startswith('#'):
@@ -361,6 +365,8 @@ def run_scenario(con, path):
             bc.abort()
             need(con.wait_prompt(10.0), 'the prompt after the halt')
             pace(2.0)
+        elif word == 'typing':
+            TYPING = float(rest)
         elif word == 'pace':
             pace(float(rest))
         elif word == 'step':
