@@ -7,10 +7,11 @@ cycles_i8048.py with the OKI opcodes, for scripts/record-cycles.py.
     scripts/record-cycles.py $P run --record $R
     scripts/record-cycles.py $P check --record $R
 """
-import importlib.machinery
 import os
 
-_base = importlib.machinery.SourceFileLoader(
+from script_loader import load_script
+
+_base = load_script(
     'cycles_i8048', os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                 'cycles_i8048.py')).load_module()
+                                 'cycles_i8048.py'))
 _base.define(globals(), ('MSM80C39',), _base.F_I8039 | _base.F_80C39 | _base.F_MSM39)

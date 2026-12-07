@@ -4,12 +4,14 @@
     python3 -m unittest discover -s test/scripts
 """
 import os
+import sys
 import unittest
-from importlib.machinery import SourceFileLoader
 
 PROJ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
-bc = SourceFileLoader(
-    'bc', os.path.join(PROJ, 'scripts', 'bionic-control.py')).load_module()
+sys.path.insert(0, os.path.join(PROJ, 'scripts'))
+from script_loader import load_script  # noqa: E402
+
+bc = load_script('bc', os.path.join(PROJ, 'scripts', 'bionic-control.py'))
 
 # O's listing with drives mounted (disk_drives.cpp printDrive, then
 # disk_image.cpp printCache), with none, and on a target without a disk.

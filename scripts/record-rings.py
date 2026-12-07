@@ -24,18 +24,17 @@ image}, with key, label, the stop PC as stop, and the cycles parsed;
 test/match_rings.py --bench makes the test's rings of them.
 """
 import argparse
-import importlib.machinery
 import os
 import re
 import sys
 import time
 
+from script_loader import load_script
+
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(HERE)
-rc = importlib.machinery.SourceFileLoader(
-    'record_cycles', os.path.join(HERE, 'record-cycles.py')).load_module()
-rg = importlib.machinery.SourceFileLoader(
-    'bionic_regress', os.path.join(HERE, 'bionic-regress.py')).load_module()
+rc = load_script('record_cycles', os.path.join(HERE, 'record-cycles.py'))
+rg = load_script('bionic_regress', os.path.join(HERE, 'bionic-regress.py'))
 
 # Where a sample stops, by its listing's labels: the first one found of
 # each group.

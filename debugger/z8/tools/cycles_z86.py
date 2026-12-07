@@ -12,12 +12,13 @@ are rr4, pointing at DATA. STOP stops the CPU at once, and runs last.
     scripts/record-cycles.py $P run --record $R
     scripts/record-cycles.py $P check --record $R
 """
-import importlib.machinery
 import os
 
-_base = importlib.machinery.SourceFileLoader(
+from script_loader import load_script
+
+_base = load_script(
     'cycles_z8', os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                              'cycles_z8.py')).load_module()
+                              'cycles_z8.py'))
 ORG, DATA = _base.ORG, _base.DATA
 
 HALT = 0x7F

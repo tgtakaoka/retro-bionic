@@ -8,7 +8,6 @@ built from the z380-PAGExx.txt tables.
 Each sample's output is kept as $BIONIC_RUN_DIR/z380-check-<sample>.txt;
 exits 1 if any sample fails.
 """
-import importlib.machinery
 import os
 import re
 import sys
@@ -16,10 +15,11 @@ import time
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 PROJ = os.path.dirname(os.path.dirname(os.path.dirname(HERE)))
-rc = importlib.machinery.SourceFileLoader(
-    'rc', os.path.join(PROJ, 'scripts', 'record-cycles.py')).load_module()
-cz = importlib.machinery.SourceFileLoader(
-    'cz', os.path.join(HERE, 'cycles_z380.py')).load_module()
+sys.path.insert(0, os.path.join(PROJ, 'scripts'))
+from script_loader import load_script  # noqa: E402
+
+rc = load_script('rc', os.path.join(PROJ, 'scripts', 'record-cycles.py'))
+cz = load_script('cz', os.path.join(HERE, 'cycles_z380.py'))
 CYC = cz.CYC
 
 SAMPLES = os.path.join(PROJ, 'samples', 'z380')

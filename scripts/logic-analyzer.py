@@ -28,7 +28,6 @@ import sys
 import tomllib
 import urllib.request
 from abc import ABC, abstractmethod
-from importlib.machinery import SourceFileLoader
 
 RUN_DIR = os.environ.get('BIONIC_RUN_DIR', '/tmp/bionic-bench')
 os.makedirs(RUN_DIR, exist_ok=True)
@@ -45,8 +44,10 @@ TRIGGER_WAIT = 60
 # channel count, 500 MS/s up to 6, 250 up to 12, 125 for more, and the
 # analog channels trade against it.
 NO_RATE = 1
-bench = SourceFileLoader('bench', os.path.join(os.path.dirname(
-        os.path.abspath(__file__)), 'bionic-bench.py')).load_module()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from script_loader import load_script  # noqa: E402
+bench = load_script('bench', os.path.join(os.path.dirname(
+        os.path.abspath(__file__)), 'bionic-bench.py'))
 
 
 def analyzer():

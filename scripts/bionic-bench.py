@@ -415,9 +415,8 @@ def daemon():
     """Log each bench's power, flashes and the target seated; keep
     benches.json and pass on locks whose holder is gone. Benches are
     followed by serial number, so a rename takes effect at once."""
-    from importlib.machinery import SourceFileLoader
-    bc = SourceFileLoader('bc', os.path.join(HERE, 'bionic-control.py')
-                          ).load_module()
+    from script_loader import load_script
+    bc = load_script('bc', os.path.join(HERE, 'bionic-control.py'))
     bc.LOG_AS = None   # its looks at who is seated are not commands
     state, guard = {}, threading.Lock()
 

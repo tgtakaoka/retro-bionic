@@ -71,7 +71,6 @@ set_reg(), set_regs(), forget_regs() and run().
 import argparse
 import csv
 import glob
-import importlib.machinery
 import json
 import os
 import re
@@ -79,17 +78,17 @@ import select
 import sys
 import time
 
+from script_loader import load_script
+
 HERE = os.path.dirname(os.path.abspath(__file__))
-bc = importlib.machinery.SourceFileLoader(
-    'bc', os.path.join(HERE, 'bionic-control.py')).load_module()
-la = importlib.machinery.SourceFileLoader(
-    'la', os.path.join(HERE, 'logic-analyzer.py')).load_module()
+bc = load_script('bc', os.path.join(HERE, 'bionic-control.py'))
+la = load_script('la', os.path.join(HERE, 'logic-analyzer.py'))
 CAP_DIR = os.path.join(la.RUN_DIR, 'record-cycles')
 
 
 def plugin(path):
     name = os.path.splitext(os.path.basename(path))[0]
-    return importlib.machinery.SourceFileLoader(name, path).load_module()
+    return load_script(name, path)
 
 
 def seconds(text):
