@@ -93,10 +93,15 @@ BIONIC_OVERLAYS = (
 SWAP_BLOCKS = 16720
 
 # The SLIP link: the board's second DL11 (176500, vector 300, tty unit 1)
-# to the host, where scripts/bionic-slirp.py routes it through libslirp.
+# to the host, where scripts/bionic-slirp.py routes it through libslirp
+# and to the other boards' guests, as Minix at 10.211.0.4.
 ADDRESS = '10.211.0.2'
 GATEWAY = '10.211.0.1'
-NAMESERVER = '8.8.8.8'
+NETWORK = '10.211.0.'
+# The bridge, which answers the guests' names and asks the host's
+# resolver the rest: the resolver reads /etc/hosts only without a name
+# server.
+NAMESERVER = '10.211.0.3'
 HOSTNAME = 'pdp11.home.arpa'
 ZONE = 'Japan'  # JST, UTC+9
 # What --net adds to BIONIC: TCP/IP with one SLIP line and a second DL11.
@@ -129,8 +134,9 @@ def install_net(sh, mark):
     sh(f'echo "{GATEWAY} host.home.arpa host" >> /etc/hosts'.encode())
     sh(b'echo "domain home.arpa" > /etc/resolv.conf')
     sh(f'echo "nameserver {NAMESERVER}" >> /etc/resolv.conf'.encode())
-    # telnetd and the other tcpd services answer the host.
-    sh(f'echo "ALL: {GATEWAY}" >> /etc/hosts.allow'.encode())
+    # telnetd and the other tcpd services answer the host and the other
+    # guests.
+    sh(f'echo "ALL: {NETWORK}" >> /etc/hosts.allow'.encode())
 
 
 def main(argv):
@@ -167,7 +173,7 @@ set dz disable
 """)
         if net:
             # The SLIP line, 8 bits wide for SLIP's framing bytes.
-            f.write('set dli enable\nset dli lines=1\nset dli0 8b\n')
+            f.write('set dli enable\nset dli lines=1\nset dlo0 8b\n')
     log = open(image + '.log', 'wb')
     out = Tee(log, sys.stdout.buffer)
     t0 = time.time()

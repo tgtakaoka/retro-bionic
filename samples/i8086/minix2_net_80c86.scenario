@@ -2,8 +2,8 @@
 # the network (docs/operating-systems.md). U uploads the PC BIOS and O
 # mounts i8086/minix2c.dsk as C:; the boot monitor's n starts Minix with
 # inet, and /etc/rc.net runs SLIP on tty00, USART2 on the Teensy's third
-# USB serial, which bionic-slirp.py, started in the background, joins to
-# the host's network. The date prompt is left empty: rdate sets the
+# USB serial, which bionic-slirp.py, attached off camera, joins to the
+# host's network. The date prompt is left empty: rdate sets the
 # clock from time.nist.gov on the way. Minix pings 8.8.8.8; the host
 # pings Minix through the bridge and logs in over telnet as ast; Minix
 # looks up a name and telnets to freechess.org to watch a game as a
@@ -16,6 +16,10 @@
 # No A:, which the BIOS would boot, and C: unmounted at the end.
 setup OA
 teardown OC
+# The bridge: Minix is 10.211.0.4 behind it, minix by name, and the
+# host's port 2324 is its telnet.
+setup !../../scripts/bionic-slirp.py --name linux-is-obsolete.by.minix,minix --address 10.211.0.4 -f 2324:minix:23
+teardown !../../scripts/bionic-slirp.py --detach
 
 key ?
 pace 2.0
@@ -28,11 +32,6 @@ command C i8086/minix2c.dsk
 type O
 wait Disk?
 command
-pace 2.0
-
-# The bridge: Minix is 10.211.0.2 behind it, and the host's port 2323 is
-# its telnet.
-shell ../../scripts/bionic-slirp.py &
 pace 2.0
 
 # A short backtrace for the halt at the end.
@@ -71,13 +70,14 @@ pace 2.0
 
 # The host cannot ping a guest behind libslirp, so the bridge sends the
 # pings on the line itself.
-shell ../../scripts/bionic-slirp.py --ping 4
+shell ../../scripts/bionic-slirp.py --ping minix 4
 pace 1.0
 
-# telnetd answers on the host's port 2323; the piped keys log in as ast,
-# Tanenbaum's account, whose password is obsolete: login takes root's
-# empty password on the console only. ast's .profile asks the terminal.
-shell { sleep 15; echo ast; sleep 5; echo obsolete; sleep 30; echo vt100; sleep 8; echo who; sleep 8; echo exit; sleep 4; } | telnet 127.0.0.1 2323
+# telnetd answers on the host's port 2324; telnet-chat.py logs in as
+# ast, Tanenbaum's account, whose password is obsolete: login takes
+# root's empty password on the console only. ast's .profile asks the
+# terminal.
+shell ../../scripts/telnet-chat.py 127.0.0.1 2324 login: ast Password: obsolete 'Terminal type?' vt100 '$ ' who '$ ' exit
 pace 2.0
 
 # Back on the console, the name server answers a lookup. The trailing

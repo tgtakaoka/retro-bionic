@@ -186,15 +186,35 @@ RAM goes on past the PC's 640K, so the monitor's `memory` gives Minix A0000H-EFF
 
 The boot monitor's `n` starts Minix with `servers=inet`, its TCP/IP server, on a pseudo IP
 network (`/etc/inet.conf`). `/etc/rc.net` runs `slip` on `/dev/tty00`, the second USART on
-the Teensy's third USB serial, as Minix 10.211.0.2, sets the clock with `rdate` and starts
-`in.telnetd`. On the host, `scripts/bionic-slirp.py` joins the line to the network through
-libslirp, as for 2.11BSD: it is the gateway 10.211.0.1 and the name server 10.211.0.3, and
-its port 2323 is Minix's telnet. `login` takes root's empty password on the console only;
-over telnet, Tanenbaum's account `ast` logs in with the password `obsolete`. Minix's
-`nonamed` serves names from `/etc/hosts` and asks 10.211.0.3 for the rest. `host` wants a
-fully qualified name with a trailing dot, as in `host freechess.org.`: it tries the
-board's domain `by.minix` first, and gives up on that name server's answer, which is not
-authoritative.
+the Teensy's third USB serial, as Minix 10.211.0.4, sets the clock with `rdate` and starts
+`in.telnetd` and `in.ftpd`. On the host,
+
+```sh
+scripts/bionic-slirp.py --name linux-is-obsolete.by.minix,minix --address 10.211.0.4 -f 2324:minix:23
+```
+
+joins the line to the network through libslirp, as for 2.11BSD: the bridge is the gateway
+10.211.0.1 and the name server 10.211.0.3, and the host's port 2324 is Minix's telnet.
+`login` takes root's empty password on the console only; over telnet, Tanenbaum's account
+`ast` logs in with the password `obsolete`. Minix's `nonamed` serves names from
+`/etc/hosts` and asks 10.211.0.3 for the rest. `host` wants a fully qualified name with a
+trailing dot, as in `host freechess.org.`: it tries the board's domain `by.minix` first,
+and gives up on that name server's answer, which is not authoritative.
+
+### Boards on one network
+
+One bridge serves every bench's SLIP line. `scripts/bionic-slirp.py` attaches the line of
+the bench the caller holds, or of a bench or port it names, and starts the bridge when none
+is running; `--detach` takes the line away, `--status` lists the lines, and `--stop` ends
+the bridge, which logs to `/tmp/bionic-slirp/bridge.log`. A line that goes away, as on a
+reflash or a power-off, comes back by itself, and the other lines carry on. Each guest
+keeps the address its disk gives it, 2.11BSD 10.211.0.2 and Minix 10.211.0.4, which
+`--address` tells the bridge before the guest first speaks; `--name` gives its full name
+and aliases, `live-free-or-die.unix,pdp11` and `linux-is-obsolete.by.minix,minix`, and `-f`
+forwards a host port to it. The bridge passes packets between guests itself and answers
+their names, so with both benches attached Minix runs `ping pdp11` and `telnet pdp11`, and
+2.11BSD runs `ftp minix`. A scenario attaches its line in `setup` and detaches it in
+`teardown`.
 
 ## CP/M-68K on the 68000
 
@@ -365,21 +385,21 @@ puts 2.11BSD on the network over it: BIONIC gains TCP/IP, a SLIP line and ptys, 
 the running kernel's names from `/unix` alone, so a disk boots one kernel cleanly.
 `L dcj11/bsd211_net.hex`, the same loader, mounts it. In multi-user `/etc/netstart`
 brings `sl0` up as 10.211.0.2 (`pdp11.home.arpa`), with 10.211.0.1 as its default route
-and 8.8.8.8 as its name server, and `/etc/rc` sets the clock, which the board lacks,
+and the bridge, 10.211.0.3, as its name server, and `/etc/rc` sets the clock, which the board lacks,
 from `pool.ntp.org`, in JST. On the host, Linux or macOS,
 
 ```sh
-scripts/bionic-slirp.py
+scripts/bionic-slirp.py --name live-free-or-die.unix,pdp11 --address 10.211.0.2 -f 2323:pdp11:23
 ```
 
 joins the line to the network through [libslirp](https://gitlab.freedesktop.org/slirp/libslirp)
 (`apt install libslirp0`, `brew install libslirp`), QEMU's user-mode NAT: no root, no
 interface on the host, no firewall rules; started before `^D`, it lets the boot set the
 clock. 2.11BSD then pings, looks up names and telnets out, and `telnet 127.0.0.1 2323`
-on the host reaches its telnetd (`-f HOSTPORT:GUESTPORT` forwards other ports;
-`/etc/hosts.allow` lets the bridge's address alone in). Behind the NAT the PDP-11 has
+on the host reaches its telnetd (other `-f HOSTPORT:GUEST:GUESTPORT` forward other ports;
+`/etc/hosts.allow` lets in the bridge's network alone). Behind the NAT the PDP-11 has
 no route from the host, so the host's own `ping` and `traceroute` cannot reach it;
-`scripts/bionic-slirp.py --ping` and `--traceroute` have the running bridge send the
-probes on the line and print what 2.11BSD answers. The DL11 takes a character from the
+`scripts/bionic-slirp.py --ping pdp11` and `--traceroute pdp11` have the running bridge
+send the probes on the line and print what 2.11BSD answers. The DL11 takes a character from the
 USB only once 2.11BSD has read the last, so the link loses nothing however fast the host
 sends.
