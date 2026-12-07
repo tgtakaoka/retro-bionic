@@ -13,6 +13,7 @@ usage.
 | `sample-sd.py` | Puts a sample directory's OS files (`make <os>-dsk` in `samples/<dir>`) on the card of the bench the session holds, over USB, as the board-build tools do (a card mounted on the host takes them by `make -C samples sync-sd`), after `probe` finds one of the CPUs named at its prompt: unmounts every disk, then `sd sync` per file into `<dir>/`; a `--keep` file, a user disk, only onto a card without one. |
 | `bionic-regress.py` | Runs a target's regression suite from `samples/<dir>/bench/regress.toml`: reset, step, samples, haltgo, breakpoint, gountil, disasm, backtrace. |
 | `record-scenario.py` | Plays a `.scenario` console demo live, or records it as an asciinema cast with `--save`. |
+| `telnet-chat.py` | Logs a scenario's host telnet into a board's guest, sending each line only after its prompt (`login:`, `# `). |
 | `mandelbrot-timing.py` | Times the mandelbrot frames in recorded casts, as `docs/mandelbrot.md` rows. |
 | `retime-cast.py` | Moves a cast's first output to 0.5 s and holds its last screen 3 s, in place; `record-scenario.py --save` runs it on each recording. |
 | `cut-cast.py` | Writes a copy of a cast with each long silence (a boot, a compile) cut to 1.5 s and a `# [38 s cut: ...]` comment line where it was; `--list` shows the silences to write notes for. |
