@@ -143,6 +143,12 @@ def ports(name):
     return port_of(serial, CONSOLE), port_of(serial, HALT)
 
 
+def port(name, interface):
+    """Bench `name`'s USB serial `interface`, as port_of()."""
+    serial = serial_of(name)
+    return port_of(serial, interface) if serial else None
+
+
 def present():
     """{name: console port} of every bench on USB now, naming any Teensy
     seen for the first time."""
@@ -401,3 +407,19 @@ def usable(name):
                  '(`scripts/bionic-bench.py lock NAME`) or set BIONIC_BENCH')
     if name:
         check(name)
+
+
+def select_slip():
+    """(bench, SLIP port) to bridge: BIONIC_SLIP_PORT with BIONIC_BENCH
+    if set, else the chosen() bench's; exits when there is no one port."""
+    if os.environ.get('BIONIC_SLIP_PORT'):
+        return os.environ.get('BIONIC_BENCH'), os.environ['BIONIC_SLIP_PORT']
+    name = chosen()
+    if name is None:
+        if present():
+            usable(None)
+        sys.exit('no bench on USB; name the port')
+    path = port(name, SLIP)
+    if path is None:
+        sys.exit('%s is not on USB' % name)
+    return name, path
