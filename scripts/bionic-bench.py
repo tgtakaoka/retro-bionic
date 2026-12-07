@@ -402,6 +402,8 @@ def main():
         p = ports(name)
         if p is None:
             sys.exit('%s has no Teensy' % name)
+        if p[0] is None:
+            sys.exit('%s is not on USB' % name)
         print('export BIONIC_BENCH=%s BIONIC_PORT=%s BIONIC_HALT_PORT=%s '
               'BIONIC_SLIP_PORT=%s' % (name, p[0], p[1],
                                        port_of(serial_of(name), 4)))

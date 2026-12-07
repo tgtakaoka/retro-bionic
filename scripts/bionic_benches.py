@@ -3,14 +3,17 @@ and their serial ports, the names they go by, which bench a tool drives,
 and who holds each. scripts/bionic-bench.py is its command line and
 daemon; its docstring describes the names, locks and shared files.
 
-A Teensy's USB serials are numbered by interface: 0 the console, 2 the
-halt port, 4 the SLIP line, found through /dev/serial/by-id.
+A Teensy's USB serials are numbered by interface as on Linux: 0 the
+console, 2 the halt port, 4 the SLIP line. Linux finds them through
+/dev/serial/by-id, macOS through `ioreg`, whose /dev/cu.* hangs off the
+CDC data interface one above.
 """
 import fcntl
 import glob
 import json
 import hashlib
 import os
+import plistlib
 import re
 import subprocess
 import sys
@@ -22,9 +25,11 @@ REGISTRY = os.environ.get('BIONIC_REGISTRY', os.path.expanduser(
 RUN_DIR = os.environ.get('BIONIC_RUN_DIR', '/tmp/bionic-bench')
 STATE = os.path.join(RUN_DIR, 'benches.json')
 LOG = os.path.join(RUN_DIR, 'bench-events.log')
+MACOS = sys.platform == 'darwin'
 # Dual_Serial on an image older than the SLIP port, Triple_Serial after.
 TEENSY = '/dev/serial/by-id/usb-Teensyduino_*_Serial_%s-if0%d'
 BY_ID = re.compile(r'usb-Teensyduino_[A-Za-z]+_Serial_(\w+)-if(\d\d)$')
+VENDOR, HALFKAY = 0x16C0, 0x0478
 CONSOLE, HALT, SLIP = 0, 2, 4
 
 
@@ -117,10 +122,67 @@ def by_id_ports(paths):
     return found
 
 
+def ioreg_ports(data):
+    """{serial: {interface: path}} of the Teensys in `data`, the output of
+    `ioreg -r -c IOUSBHostDevice -a -l`."""
+    def callout(node):
+        if 'IOCalloutDevice' in node:
+            return node['IOCalloutDevice']
+        for child in node.get('IORegistryEntryChildren', []):
+            path = callout(child)
+            if path:
+                return path
+        return None
+
+    def interfaces(node):
+        for child in node.get('IORegistryEntryChildren', []):
+            if 'bInterfaceNumber' in child:
+                yield child
+            else:
+                yield from interfaces(child)
+
+    found = {}
+    for dev in plistlib.loads(data) if data else []:
+        if dev.get('idVendor') != VENDOR or dev.get('idProduct') == HALFKAY:
+            continue
+        serial = dev.get('USB Serial Number') or dev.get(
+                'kUSBSerialNumberString')
+        if not serial:
+            continue
+        for intf in interfaces(dev):
+            path = callout(intf)
+            if path:   # on the data interface, one above Linux's number
+                n = intf['bInterfaceNumber']
+                found.setdefault(serial, {})[n - n % 2] = path
+    return found
+
+
+def ioreg_halfkay(data):
+    """True if `data`, as for ioreg_ports(), shows a Teensy in HalfKay."""
+    return any(d.get('idVendor') == VENDOR and d.get('idProduct') == HALFKAY
+               for d in (plistlib.loads(data) if data else []))
+
+
+def ioreg():
+    return subprocess.run(['ioreg', '-r', '-c', 'IOUSBHostDevice', '-a', '-l'],
+                          capture_output=True).stdout
+
+
+_seen = {'cu': None, 'ports': {}}
+
+
 def teensy_ports():
-    """{serial: {interface: path}} of every Teensy on USB now."""
-    return by_id_ports(glob.glob(
-            '/dev/serial/by-id/usb-Teensyduino_*_Serial_*-if0*'))
+    """{serial: {interface: path}} of every Teensy on USB now. macOS asks
+    ioreg again only when the set of /dev/cu.usbmodem* changes: the daemon
+    polls this five times a second."""
+    if not MACOS:
+        return by_id_ports(glob.glob(
+                '/dev/serial/by-id/usb-Teensyduino_*_Serial_*-if0*'))
+    cu = sorted(glob.glob('/dev/cu.usbmodem*'))
+    if cu != _seen['cu']:
+        _seen['ports'] = ioreg_ports(ioreg()) if cu else {}
+        _seen['cu'] = cu
+    return _seen['ports']
 
 
 def teensys():
@@ -130,9 +192,11 @@ def teensys():
 
 def port_of(serial, interface):
     """The path of the Teensy's USB serial `interface` as it enumerates
-    now; off USB, the by-id path it will come back at."""
+    now. Off USB, Linux's by-id path it will come back at; macOS's None."""
     found = teensy_ports().get(serial, {}).get(interface)
-    return found or TEENSY.replace('*', 'Triple') % (serial, interface)
+    if found or MACOS:
+        return found
+    return TEENSY.replace('*', 'Triple') % (serial, interface)
 
 
 def ports(name):
@@ -175,6 +239,8 @@ def serial_at(port):
 
 def halfkay():
     """True while a Teensy sits in its HalfKay bootloader, being flashed."""
+    if MACOS:
+        return ioreg_halfkay(ioreg())
     for dev in glob.glob('/sys/bus/usb/devices/*/idProduct'):
         try:
             if open(dev).read().strip() == '0478' and open(
@@ -187,8 +253,11 @@ def halfkay():
 
 
 def peek_address(name):
-    """The abstract socket a process driving bench `name` serves its
-    console output on."""
+    """The Unix socket a process driving bench `name` serves its console
+    output on: abstract on Linux, gone with the process; a file in RUN_DIR
+    on macOS, which has no abstract sockets."""
+    if MACOS:
+        return os.path.join(RUN_DIR, 'peek-%s.sock' % name)
     return '\0bionic-peek-%s' % name
 
 
