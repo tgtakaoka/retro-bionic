@@ -71,9 +71,7 @@ import time
 import zlib
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from script_loader import load_script  # noqa: E402
-bench = load_script('bench', os.path.join(os.path.dirname(
-        os.path.abspath(__file__)), 'bionic-bench.py'))
+import bionic_benches as bench  # noqa: E402
 
 # Which bench: BIONIC_BENCH names one (`scripts/bionic-bench.py status`), else
 # the one this session holds, else the only one on USB. Its two USB serials are
@@ -81,10 +79,7 @@ bench = load_script('bench', os.path.join(os.path.dirname(
 # BIONIC_HALT_PORT override them.
 BENCH = os.environ.get('BIONIC_BENCH')
 if BENCH is None and 'BIONIC_PORT' not in os.environ:
-    BENCH = bench.mine()
-    if BENCH is None:
-        _on = bench.present()
-        BENCH = next(iter(_on)) if len(_on) == 1 else None
+    BENCH = bench.chosen()
 _ports = bench.ports(BENCH) if BENCH else None
 PORT = os.environ.get('BIONIC_PORT', _ports[0] if _ports else '/dev/ttyACM0')
 # The second USB serial is the halt switch: main.cpp's serialEventUSB1()
@@ -174,16 +169,8 @@ def release():
 def usable():
     """Exit unless this session may use the bench: one is picked, and no
     other session holds it."""
-    if BENCH is None and 'BIONIC_PORT' not in os.environ and \
-            len(bench.present()) > 1:
-        held = bench.held()
-        if held:
-            sys.exit('you hold %s: name one with BIONIC_BENCH=NAME'
-                     % ' and '.join(held))
-        sys.exit('more than one bench on USB: lock one '
-                 '(`scripts/bionic-bench.py lock NAME`) or set BIONIC_BENCH')
-    if BENCH:
-        bench.check(BENCH)
+    if BENCH or 'BIONIC_PORT' not in os.environ:
+        bench.usable(BENCH)
 
 
 def _open(timeout=20, port=None, name=None, query=False):
