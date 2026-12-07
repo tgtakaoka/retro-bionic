@@ -1,21 +1,21 @@
 #!/usr/bin/env python3
 """Install 2.11BSD from its distribution tape onto an RP06 disk image.
 
-    debugger/pdp11/tools/bsd211-install.py [--net] PDP11 TAPE IMAGE [FILE...]
+    debugger/pdp11/tools/bsd211-install.py PDP11 TAPE IMAGE [FILE...]
 
 Runs open-simh's PDP11 (simh-fetch.py's), an 11/70 with 4 MB, an RH70 with an RP06 and a
 TS11 holding TAPE (bsd211-fetch.py's), and types the installation at
 its console as 2.11BSD's setup document has it: the disk label (a root
 of 15884 blocks, a swap of 16720, the rest /usr), mkfs, the root from
 the tape, the boot block, /usr and the sources by tar, the mounts in
-/etc/fstab, and /etc/dtab cut to the RH70, xp, the one device
-the kernel is to look for. The kernel the board boots, /unix, is BIONIC,
-built from GENERIC without the drivers the board has no device for,
-the RH70 alone left; GENERIC stays as
-/genunix. Each FILE goes into /usr/root, from a tar on
-a second tape. With --net BIONIC has TCP/IP and SLIP too, and dtab
-lists the SLIP line: the system comes up on the network over it, its
-clock set by ntp, in JST. Then boots the disk from its block 0 as the board will,
+/etc/fstab, and /etc/dtab cut to the RH70, xp, and the second DL11,
+the devices the kernel is to look for. The kernel the board boots,
+/unix, is BIONIC, built from GENERIC without the drivers the board has
+no device for, the RH70 alone left, and with TCP/IP and SLIP on the
+second DL11; GENERIC stays as /genunix. The system comes up on the
+network over the SLIP line, its clock set by ntp, in JST. wnj, Bill
+Joy, has an account, as ast has on Minix. Each FILE goes into
+/usr/root, from a tar on a second tape. Then boots the disk from its block 0 as the board will,
 to the single-user prompt, and halts. IMAGE is the RP06's 340670
 blocks; IMAGE.log is the console's transcript, which goes to stdout
 too.
@@ -35,7 +35,8 @@ RECORD = 10240  # tar's blocking factor 20
 
 
 def tape_of(files, path):
-    """|files| as a tar on a simh tape at |path|: records, a tape mark."""
+    """|files| as a tar on a simh tape at |path|: records, a tape mark.
+    Their lines end in LF alone, which 2.11BSD's cc wants."""
     buf = io.BytesIO()
     with tarfile.open(fileobj=buf, mode='w', format=tarfile.USTAR_FORMAT) as tar:
         for f in files:
@@ -44,7 +45,9 @@ def tape_of(files, path):
             info.uname, info.gname = 'root', 'wheel'
             info.mode = 0o644
             with open(f, 'rb') as data:
-                tar.addfile(info, data)
+                text = data.read().replace(b'\r\n', b'\n')
+            info.size = len(text)
+            tar.addfile(info, io.BytesIO(text))
     data = buf.getvalue()
     data += b'\0' * (-len(data) % RECORD)
     with open(path, 'wb') as out:
@@ -71,25 +74,14 @@ class Tee:
 
 ROOT_BLOCKS = 15884
 # GENERIC's settings BIONIC changes: no drivers but the RH70's, xp, with
-# the board's two drives, 8 ptys, and no software UNIBUS map, which only 18-bit
-# controllers need. The CPU type stays GENERIC, which the simulator's
-# 11/70 runs too.
+# the board's two drives, 8 ptys, no software UNIBUS map, which only
+# 18-bit controllers need, and TCP/IP with one SLIP line on a second
+# DL11. The CPU type stays GENERIC, which the simulator's 11/70 runs too.
 BIONIC = (('IDENT', 'BIONIC'), ('SOFUB_MAP', 'NO'), ('NPTY', '8'),
           ('NHK', '0'), ('NRAC', '0'), ('NRAD', '0'), ('NRK', '0'),
           ('NRL', '0'), ('NXPC', '1'), ('NXPD', '2'), ('NHT', '0'),
           ('NTM', '0'), ('AVIVTM', 'NO'), ('NTS', '0'), ('NTMSCP', '0'),
-          ('NTMS', '0'))
-# GENERIC's overlays 4-10, packed for BIONIC: OV7's ufs_disksubr.o goes
-# to the base, OV6's mem.o to OV4, OV8 and OV9 move up to OV5 and OV6
-# with the empty drivers' objects, and the rest stay empty.
-BIONIC_OVERLAYS = (
-    ('OV4', 'hk.o init_main.o kern_prot.o tty_pty.o quota_kern.o quota_subr.o '
-            'quota_ufs.o vm_swp.o vm_swap.o vm_proc.o mem.o'),
-    ('OV5', 'ht.o tm.o ts.o tmscp.o tmscpdump.o mch_fpsim.o ingreslock.o '
-            'rx.o kern_sysctl.o vm_sched.o vm_text.o'),
-    ('OV6', 'kern_pdp.o kern_xxx.o ufs_syscalls2.o ufs_subr.o rk.o sys_pipe.o '
-            'kern_sig2.o toy.o subr_log.o rl.o'),
-    ('OV7', ''), ('OV8', ''), ('OV9', ''), ('OV10', ''))
+          ('NTMS', '0'), ('INET', 'YES'), ('NSL', '1'), ('NKL', '2'))
 SWAP_BLOCKS = 16720
 
 # The SLIP link: the board's second DL11 (176500, vector 300, tty unit 1)
@@ -102,10 +94,8 @@ NETWORK = '10.211.0.'
 # resolver the rest: the resolver reads /etc/hosts only without a name
 # server.
 NAMESERVER = '10.211.0.3'
-HOSTNAME = 'pdp11.home.arpa'
+HOSTNAME = 'live-free-or-die.unix'  # DEC's UNIX licence plate; pdp11 too
 ZONE = 'Japan'  # JST, UTC+9
-# What --net adds to BIONIC: TCP/IP with one SLIP line and a second DL11.
-BIONIC_NET = (('INET', 'YES'), ('NSL', '1'), ('NKL', '2'))
 
 
 def install_net(sh, mark):
@@ -132,17 +122,54 @@ def install_net(sh, mark):
     sh(b'mv /tmp/n /etc/netstart; grep sl0 /etc/netstart')
     sh(f'echo "{ADDRESS} {HOSTNAME} pdp11" >> /etc/hosts'.encode())
     sh(f'echo "{GATEWAY} host.home.arpa host" >> /etc/hosts'.encode())
-    sh(b'echo "domain home.arpa" > /etc/resolv.conf')
+    sh(b'echo "domain unix" > /etc/resolv.conf')
     sh(f'echo "nameserver {NAMESERVER}" >> /etc/resolv.conf'.encode())
     # telnetd and the other tcpd services answer the host and the other
     # guests.
     sh(f'echo "ALL: {NETWORK}" >> /etc/hosts.allow'.encode())
 
 
+# A user as Minix has ast: Bill Joy's login at Berkeley, who started BSD
+# and wrote vi and csh, with csh, its home under /usr/guest as
+# operator's is.
+USER, UID, GID = 'wnj', 100, 10  # staff
+# crypt(3) of its password, berkeley, which passwd refuses as all lower
+# case, even root's.
+PASSWORD = 'bj3Rmlg7spxY.'
+NAME, USER_HOME = 'Bill Joy', '/usr/guest/wnj'
+CSHRC = r"""set path=(/bin /usr/ucb /usr/bin /usr/new /usr/local /usr/games .)
+set history=30
+if ($?prompt) set prompt="% "
+"""
+# root's terminal question, as ast's .profile asks one on Minix.
+LOGIN = r"""stty dec erase ^H kill ^U intr ^C eof ^D
+if ( "$TERM" == dialup || "$TERM" == network ) then
+  setenv TERM vt100
+  echo -n "Terminal ($TERM)? "
+  set argv = "$<"
+  if ( "$argv" != '' ) setenv TERM "$argv"
+endif
+"""
+
+
+def install_user(sh):
+    """USER, with its password and a home."""
+    # As vipw does: mkpasswd -p hashes master.passwd and writes the
+    # passwd the others read, which take the place of the old.
+    sh(f"cd /etc; echo '{USER}:{PASSWORD}:{UID}:{GID}::0:0:{NAME}:"
+       f"{USER_HOME}:/bin/csh' >> master.passwd; mkpasswd -p master.passwd"
+       .encode())
+    sh(b'mv master.passwd.dir passwd.dir; mv master.passwd.pag passwd.pag; '
+       b'mv master.passwd.orig passwd; cd /')
+    sh(f'mkdir {USER_HOME}'.encode())
+    for name, text in (('.cshrc', CSHRC), ('.login', LOGIN)):
+        sh(f"cat > {USER_HOME}/{name} <<'EOF'\n{text}EOF".encode())
+    sh(f'cd {USER_HOME}; chown {USER} . .??*; chgrp staff . .??*; '
+       f'ls -la; cd /'.encode())
+    sh(f'grep {USER} /etc/passwd'.encode())
+
+
 def main(argv):
-    net = argv[:1] == ['--net']
-    if net:
-        argv = argv[1:]
     if len(argv) < 3:
         sys.exit(__doc__)
     pdp11, tape, image = argv[:3]
@@ -170,10 +197,10 @@ set tm disable
 set tq disable
 set xq disable
 set dz disable
-""")
-        if net:
-            # The SLIP line, 8 bits wide for SLIP's framing bytes.
-            f.write('set dli enable\nset dli lines=1\nset dlo0 8b\n')
+set dli enable
+set dli lines=1
+set dlo0 8b
+""")  # the SLIP line, 8 bits wide for SLIP's framing bytes
     log = open(image + '.log', 'wb')
     out = Tee(log, sys.stdout.buffer)
     t0 = time.time()
@@ -303,34 +330,25 @@ set dz disable
     sh(b'cd /; chmod 755 / /usr /usr/src /usr/src/sys')
     # One setting a line: the console takes no more than 256 characters.
     sh(b'cd /sys/conf; cp GENERIC BIONIC')
-    for k, v in BIONIC + (BIONIC_NET if net else ()):
+    for k, v in BIONIC:
         sh(b'sed -e "s/^%s[ \t][ \t]*[^ \t]*/%s\t\t%s/" BIONIC > B; mv B BIONIC'
            % (k.encode(), k.encode(), v.encode()))
     sh(b'./config BIONIC; cd ../BIONIC')
     # Without the drivers the base is not over the 48 KB /boot asks of an
-    # overlaid kernel, and some overlays are empty before full ones, which
-    # checksys refuses: ufs_disksubr.o joins the base, and the overlays
-    # are packed again, the later definitions overriding GENERIC's.
-    if net:
-        # INET's Makefile keeps the drivers in the base and its own
-        # overlays, of which only the last, OV9, goes empty; the base
-        # takes ufs_disksubr.o from OV7.
-        sh(b'sed -e "s/xp\\.o quota_subr\\.o$/& ufs_disksubr.o/" '
-           b'-e "s/^OV7=\\(.*\\)ufs_disksubr\\.o /OV7=\\1/" Makefile > M; '
-           b'mv M Makefile')
-    else:
-        sh(b'sed -e "s/xp\\.o$/xp.o ufs_disksubr.o/" Makefile > M; mv M Makefile')
-        for k, v in BIONIC_OVERLAYS:
-            sh(f'echo "{k}=\t{v}" >> Makefile'.encode())
+    # overlaid kernel, and an overlay goes empty before full ones, which
+    # checksys refuses. INET's Makefile keeps the drivers in the base and
+    # its own overlays, of which only the last, OV9, goes empty; the base
+    # takes ufs_disksubr.o from OV7.
+    sh(b'sed -e "s/xp\\.o quota_subr\\.o$/& ufs_disksubr.o/" '
+       b'-e "s/^OV7=\\(.*\\)ufs_disksubr\\.o /OV7=\\1/" Makefile > M; '
+       b'mv M Makefile')
     sh(b'make > make.log 2>&1; echo make=$?; tail -3 make.log', timeout=3600)
     built = re.search(rb'make=0\r?\n', c.before)
     sh(b'grep -c "NOT BOOTABLE" make.log')
     if not built or not re.search(rb'\n0\r?$', c.before):
         sys.exit('bsd211-install: BIONIC is not bootable, see /sys/BIONIC/make.log')
-    sh(b'size unix netnix' if net else b'size unix')
-    sh(b'mv /unix /genunix; cp unix /unix; cd /')
-    if net:
-        sh(b'cp /sys/BIONIC/netnix /')
+    sh(b'size unix netnix')
+    sh(b'mv /unix /genunix; cp unix /unix; cp netnix /netnix; cd /')
     mark('BIONIC kernel built')
     if files:
         # The files' tape in the drive, while the kernel is stopped.
@@ -344,19 +362,12 @@ set dz disable
         sh(b'mkdir ' + HOME.encode() + b'; cd ' + HOME.encode() +
            b'; mt rew; tar xpbf 20 /dev/rmt12; ls -l; cd /')
         mark(f'{len(files)} file(s) in {HOME}')
-    if net:
-        install_net(sh, mark)
-    else:
-        # The board emulates the console, the line clock and the RH70,
-        # so autoconfig is to look for that disk alone.
-        sh(b'grep "^xp" /etc/dtab > /etc/dtab.new; mv /etc/dtab.new /etc/dtab')
-        sh(b'cat /etc/dtab')
+    install_net(sh, mark)
+    install_user(sh)
+    mark(f'{USER} added')
     # /dev keeps the nodes of the devices BIONIC has: the tapes, the other
-    # disks, the DH lines, the ptys past NPTY and, without --net, the
-    # second DL11 go.
+    # disks, the DH lines and the ptys past NPTY go.
     sh(b'cd /dev; rm -f *mt* ra* rra* rl* rrl* ram rram ttyS*; cd /')
-    if not net:  # the console alone
-        sh(b'rm -f /dev/ttyl1')
     sh(b'grep "^NPTY" /sys/conf/BIONIC')
     npty = int(re.search(rb'NPTY\s+(\d+)', c.before).group(1))
     gone = '0123456789abcdef'[npty:]
