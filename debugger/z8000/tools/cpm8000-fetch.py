@@ -30,13 +30,16 @@ import io
 import os
 import sys
 import urllib.error
-import importlib.machinery
 import urllib.request
 import zipfile
 
-_disk = importlib.machinery.SourceFileLoader(
+sys.path.insert(0, os.path.join(os.path.dirname(os.path.abspath(__file__)),
+                                '../../../scripts'))
+from script_loader import load_script  # noqa: E402
+
+_disk = load_script(
     'cpm_disk', os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                             '../../../scripts/cpm-disk.py')).load_module()
+                             '../../../scripts/cpm-disk.py'))
 
 URL = 'http://www.cpm.z80.de/download/cpm8k11.zip'
 SHA = '3df52fdc8393283b08c900f00bcb86cd8f03bd2e9c40be4f58145bc857d9b183'

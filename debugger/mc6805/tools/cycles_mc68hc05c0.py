@@ -8,12 +8,13 @@ scripts/record-cycles.py.
     scripts/record-cycles.py $P run --record $R --channels $C --capture debug
     scripts/record-cycles.py $P check --record $R
 """
-import importlib.machinery
 import os
 
-_base = importlib.machinery.SourceFileLoader(
+from script_loader import load_script
+
+_base = load_script(
     'cycles_mc146805e2', os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                      'cycles_mc146805e2.py')).load_module()
+                                      'cycles_mc146805e2.py'))
 
 
 def _strobe(row, col):

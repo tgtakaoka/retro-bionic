@@ -62,11 +62,11 @@ import re
 import sys
 import time
 import tomllib
-from importlib.machinery import SourceFileLoader
+from script_loader import load_script
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-bc = SourceFileLoader('bc', os.path.join(HERE, 'bionic-control.py')).load_module()
-mt = SourceFileLoader('mt', os.path.join(HERE, 'mandelbrot-timing.py')).load_module()
+bc = load_script('bc', os.path.join(HERE, 'bionic-control.py'))
+mt = load_script('mt', os.path.join(HERE, 'mandelbrot-timing.py'))
 PROJ = bc.PROJ
 
 # Shortest run a `lines` sample gets unless it completes a frame first.

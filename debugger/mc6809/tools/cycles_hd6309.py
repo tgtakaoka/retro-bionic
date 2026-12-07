@@ -6,12 +6,13 @@ tables, every pattern run in emulation mode and again in native mode
     P=debugger/mc6809/tools/cycles_hd6309.py
     R=debugger/mc6809/tools/hd6309-cycles.jsonl.zst
 """
-import importlib.machinery
 import os
 
-_base = importlib.machinery.SourceFileLoader(
+from script_loader import load_script
+
+_base = load_script(
     'cycles_mc6809', os.path.join(os.path.dirname(os.path.abspath(__file__)),
-                                  'cycles_mc6809.py')).load_module()
+                                  'cycles_mc6809.py'))
 _base.define(globals(), 'hd6309', native=True)
 # The board reports the chip it found.
 NAME = ('HD6309', 'HD6309E')

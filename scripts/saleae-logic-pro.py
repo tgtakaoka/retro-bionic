@@ -31,10 +31,10 @@ import os
 import sys
 import tomllib
 import zipfile
-from importlib.machinery import SourceFileLoader
+from script_loader import load_script
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-la = SourceFileLoader('la', os.path.join(HERE, 'logic-analyzer.py')).load_module()
+la = load_script('la', os.path.join(HERE, 'logic-analyzer.py'))
 
 
 def _toml_string(s):

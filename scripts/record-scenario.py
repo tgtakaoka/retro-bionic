@@ -86,12 +86,12 @@ import subprocess
 import sys
 import threading
 import time
-from importlib.machinery import SourceFileLoader
+from script_loader import load_script
 
 HERE = os.path.dirname(os.path.abspath(__file__))
-bc = SourceFileLoader('bc', os.path.join(HERE, 'bionic-control.py')).load_module()
-retime_cast = SourceFileLoader(
-    'retime_cast', os.path.join(HERE, 'retime-cast.py')).load_module()
+bc = load_script('bc', os.path.join(HERE, 'bionic-control.py'))
+retime_cast = load_script(
+    'retime_cast', os.path.join(HERE, 'retime-cast.py'))
 PROJ = bc.PROJ
 
 SCALE = 1.0   # set from --nopace in run_direct(); pace() reads this each call

@@ -20,11 +20,11 @@ import os
 import subprocess
 import sys
 import time
-from importlib.machinery import SourceFileLoader
+from script_loader import load_script
 
 SCRIPTS = os.path.dirname(os.path.abspath(__file__))
 CONTROL = os.path.join(SCRIPTS, 'bionic-control.py')
-bc = SourceFileLoader('bc', CONTROL).load_module()
+bc = load_script('bc', CONTROL)
 
 
 def usage():

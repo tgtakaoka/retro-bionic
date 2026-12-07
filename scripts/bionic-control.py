@@ -70,9 +70,10 @@ import sys
 import time
 import zlib
 
-from importlib.machinery import SourceFileLoader
-bench = SourceFileLoader('bench', os.path.join(os.path.dirname(
-        os.path.abspath(__file__)), 'bionic-bench.py')).load_module()
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from script_loader import load_script  # noqa: E402
+bench = load_script('bench', os.path.join(os.path.dirname(
+        os.path.abspath(__file__)), 'bionic-bench.py'))
 
 # Which bench: BIONIC_BENCH names one (`scripts/bionic-bench.py status`), else
 # the one this session holds, else the only one on USB. Its two USB serials are

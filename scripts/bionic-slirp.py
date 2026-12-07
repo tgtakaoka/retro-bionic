@@ -569,10 +569,10 @@ def default_port():
         sys.exit('bionic-slirp: name the port (%s)' % ' '.join(found))
     found = glob.glob(LINUX_PORT)
     if len(found) > 1:  # several benches: the one the caller holds
-        from importlib.machinery import SourceFileLoader
-        bench = SourceFileLoader('bench', os.path.join(
+        from script_loader import load_script
+        bench = load_script('bench', os.path.join(
                 os.path.dirname(os.path.abspath(__file__)),
-                'bionic-bench.py')).load_module()
+                'bionic-bench.py'))
         name = bench.mine()
         serial = name and bench.serial_of(name)
         if serial:
