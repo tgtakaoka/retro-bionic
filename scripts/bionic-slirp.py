@@ -11,12 +11,11 @@ PDP-11 is 10.211.0.2, its gateway 10.211.0.1 and its name server
 10.211.0.3, the host's resolver. Each -f forwards 127.0.0.1:HOSTPORT to
 the PDP-11's TCP GUESTPORT; without any, 2323 goes to telnet (23).
 
-PORT is the Teensy's third USB serial, the board's second DL11: on
-Linux the one /dev/serial/by-id/*Triple_Serial*-if04 by default, or
-with several the one of the bench the caller holds, on
-macOS the third /dev/cu.usbmodem* of the Teensy. HOST:TCPPORT instead
-is a simulator's line. A port that goes away, as on a reflash, is
-opened again when it comes back.
+PORT is the Teensy's third USB serial, the board's second DL11:
+BIONIC_SLIP_PORT, else that of the bench the bench tools pick
+(BIONIC_BENCH, the one the caller holds, or the only one on USB).
+HOST:TCPPORT instead is a simulator's line. A port that goes away, as
+on a reflash, is opened again when it comes back.
 
 The host has no route to the PDP-11, which is behind libslirp's NAT, so
 the system's ping and traceroute cannot reach it. --ping and
@@ -28,7 +27,6 @@ import argparse
 import errno
 import ctypes
 import ctypes.util
-import glob
 import os
 import select
 import socket
@@ -44,7 +42,6 @@ GATEWAY, NAMESERVER = '10.211.0.1', '10.211.0.3'
 MTU = 1006  # 2.11BSD's SLMTU
 CONTROL = ('127.0.0.1', 2370)
 PROBE_PORT = 33434  # traceroute's first UDP port
-LINUX_PORT = '/dev/serial/by-id/usb-Teensyduino_Triple_Serial_*-if04'
 
 END, ESC, ESC_END, ESC_ESC = 0o300, 0o333, 0o334, 0o335
 ETH_P_IP, ETH_P_ARP = 0x0800, 0x0806
@@ -562,21 +559,8 @@ def ask(kind, count):
 
 
 def default_port():
-    if sys.platform == 'darwin':
-        found = sorted(glob.glob('/dev/cu.usbmodem*'))
-        if len(found) == 3:  # console, halt port, SLIP line
-            return found[2]
-        sys.exit('bionic-slirp: name the port (%s)' % ' '.join(found))
-    found = glob.glob(LINUX_PORT)
-    if len(found) > 1:  # several benches: the one the caller holds
-        import bionic_benches as bench
-        name = bench.mine()
-        serial = name and bench.serial_of(name)
-        if serial:
-            return bench.port_of(serial, 4)
-    if len(found) != 1:
-        sys.exit('bionic-slirp: %d of %s; name one' % (len(found), LINUX_PORT))
-    return found[0]
+    import bionic_benches
+    return bionic_benches.select_slip()[1]
 
 
 def main():
