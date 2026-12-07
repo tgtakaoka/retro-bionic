@@ -166,6 +166,25 @@ def release():
 
 
 # ---------------------------------------------------------------- serial
+# stty's option naming the device: GNU's -F, BSD's -f.
+STTY_DEV = '-f' if sys.platform == 'darwin' else '-F'
+
+
+def console():
+    """PORT, looked up afresh for a picked bench: on macOS its path may
+    change as the Teensy comes and goes."""
+    if BENCH and 'BIONIC_PORT' not in os.environ:
+        return bench.port(BENCH, bench.CONSOLE) or PORT
+    return PORT
+
+
+def halt_port():
+    """HALT_PORT, looked up afresh as console()."""
+    if BENCH and 'BIONIC_HALT_PORT' not in os.environ:
+        return bench.port(BENCH, bench.HALT) or HALT_PORT
+    return HALT_PORT
+
+
 def usable():
     """Exit unless this session may use the bench: one is picked, and no
     other session holds it."""
@@ -178,18 +197,18 @@ def _open(timeout=20, port=None, name=None, query=False):
     watcher's look at who is seated, which a bench's holder allows."""
     if not query:
         usable()
-    port = port or PORT
     acquire(float(os.environ.get('BIONIC_LOCK_WAIT', '0')),
             os.path.join(RUN_DIR, 'board-%s.lock' % name) if name else None)
     end = time.time() + timeout
     while time.time() < end:
+        path = port or console()
         try:
-            fd = os.open(port, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
-            os.system('stty -F %s raw -echo' % port)
+            fd = os.open(path, os.O_RDWR | os.O_NOCTTY | os.O_NONBLOCK)
+            os.system('stty %s %s raw -echo' % (STTY_DEV, path))
             return fd
-        except OSError:
+        except (OSError, TypeError):
             time.sleep(0.5)
-    sys.exit('%s never appeared' % port)
+    sys.exit('%s never appeared' % (port or console() or BENCH))
 
 
 def pc_from(buf, name=None):
@@ -253,9 +272,31 @@ def write_all(fd, data):
 
 
 # Peekers (`scripts/bionic-bench.py peek NAME`) of what this process reads
-# from its bench, served on an abstract Unix socket: nothing on disk, gone
-# with the process.
+# from its bench, served on bench.peek_address().
 _peek = {'server': None, 'clients': []}
+
+
+def serve(address):
+    """A listening socket on `address`, taking over a socket file a
+    process that died left behind; None if another process serves it."""
+    server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+    try:
+        server.bind(address)
+    except OSError:
+        if address.startswith('\0'):
+            server.close()
+            return None
+        probe = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+        try:
+            probe.connect(address)
+            probe.close()
+            server.close()
+            return None
+        except ConnectionRefusedError:
+            probe.close()
+            os.unlink(address)
+            server.bind(address)
+    return server
 
 
 def mirror(data):
@@ -263,10 +304,8 @@ def mirror(data):
     if not LOG_AS or not data:
         return
     if _peek['server'] is None:
-        server = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
-        try:
-            server.bind(bench.peek_address(LOG_AS))
-        except OSError:   # another process drives it; no peeking from here
+        server = serve(bench.peek_address(LOG_AS))
+        if server is None:   # another process drives it; no peeking here
             _peek['server'] = False
             return
         server.listen(4)
@@ -305,10 +344,11 @@ def abort():
     usable()
     note(text='abort')
     acquire(float(os.environ.get('BIONIC_LOCK_WAIT', '0')))
+    path = halt_port()
     try:
-        fd = os.open(HALT_PORT, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
-    except OSError as e:
-        print('halt port %s: %s' % (HALT_PORT, e))
+        fd = os.open(path, os.O_WRONLY | os.O_NOCTTY | os.O_NONBLOCK)
+    except (OSError, TypeError) as e:
+        print('halt port %s: %s' % (path, e))
         return False
     os.write(fd, b'x')
     os.close(fd)
@@ -938,11 +978,13 @@ def flash(tries=3):
         print(b.stdout[-2000:])
         sys.exit('build failed')
     image = os.path.join(PROJ, '.pio', 'build', ENV, 'firmware.hex')
-    serial = bench.serial_at(PORT)   # its port is gone while it is flashed
+    port = console()
+    serial = bench.serial_at(port)   # its port is gone while it is flashed
     out = ''
     for i in range(tries):
         if not bench.halfkay():
-            subprocess.run(['stty', '-F', PORT, '134'], capture_output=True)
+            subprocess.run(['stty', STTY_DEV, port, '134'],
+                           capture_output=True)
         elif i == 0:
             sys.exit('another Teensy is in its bootloader; not flashing')
         try:
@@ -955,7 +997,7 @@ def flash(tries=3):
             bench.record_firmware(serial, image, PROJ)
             note(text='flash %s' % bench.firmware(serial))
             for _ in range(50):   # the console comes back after the boot
-                if os.path.exists(PORT):
+                if os.path.exists(console() or ''):
                     break
                 time.sleep(0.2)
             print('upload ok (attempt %d)' % (i + 1))
