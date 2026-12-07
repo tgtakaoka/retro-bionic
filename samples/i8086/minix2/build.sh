@@ -35,9 +35,9 @@ sed -e 's/readclock || intr date -q/intr date -q/' </etc/rc >/tmp/rc &&
     mv /tmp/rc /etc/rc
 sed -e "s/TZ='GMT0'/TZ='JST-9'/" </etc/profile >/tmp/profile &&
     mv /tmp/profile /etc/profile
-# Tanenbaum's account, ast, with the password "obsolete", for telnet:
-# login takes an empty password only on the console.
+# Tanenbaum's account, ast, with the password "amsterdam", where he
+# taught, for telnet: login takes an empty password only on the console.
 sed -e 's/^ast:\*:/ast:##ast:/' </etc/passwd >/tmp/passwd &&
     mv /tmp/passwd /etc/passwd
-echo 'ast:abvPh5bwHmxak:8:3:::' >>/etc/shadow
+echo 'ast:amtzLgh09kl3I:8:3:::' >>/etc/shadow
 exit 0

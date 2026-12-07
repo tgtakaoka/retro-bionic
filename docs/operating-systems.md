@@ -196,7 +196,7 @@ scripts/bionic-slirp.py --name linux-is-obsolete.by.minix,minix --address 10.211
 joins the line to the network through libslirp, as for 2.11BSD: the bridge is the gateway
 10.211.0.1 and the name server 10.211.0.3, and the host's port 2324 is Minix's telnet.
 `login` takes root's empty password on the console only; over telnet, Tanenbaum's account
-`ast` logs in with the password `obsolete`. Minix's `nonamed` serves names from
+`ast` logs in with the password `amsterdam`. Minix's `nonamed` serves names from
 `/etc/hosts` and asks 10.211.0.3 for the rest. `host` wants a fully qualified name with a
 trailing dot, as in `host freechess.org.`: it tries the board's domain `by.minix` first,
 and gives up on that name server's answer, which is not authoritative.
