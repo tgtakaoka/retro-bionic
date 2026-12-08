@@ -181,6 +181,7 @@ PinsMc6809::PinsMc6809() {
     auto devs = new DevsMc6809();
     _devs = devs;
     _mems = new MemsMc6809(devs);
+    wireHold(devs);
     _inst = new hd6309::InstHd6309(_mems);
 }
 
@@ -236,7 +237,7 @@ Signals *PinsMc6809::rawCycle() const {
         // C4L
         extal_lo();
         if (s->writeMemory()) {
-            mems<MemsMc6809>()->write(s->addr, s->data);
+            mems<MemsMc6809>()->cycleWrite(s->addr, s->data, s->ba(), s->bs());
             delayNanoseconds(ns<c4_lo_write>());
         } else {
             delayNanoseconds(ns<c4_lo_capture>());
@@ -250,7 +251,7 @@ Signals *PinsMc6809::rawCycle() const {
         // C3H
         extal_hi();
         if (s->readMemory()) {
-            s->data = mems<MemsMc6809>()->read(s->addr);
+            s->data = mems<MemsMc6809>()->cycleRead(s->addr, s->ba(), s->bs());
             delayNanoseconds(ns<c3_hi_read>());
         } else {
             delayNanoseconds(ns<c3_hi_inject>());

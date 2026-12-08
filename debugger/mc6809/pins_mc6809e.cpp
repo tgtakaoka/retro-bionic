@@ -178,6 +178,7 @@ PinsMc6809E::PinsMc6809E() {
     auto devs = new mc6809::DevsMc6809();
     _devs = devs;
     _mems = new mc6809::MemsMc6809(devs);
+    wireHold(devs);
     _inst = new hd6309::InstHd6309(_mems);
 }
 
@@ -211,6 +212,9 @@ mc6809::Signals *PinsMc6809E::rawCycle() const {
     c3_clock();
     s->getLowAddr();
     if (vma_next == LOW) {
+        // A dummy cycle still clocks the MMUs' fuse.
+        if (s->readMemory() && s->writeMemory())
+            mems<mc6809::MemsMc6809>()->cycleIdle(s->addr, s->ba(), s->bs());
         delayNanoseconds(ns<c3_novma>());
         // c4
         c4_clock();
@@ -222,7 +226,8 @@ mc6809::Signals *PinsMc6809E::rawCycle() const {
         // c4
         c4_clock();
         if (s->writeMemory()) {
-            mems<mc6809::MemsMc6809>()->write(s->addr, s->data);
+            mems<mc6809::MemsMc6809>()->cycleWrite(
+                    s->addr, s->data, s->ba(), s->bs());
             delayNanoseconds(ns<c4_write>());
         } else {
             delayNanoseconds(ns<c4_capture>());
@@ -230,7 +235,8 @@ mc6809::Signals *PinsMc6809E::rawCycle() const {
         Cycles::next();
     } else {
         if (s->readMemory()) {
-            s->data = mems<mc6809::MemsMc6809>()->read(s->addr);
+            s->data = mems<mc6809::MemsMc6809>()->cycleRead(
+                    s->addr, s->ba(), s->bs());
             delayNanoseconds(ns<c3_read>());
         } else {
             delayNanoseconds(ns<c3_inject>());

@@ -95,6 +95,9 @@ const Signals *PinsMc6809Base::stackFrame(const Signals *push) const {
 }
 
 void PinsMc6809Base::assertInt(uint8_t name) {
+    // A request in the board's hold waits for its release.
+    if (devs<DevsMc6809>()->mmu().holding())
+        return;
     if (name == INTR_IRQ)
         assert_irq();
     if (name == INTR_FIRQ)
@@ -109,6 +112,26 @@ void PinsMc6809Base::negateInt(uint8_t name) {
         negate_irq();
     if (name == INTR_FIRQ)
         negate_firq();
+}
+
+namespace {
+void holdLines(void *) {
+    negate_irq();
+    negate_firq();
+}
+
+// The lines come back as the devices still request them.
+void releaseLines(void *context) {
+    const auto devs = static_cast<DevsMc6809 *>(context);
+    if (devs->requesting(INTR_IRQ))
+        assert_irq();
+    if (devs->requesting(INTR_FIRQ))
+        assert_firq();
+}
+}  // namespace
+
+void PinsMc6809Base::wireHold(DevsMc6809 *devs) {
+    devs->mmu().setHold(holdLines, releaseLines, devs);
 }
 
 void PinsMc6809Base::setBreakInst(uint32_t addr) const {

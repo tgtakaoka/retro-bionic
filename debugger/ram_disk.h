@@ -18,8 +18,8 @@ namespace debugger {
  *   +1 LSNH     the logical sector number, bits 23-16
  *   +2 LSNM     bits 15-8
  *   +3 LSNL     bits 7-0
- *   +4 ADDRH    the buffer in memory, high byte
- *   +5 ADDRL    low byte
+ *   +4 ADDRH    the buffer in memory, bits 15-8
+ *   +5 ADDRL    bits 7-0
  *   +6 COMMAND  write: 1 reads COUNT sectors into the buffer, 2 writes
  *               them from it, 0 only acknowledges DONE
  *      STATUS   read: bit 7 DONE, from a command's end to the next
@@ -28,6 +28,8 @@ namespace debugger {
  *               3 buffer past memory, 4 sector not cached, 5 bad command
  *   +7 INTR     the interrupt name DONE raises; 0 raises none
  *   +8 COUNT    sectors per command, 1 after a reset
+ *   +9 ADDRX    the buffer's bits 23-16, for a target whose memory goes
+ *               past 64 KB; 0 after a reset
  *
  * The DMA writes the buffer behind the CPU's back, so a buffer should
  * not share a 32-byte cache line with memory the CPU writes meanwhile;
@@ -37,10 +39,11 @@ namespace debugger {
 struct RamDisk final : Device, DiskDrives {
     static constexpr uint8_t DRIVES = 4;
 
-    // |memoryBytes| is the target's memory, which a buffer stays within.
-    RamDisk(const DiskGeometry *formats, uint8_t count, uint32_t memoryBytes)
-        : DiskDrives(_drives, DRIVES, formats, count),
-          _memoryBytes(memoryBytes) {}
+    // The memory at |addr|, of which |len| bytes go on unbroken; null
+    // past the target's memory.
+    typedef uint8_t *(*MemoryAt)(uint32_t addr, uint32_t &len);
+    RamDisk(const DiskGeometry *formats, uint8_t count, MemoryAt memoryAt)
+        : DiskDrives(_drives, DRIVES, formats, count), _memoryAt(memoryAt) {}
 
     const char *name() const override;
     const char *description() const override;
@@ -74,11 +77,11 @@ protected:
 
 private:
     DiskUnit _drives[DRIVES];
-    const uint32_t _memoryBytes;
+    const MemoryAt _memoryAt;
     uint32_t _base_addr = 0;
     uint8_t _drive = 0;
     uint32_t _lsn = 0;
-    uint16_t _addr = 0;
+    uint32_t _addr = 0;
     uint8_t _intr = 0;
     uint8_t _count = 1;
     uint8_t _error = 0;

@@ -17,6 +17,8 @@ struct Signals : SignalsBase<Signals, mc6800::Signals> {
     void print() const;
 
     inline bool vector() const;
+    inline bool ba() const;
+    inline bool bs() const;
     bool syncAck() const;
 };
 }  // namespace mc6809

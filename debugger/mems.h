@@ -184,12 +184,12 @@ struct ExtMemory : Mems {
     void writeBack(uint32_t byte_addr, uint32_t len) const override;
 
     static constexpr uint32_t MEM_SIZE = 16U * 1024U * 1024U;
+    // The bytes [begin, end) of EXTMEM.
+    static Area extArea(uint32_t begin, uint32_t end);
 
 protected:
     ExtMemory(Endian endian, bool wordAccess = false)
         : Mems(endian, wordAccess) {}
-    // The bytes [begin, end) of EXTMEM.
-    static Area extArea(uint32_t begin, uint32_t end);
 };
 
 }  // namespace debugger

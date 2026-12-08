@@ -17,6 +17,7 @@ constexpr uint8_t ADDRL = 5;
 constexpr uint8_t COMMAND = 6;
 constexpr uint8_t INTR = 7;
 constexpr uint8_t COUNT = 8;
+constexpr uint8_t ADDRX = 9;
 
 constexpr uint8_t CMD_ACK = 0;
 constexpr uint8_t CMD_READ = 1;
@@ -158,8 +159,10 @@ uint16_t RamDisk::peek(uint32_t addr) const {
         return (_lsn >> 8) & 0xFF;
     case LSNL:
         return _lsn & 0xFF;
+    case ADDRX:
+        return (_addr >> 16) & 0xFF;
     case ADDRH:
-        return _addr >> 8;
+        return (_addr >> 8) & 0xFF;
     case ADDRL:
         return _addr & 0xFF;
     case COMMAND:
@@ -188,11 +191,14 @@ void RamDisk::write(uint32_t addr, uint16_t data) {
     case LSNL:
         _lsn = (_lsn & 0xFFFF00) | data;
         break;
+    case ADDRX:
+        _addr = (_addr & 0x00FFFF) | (uint32_t(data) << 16);
+        break;
     case ADDRH:
-        _addr = (_addr & 0x00FF) | (data << 8);
+        _addr = (_addr & 0xFF00FF) | (uint32_t(data) << 8);
         break;
     case ADDRL:
-        _addr = (_addr & 0xFF00) | data;
+        _addr = (_addr & 0xFFFF00) | data;
         break;
     case COMMAND:
         command(data);
@@ -264,10 +270,15 @@ void RamDisk::step() {
     }
     // The bytes to the end of this cache block, and not past memory.
     const auto at = drive.offset() + _lsn * sector;
-    auto len = DiskCache::BLOCK - uint16_t(at % DiskCache::BLOCK);
-    if (len > _left * sector)
-        len = _left * sector;
-    if (uint32_t(_addr) + len > _memoryBytes) {
+    uint32_t len = DiskCache::BLOCK - uint16_t(at % DiskCache::BLOCK);
+    if (len > uint32_t(_left) * sector)
+        len = uint32_t(_left) * sector;
+    // And whole sectors of memory that goes on unbroken.
+    uint32_t run = len;
+    const auto memory = _memoryAt(_addr, run);
+    if (run < len)
+        len = run - run % sector;
+    if (memory == nullptr || len == 0) {
         finish(ERR_ADDR);
         return;
     }
@@ -276,7 +287,6 @@ void RamDisk::step() {
         finish(ERR_CACHE);
         return;
     }
-    const auto memory = DmaMemory::byteAt(_addr);
     _len = len;
     if (_toDisk) {
         _dst = image;
