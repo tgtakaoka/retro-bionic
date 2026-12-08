@@ -96,7 +96,8 @@ def load_capture(path, name):
     decoders as [(data channels, clock channel, edge)]. Settings name
     signals; a trigger's `when` holds other signals "high" or "low", its
     `before`/`after` keep that many seconds around it, `glitch` drops
-    the trigger channel's pulses shorter than that many seconds, and
+    the trigger channel's pulses shorter than that many seconds (a
+    channel's own `glitch` does the same for that channel), and
     `rate = { digital = ..., analog = ... }` caps the sample rates (S/s)
     when the fastest pair overruns the USB link."""
     with open(path, 'rb') as f:
@@ -113,6 +114,8 @@ def load_capture(path, name):
             trigger['limit'] = LONG_WINDOW
         if 'rate' in t:
             trigger['rates'] = (t['rate'].get('digital'), t['rate'].get('analog'))
+        trigger['filters'] = sorted((int(k), v['glitch']) for k, v in table.items()
+                                    if k.isdigit() and 'glitch' in v)
         trigger['analog'] = sorted(load_analog(path, name))
         trigger['dual'] = sorted(load_dual(path, name))
     parallel = [([index[d] for d in p['data']], index[p['clock']], p.get('edge', 'rise'))
@@ -285,7 +288,7 @@ class SaleaeLogicPro16(LogicAnalyzer):
     def start_capture(self, channels, trigger, edge='rise', before=20e-6,
                       after=200e-6, glitch=None, linked=(), min_width=None,
                       max_width=None, limit=MAX_WINDOW, analog=(), dual=(),
-                      rates=None):
+                      rates=None, filters=()):
         analyzer()
         if before + after > min(limit, LONG_WINDOW):
             raise RuntimeError('start_capture: %g s window over the %g s limit'
@@ -299,8 +302,12 @@ class SaleaeLogicPro16(LogicAnalyzer):
         if analog:
             device['logicChannels']['analogChannels'] = sorted(analog)
         self._fastest(device, rates)
+        widths = dict(filters)
         if glitch:
-            device['glitchFilters'] = [{'channelIndex': trigger, 'pulseWidthSeconds': glitch}]
+            widths[trigger] = glitch
+        if widths:
+            device['glitchFilters'] = [{'channelIndex': ch, 'pulseWidthSeconds': s}
+                                       for ch, s in sorted(widths.items())]
         mode = {'triggerChannelIndex': trigger,
                 'triggerType': {'rise': 1, 'fall': 2, 'pulse_high': 3, 'pulse_low': 4}[edge],
                 'afterTriggerSeconds': after,
