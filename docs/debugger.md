@@ -129,9 +129,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
 
 - **MC6850 ACIA** — `debugger/mc6850.cpp`
 - **i8251 USART** — `debugger/i8251.cpp`
-- **ACIA2** (6809 family) — a second MC6850 at DF04 on the Teensy's third USB serial:
-  NitrOS-9's DriveWire line. As on the DL11B, a character is taken from the USB only once
-  the program has read the last.
+- **ACIA2** (6809 family) — a second MC6850 at DF04 on the Teensy's third USB serial,
+  1FFF04 with the MC6829s on: NitrOS-9's DriveWire line. As on the DL11B, a character is
+  taken from the USB only once the program has read the last.
 - **USART2** (8086 family) — a second i8251 at 48H on the Teensy's third USB serial,
   its Rx and Tx interrupt types at +2 and +3 as the console USART's: Minix's SLIP line.
   As on the DL11B, a character is taken from the USB only once the program has read the
@@ -186,13 +186,25 @@ alone; a reset clears only the device's own registers and pending interrupts.
   which raises the interrupt named in INTR (+7). The registers are DRIVE (+0, mounted
   drives in bits 4-7 as it reads back), a 24-bit LSN (+1 to +3), the buffer address (+4,
   +5), COMMAND (+6: 1 reads, 2 writes, 0 acknowledges), whose read is STATUS (bit 7 DONE,
-  bit 0 BUSY, an error code in bits 1-3), and COUNT (+8), the sectors a command moves. The
+  bit 0 BUSY, an error code in bits 1-3), COUNT (+8), the sectors a command moves, and
+  ADDRX (+9), the buffer's bits 23-16, a physical address with the MC6829s on. The
   formats are NitrOS-9's RBF disks of 256-byte sectors: `coco35` (a 35-track CoCo `.dsk`, any
   image up to 161280 bytes), `os9-4m` (16384 sectors) and `os9-8m` (32768 sectors), images of
   exactly their size. `L mc6809/nitros9.s19` mounts `nitros9d0.dsk`-`nitros9d3.dsk` beside it
   as D0-D3, those that exist; `O D1 work.dsk` mounts a single drive and `O D1` unmounts it.
   Nothing reaches the card in a run: the first mount sets the cache to write-back, and the
   written blocks go to the card when the CPU stops, on `O sync` or at an unmount.
+- **MC6829 MMUs** (6809 family) — `debugger/mc6809/mmu_mc6829.cpp`: `MMU`, eight MC6829s
+  in parallel as the data sheet's Figure 6 wires them, 32 tasks over 2 MB of 2 KB pages,
+  each chip modeled in `debugger/mc6809/mc6829.cpp`. `I MMU` puts them on the board and
+  `I -MMU` takes them off; `R` resets them, mapping every address to the top 2 KB until
+  their key values are written. The registers are task 0's FE00-FE7F (RA from A7-A10),
+  each chip's key value at FE40-FE47 (KVA from A0-A2). With them on, the ACIA, the tick
+  timer and the RAM disk move to physical 1FFF00, FF00 of the top 8 KB, and the I/O
+  listing shows the keys and the maps of the task in control and of the access key's.
+  Board logic, not the MC6829's, holds IRQ and FIRQ off for the first instruction after
+  an SWI2 or SWI3 vector fetch. Memory commands take addresses in the task the CPU halted
+  in. `samples/mc6809/mc6829.asm` sets them up as the data sheet's examples do.
 - **Timer** (8086 family) — `debugger/i8086/timer.cpp`: `TIMER`, the PC's 18.2 Hz
   tick on four ports from 58H: CTRL (+0) bit 0 starts it, TYPE (+1) is the interrupt
   type it raises INTR with, a write to EOI (+2) acknowledges a tick, and RATE (+3) sets

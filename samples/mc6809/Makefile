@@ -4,7 +4,7 @@ ASM=asm
 
 # The samples and NitrOS-9's bootstrap; its disks are `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     fmandel.s19 mc6x09.s19 nitros9.s19
+     fmandel.s19 mc6x09.s19 nitros9.s19 mc6829.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<

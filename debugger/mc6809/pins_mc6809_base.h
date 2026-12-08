@@ -63,6 +63,7 @@
 #include "digital_bus.h"
 #include "inst_mc6809.h"
 #include "mems.h"
+#include "mems_mc6809.h"
 #include "pins.h"
 #include "regs_mc6809.h"
 #include "signals_mc6809.h"
@@ -81,6 +82,8 @@ struct PinsMc6809Base : Pins {
     void idle() override;
     void assertInt(uint8_t name) override;
     void negateInt(uint8_t name) override;
+    // Wires the board's SWI2/SWI3 interrupt hold to the MC6829s.
+    static void wireHold(DevsMc6809 *devs);
     void setBreakInst(uint32_t addr) const override;
     void printCycles() override { printCycles(nullptr); }
 
@@ -144,6 +147,14 @@ bool Signals::vector() const {
     return (cntl() & (CNTL_BA | CNTL_BS)) == CNTL_BS;
 }
 
+bool Signals::ba() const {
+    return cntl() & CNTL_BA;
+}
+
+bool Signals::bs() const {
+    return cntl() & CNTL_BS;
+}
+
 void Signals::getData() {
     data = busRead(D);
 }
@@ -191,6 +202,7 @@ void PinsMc6809Engine<IMPL>::resetPins() {
     auto softType = regs<RegsMc6809>()->checkSoftwareType();
     _inst->setSoftwareType(softType);
     _regs->save();
+    mems<MemsMc6809>()->pinView();
     _regs->setIp(_mems->read16(InstMc6809::VEC_RESET));
 }
 
@@ -213,6 +225,7 @@ void PinsMc6809Engine<IMPL>::loop() {
             impl()->cycle();  // non-VMA
             const auto frame = stackFrame(s->prev(2));
             regs<RegsMc6809>()->capture(frame);
+            mems<MemsMc6809>()->undoVector();
             // Match up to the SWI's opcode fetch, as the normal build does.
             _profileEnd = frame->prev(2);
             return;
@@ -252,9 +265,10 @@ void PinsMc6809Engine<IMPL>::loop() {
             const auto frame = stackFrame(s->prev(2));
             // The SWI's own address, one before the PC it stacked.
             const uint16_t pc = uint16(frame->next()->data, frame->data) - 1;
-            const auto swi_vector = _mems->read16(vec_swi);
+            const auto swi_vector = mems<MemsMc6809>()->cycleVector(vec_swi);
             if (isBreakPoint(pc) || swi_vector == vec_swi) {
                 regs<RegsMc6809>()->capture(frame);
+                mems<MemsMc6809>()->undoVector();
                 Cycles::discard(frame->prev(2));
                 return;
             }
@@ -296,12 +310,14 @@ reentry:
         // edge.
         impl()->cycle();  // NMI lo(vector)
         impl()->cycle();  // non-VMA
+        mems<MemsMc6809>()->undoVector();
         handler = injectCycle(InstMc6809::RTI);
         assert_nmi();
         goto reentry;
     }
     impl()->cycle();  // NMI lo(vector)
     impl()->cycle();  // non-VMA
+    mems<MemsMc6809>()->undoVector();
     regs<RegsMc6809>()->capture(frame, true);
     if (show && handler) {
         // The ring ends where CWAI's wait did, at the handler's fetch:
@@ -323,7 +339,9 @@ void PinsMc6809Engine<IMPL>::run() {
     startRunTimer();
     loop();
     stopRunTimer();
+    // Break points go back through the map they went in by.
     restoreBreakInsts();
+    mems<MemsMc6809>()->pinView();
     disassembleCycles();
 }
 
@@ -347,6 +365,7 @@ bool PinsMc6809Engine<IMPL>::step(bool show) {
         }
     }
     suspend(show);
+    mems<MemsMc6809>()->pinView();
     if (show) {
         // Discard prefetch cycle.
         const auto end = Signals::put()->prev(1);
