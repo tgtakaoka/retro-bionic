@@ -250,7 +250,8 @@ void PinsMc6809Engine<IMPL>::loop() {
             impl()->cycle();  // read SWI low(vector);
             impl()->cycle();  // non-VMA
             const auto frame = stackFrame(s->prev(2));
-            const auto pc = uint16(frame->next()->data, frame->data);
+            // The SWI's own address, one before the PC it stacked.
+            const uint16_t pc = uint16(frame->next()->data, frame->data) - 1;
             const auto swi_vector = _mems->read16(vec_swi);
             if (isBreakPoint(pc) || swi_vector == vec_swi) {
                 regs<RegsMc6809>()->capture(frame);
