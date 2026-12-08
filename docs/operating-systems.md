@@ -30,7 +30,8 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td rowspan="2"><a href="#nitros-9-on-the-6809">NitrOS-9 Level 1</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast">MC6809</a></td></tr>
 <tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast">HD6309</a></td></tr>
 <tr><td><a href="#nitros-9-on-the-network">NitrOS-9 Level 1 on the network</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD of <code>nitros9netd0.dsk</code>; /N on ACIA2 at DF04</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_net_mc6809.cast">DriveWire</a></td></tr>
-<tr><td><a href="#nitros-9-level-2-on-the-mc6829">NitrOS-9 Level 2</a>, on the MC6829 MMUs</td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9l2.s19</code></td><td>/DD and /D1, RAM disk at FF10 of the kernel block; <code>I MMU</code></td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9l2_mc6809.cast">MC6809</a></td></tr>
+<tr><td rowspan="2"><a href="#nitros-9-level-2-on-the-mc6829">NitrOS-9 Level 2</a>, on the MC6829 MMUs</td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9l2.s19</code></td><td>/DD and /D1, RAM disk at FF10 of the kernel block; <code>I MMU</code></td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9l2_mc6809.cast">MC6809</a></td></tr>
+<tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9l2.s19</code></td><td>/DD and /D1, RAM disk at FF10 of the kernel block; <code>I MMU</code></td><td></td></tr>
 <tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
 <tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
 <tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
@@ -395,8 +396,9 @@ Krn. SysGo runs the `startup` script and chains to the shell.
 
 `make nitros9l2-dsk` in `samples/mc6809` makes `nitros9l2d0.dsk` (/DD, with `OS9Boot`,
 `CMDS`, BASIC09 and RunB) and `nitros9l2d1.dsk` (/D1, empty) from the same fetch as
-Level 1. `I MMU`, `R`, `L mc6809/nitros9l2.s19`, `R` and `G` boot it; `mmap` shows the
-2 MB, `pmap` each process's map, and `basic09 fmandel` draws the set.
+Level 1; `samples/hd6309` builds it for the HD6309 in native mode. `I MMU`, `R`,
+`L mc6809/nitros9l2.s19`, `R` and `G` boot it; `mmap` shows the 2 MB, `pmap` each
+process's map, and `basic09 fmandel` draws the set.
 
 ## Unix V6 on the DCJ11
 

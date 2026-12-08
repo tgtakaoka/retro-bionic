@@ -1,0 +1,233 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "hd6309.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            include "../mc6809/mc6809.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                            cpu     6809
+(2)       0 :                    ;;; Condition Code Register (CC)
+(2)       0 : =1                 CC_CARRY      equ  %00000001   ; set to 1 if carry occurred
+(2)       0 : =2                 CC_OVERFLOW   equ  %00000010   ; set to 1 if overflow occurred
+(2)       0 : =4                 CC_ZERO       equ  %00000100   ; set to 1 if result is zero
+(2)       0 : =8                 CC_NEGATIVE   equ  %00001000   ; set to 1 if result is negative
+(2)       0 : =10                CC_IRQ        equ  %00010000   ; if 1, IRQ is masked
+(2)       0 : =20                CC_HALF_CARRY equ  %00100000   ; if 1, decimal carry from least digit occurred
+(2)       0 : =40                CC_FIRQ       equ  %01000000   ; if 1, FIRQ is masked
+(2)       0 : =80                CC_ENTIRE     equ  %10000000   ; set to 1 if entire registers are pushed
+(2)       0 :
+(2)       0 :                    ;;; Vector
+(2)       0 : =FFF2              VEC_SWI3:       equ     $FFF2  ; $FFF2: Software Interrupt 3
+(2)       0 : =FFF4              VEC_SWI2:       equ     $FFF4  ; $FFF4: Software Interrupt 2
+(2)       0 : =FFF6              VEC_FIRQ:       equ     $FFF6  ; $FFF6: Fast Interrupt Request
+(2)       0 : =FFF8              VEC_IRQ:        equ     $FFF8  ; $FFF8: Interrupt Request
+(2)       0 : =FFFA              VEC_SWI:        equ     $FFFA  ; $FFFA: Software Interrupt
+(2)       0 : =FFFC              VEC_NMI:        equ     $FFFC  ; $FFFC: Non Maskable Interrupt
+(2)       0 : =FFFE              VEC_RESET:      equ     $FFFE  ; $FFFE: Reset
+(1)       0 :                            cpu     HD6309
+(1)       0 :                    ;;; Mode and Error Register (MD)
+(1)       0 : =1                 MD_EMULATION  equ  %00000001   ; if 1, 6309 native mode
+(1)       0 : =2                 MD_FIRQ_MODE  equ  %00000010   ; if 1, FIRQ operates as IRQ
+(1)       0 : =40                MD_ILLEGAL_OP equ  %01000000   ; set to 1 if illegal instruction occurred
+(1)       0 : =80                MD_DIV_ZERO   equ  %10000000   ; set to 1 if divided by 0 occurred
+(1)       0 :
+(1)       0 :                    ;;; Vector
+(1)       0 : =FFF0              VEC_DIVZERO:    equ     $FFF0   ; $FFF0: Divided by Zero Trap
+(1)       0 : =FFF0              VEC_ILLOPC:     equ     $FFF0   ; $FFF0: Illegal Opcode Trap, shared
+          0 :
+          0 :                    ;;; NitrOS-9 Level 2's bootstrap for the HD6309 with the MC6829 MMUs:
+          0 :                    ;;; it runs in emulation mode and enters Krn in native mode.
+       FFFE :                            org     VEC_RESET
+       FFFE : FC 00                      fdb     boot
+      10000 :
+       FC00 :                            org     $FC00
+       FC00 :                            include "../mc6809/nitros9l2.inc"
+(1)    FC00 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    FC00 :                    ;;; NitrOS-9 Level 2's bootstrap for the board with the MC6829 MMUs:
+(1)    FC00 :                    ;;; with I MMU on, U loads it and R resets the MMUs, which then map
+(1)    FC00 :                    ;;; every address to page $3FF, the top 2 KB of the kernel block, where
+(1)    FC00 :                    ;;; it sits at $FC00; with nitros9l2d0.dsk mounted as D0, G boots.
+(1)    FC00 :                    ;;;
+(1)    FC00 :                    ;;; It gives the MMUs their key values, maps task 0 block for block
+(1)    FC00 :                    ;;; ($0000-$DFFF blocks 0-6, $E000-$FFFF the kernel block $FF), loads
+(1)    FC00 :                    ;;; OS9Boot, the file LSN0 points at, so that it ends at $FC00 with Krn
+(1)    FC00 :                    ;;; at $E800, points the vectors at Krn's, and enters Krn with OS9Boot's
+(1)    FC00 :                    ;;; start in X and its size in Y, as the Pico-Thing's REL does; the
+(1)    FC00 :                    ;;; including file's enter_krn jumps to U.
+(1)    FC00 :
+(1)    FC00 :                    ;;; MC6829 MMUs (debugger/mc6809/mmu_mc6829.h): task 0's registers
+(1)    FC00 : =FE00              MMU:            equ     $FE00           ; the access key's task's 32 pages
+(1)    FC00 : =FE40              MMU_kv:         equ     MMU+$40         ; MMU0-MMU7's key values
+(1)    FC00 : =FE4A              MMU_access:     equ     MMU+$4A
+(1)    FC00 : =3FC               KERNEL_PAGE:    equ     $3FC            ; the kernel block's first page
+(1)    FC00 :
+(1)    FC00 :                    ;;; The I/O page, physical $1FFF00
+(1)    FC00 : =FF02              ACIA_intr:      equ     $FF02           ; the interrupt name a receive raises
+(1)    FC00 : =FF09              TICK_intr:      equ     $FF09           ; the interrupt name a tick raises
+(1)    FC00 : =FF0A              TICK_rate:      equ     $FF0A           ; ticks per second
+(1)    FC00 : =FF10              DISK:           equ     $FF10           ; RAM disk (debugger/ram_disk.h)
+(1)    FC00 : =FF10              DISK_drive:     equ     DISK+0
+(1)    FC00 : =FF11              DISK_lsn:       equ     DISK+1          ; 24 bits, high byte first
+(1)    FC00 : =FF14              DISK_addr:      equ     DISK+4          ; buffer bits 15-0
+(1)    FC00 : =FF16              DISK_command:   equ     DISK+6
+(1)    FC00 : =FF16              DISK_status:    equ     DISK+6
+(1)    FC00 : =FF17              DISK_intr:      equ     DISK+7
+(1)    FC00 : =FF18              DISK_count:     equ     DISK+8
+(1)    FC00 : =FF19              DISK_addrx:     equ     DISK+9          ; buffer bits 23-16
+(1)    FC00 : =1                 CMD_READ_gc:    equ     1
+(1)    FC00 : =E                 STATUS_ERROR_gm:        equ     %00001110
+(1)    FC00 : =F8                IRQ_NAME:       equ     $F8
+(1)    FC00 : =3C                TICKS:          equ     60
+(1)    FC00 :
+(1)    FC00 :                    ;;; LSN0 (NitrOS-9's rbf.d)
+(1)    FC00 : =15                DD_BT:          equ     $15             ; OS9Boot's LSN, 24 bits
+(1)    FC00 : =18                DD_BSZ:         equ     $18             ; OS9Boot's size
+(1)    FC00 :
+(1)    FC00 :                    ;;; The bootfile and Krn (bionicl2.d, os9.d)
+(1)    FC00 : =FC00              BT_END:         equ     $FC00
+(1)    FC00 : =E800              BT_START:       equ     $E800           ; Krn
+(1)    FC00 : =4000              BT_LOW:         equ     $4000           ; the lowest start the kernel takes
+(1)    FC00 : =87CD              M_ID:           equ     $87CD           ; module sync bytes
+(1)    FC00 : =2                 M_SIZE:         equ     2
+(1)    FC00 : =9                 M_EXEC:         equ     9
+(1)    FC00 : =E                 SWI_STACK:      equ     14              ; "REGISTER STACK" after Krn's emod
+(1)    FC00 : =6                 VECTORS:        equ     6               ; Krn's BRA stubs, SWI3 to NMI
+(1)    FC00 :
+(1)    FC00 :                    ;;; Below OS9Boot, in block 0, which Krn clears.
+(1)    FC00 : =1000              stack:          equ     $1000
+(1)    FC00 : =1100              lsn0:           equ     $1100           ; a page of its own for the DMA
+(1)    FC00 : =1200              bt_start:       equ     $1200
+(1)    FC00 : =1202              bt_size:        equ     $1202
+(1)    FC00 : =1204              bt_pages:       equ     $1204
+(1)    FC00 :
+(1)    FC00 :                    boot:
+(1)    FC00 : 1A 50                      orcc    #CC_IRQ|CC_FIRQ
+(1)    FC02 :                    ;;; Key values 7 to 1 to MMU7 to MMU1, the data sheet's example 1.
+(1)    FC02 : 8E FE 48                   ldx     #MMU_kv+8
+(1)    FC05 : 86 07                      lda     #7
+(1)    FC07 :                    boot_kv:
+(1)    FC07 : A7 82                      sta     ,-x
+(1)    FC09 : 4A                         deca
+(1)    FC0A : 26 FB                      bne     boot_kv
+(1)    FC0C :                    ;;; Task 0: pages 0-27 as they are, 28-31 the kernel block's; then MMU0
+(1)    FC0C :                    ;;; lets go of page $3FF.
+(1)    FC0C : 7F FE 4A                   clr     MMU_access
+(1)    FC0F : 8E FE 00                   ldx     #MMU
+(1)    FC12 : CC 00 00                   ldd     #0
+(1)    FC15 :                    boot_map:
+(1)    FC15 : ED 81                      std     ,x++
+(1)    FC17 : 5C                         incb
+(1)    FC18 : C1 1C                      cmpb    #28
+(1)    FC1A : 26 F9                      bne     boot_map
+(1)    FC1C : CC 03 FC                   ldd     #KERNEL_PAGE
+(1)    FC1F :                    boot_kernel:
+(1)    FC1F : ED 81                      std     ,x++
+(1)    FC21 : 5C                         incb
+(1)    FC22 : 8C FE 40                   cmpx    #MMU+64
+(1)    FC25 : 26 F8                      bne     boot_kernel
+(1)    FC27 : 7F FE 40                   clr     MMU_kv
+(1)    FC2A : 10 CE 10 00                lds     #stack
+(1)    FC2E :                    ;;; The devices' interrupts, as the kernel's drivers expect them.
+(1)    FC2E : 86 F8                      lda     #IRQ_NAME
+(1)    FC30 : B7 FF 02                   sta     ACIA_intr
+(1)    FC33 : B7 FF 09                   sta     TICK_intr
+(1)    FC36 : 86 3C                      lda     #TICKS
+(1)    FC38 : B7 FF 0A                   sta     TICK_rate
+(1)    FC3B : 7F FF 17                   clr     DISK_intr       ; DONE raises nothing: polled
+(1)    FC3E : 7F FF 10                   clr     DISK_drive
+(1)    FC41 : 86 01                      lda     #1
+(1)    FC43 : B7 FF 18                   sta     DISK_count
+(1)    FC46 : 8E 00 00                   ldx     #0
+(1)    FC49 : 10 8E 11 00                ldy     #lsn0
+(1)    FC4D : 17 00 85                   lbsr    read_sector
+(1)    FC50 :                    ;;; OS9Boot, whole pages, so that it ends at BT_END.
+(1)    FC50 : FC 11 18                   ldd     lsn0+DD_BSZ
+(1)    FC53 : 10 27 00 A6                lbeq    halt_to_system  ; no bootfile
+(1)    FC57 : FD 12 02                   std     bt_size
+(1)    FC5A : 5D                         tstb
+(1)    FC5B : 27 01                      beq     boot_pages
+(1)    FC5D : 4C                         inca                    ; a part page
+(1)    FC5E :                    boot_pages:
+(1)    FC5E : B7 12 04                   sta     bt_pages
+(1)    FC61 : 5F                         clrb
+(1)    FC62 : 34 06                      pshs    d
+(1)    FC64 : CC FC 00                   ldd     #BT_END
+(1)    FC67 : A3 E1                      subd    ,s++
+(1)    FC69 : 10 83 40 00                cmpd    #BT_LOW
+(1)    FC6D : 10 25 00 8C                lblo    halt_to_system  ; too big
+(1)    FC71 : FD 12 00                   std     bt_start
+(1)    FC74 : 1F 02                      tfr     d,y
+(1)    FC76 : 7D 11 15                   tst     lsn0+DD_BT
+(1)    FC79 : 10 26 00 80                lbne    halt_to_system  ; past LSN 65535
+(1)    FC7D : BE 11 16                   ldx     lsn0+DD_BT+1
+(1)    FC80 :                    boot_load:
+(1)    FC80 : 17 00 52                   lbsr    read_sector
+(1)    FC83 : 30 01                      leax    1,x
+(1)    FC85 : 31 A9 01 00                leay    256,y
+(1)    FC89 : 7A 12 04                   dec     bt_pages
+(1)    FC8C : 26 F2                      bne     boot_load
+(1)    FC8E :                    ;;; Krn at BT_START; its BRA stubs follow emod and "REGISTER STACK",
+(1)    FC8E :                    ;;; "63" too on an HD6309 kernel, and $55.
+(1)    FC8E : 10 8E E8 00                ldy     #BT_START
+(1)    FC92 : EC A4                      ldd     ,y
+(1)    FC94 : 10 83 87 CD                cmpd    #M_ID
+(1)    FC98 : 10 26 00 61                lbne    halt_to_system  ; no Krn there
+(1)    FC9C : EC 22                      ldd     M_SIZE,y
+(1)    FC9E : 30 AB                      leax    d,y
+(1)    FCA0 : 30 0E                      leax    SWI_STACK,x
+(1)    FCA2 : EC 84                      ldd     ,x
+(1)    FCA4 : 10 83 36 33                cmpd    #'6'*256+'3'
+(1)    FCA8 : 26 02                      bne     boot_stubs
+(1)    FCAA : 30 02                      leax    2,x
+(1)    FCAC :                    boot_stubs:
+(1)    FCAC : 30 01                      leax    1,x
+(1)    FCAE : CE FF F2                   ldu     #VEC_SWI3
+(1)    FCB1 : C6 06                      ldb     #VECTORS
+(1)    FCB3 :                    boot_vectors:
+(1)    FCB3 : AF C1                      stx     ,u++
+(1)    FCB5 : 30 03                      leax    3,x
+(1)    FCB7 : 5A                         decb
+(1)    FCB8 : 26 F9                      bne     boot_vectors
+(1)    FCBA :                    ;;; Page 0 cleared, as REL clears it for the kernel: the HD6309's
+(1)    FCBA :                    ;;; Krn clears from $0100 on.
+(1)    FCBA : 8E 00 00                   ldx     #0
+(1)    FCBD : 4F                         clra
+(1)    FCBE : 5F                         clrb
+(1)    FCBF :                    boot_page0:
+(1)    FCBF : ED 81                      std     ,x++
+(1)    FCC1 : 8C 01 00                   cmpx    #$100
+(1)    FCC4 : 26 F9                      bne     boot_page0
+(1)    FCC6 : 1F 8B                      tfr     a,dp
+(1)    FCC8 : EC 29                      ldd     M_EXEC,y
+(1)    FCCA : 33 AB                      leau    d,y
+(1)    FCCC : BE 12 00                   ldx     bt_start
+(1)    FCCF : 10 BE 12 02                ldy     bt_size
+(1)    FCD3 : 20 2F                      bra     enter_krn       ; the CPU's own way in
+(1)    FCD5 :
+(1)    FCD5 :                    ;;; Reads sector X (bits 15-0) to Y in task 0: $E000-$FFFF is the
+(1)    FCD5 :                    ;;; kernel block, physical $1FE000 on, the rest is block for block.
+(1)    FCD5 :                    read_sector:
+(1)    FCD5 : 7F FF 11                   clr     DISK_lsn
+(1)    FCD8 : BF FF 12                   stx     DISK_lsn+1
+(1)    FCDB : 4F                         clra
+(1)    FCDC : 10 8C E0 00                cmpy    #$E000
+(1)    FCE0 : 25 02                      blo     read_low
+(1)    FCE2 : 86 1F                      lda     #$1F
+(1)    FCE4 :                    read_low:
+(1)    FCE4 : B7 FF 19                   sta     DISK_addrx
+(1)    FCE7 : 10 BF FF 14                sty     DISK_addr
+(1)    FCEB : 86 01                      lda     #CMD_READ_gc
+(1)    FCED : B7 FF 16                   sta     DISK_command
+(1)    FCF0 :                    read_wait:
+(1)    FCF0 : B6 FF 16                   lda     DISK_status
+(1)    FCF3 : 2A FB                      bpl     read_wait       ; until DONE
+(1)    FCF5 : 7F FF 16                   clr     DISK_command    ; acknowledge
+(1)    FCF8 : 85 0E                      bita    #STATUS_ERROR_gm
+(1)    FCFA : 26 01                      bne     halt_to_system
+(1)    FCFC : 39                         rts
+(1)    FCFD :
+(1)    FCFD :                    halt_to_system:
+(1)    FCFD : 8E FF FA                   ldx     #VEC_SWI
+(1)    FD00 : BF FF FA                   stx     VEC_SWI
+(1)    FD03 : 3F                         swi                     ; halt to system
+       FD04 :                    enter_krn:
+       FD04 : 11 3D 01                   ldmd    #1              ; native mode
+       FD07 : 6E C4                      jmp     ,u
