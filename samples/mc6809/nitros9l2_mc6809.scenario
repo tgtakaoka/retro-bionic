@@ -1,0 +1,122 @@
+# Scenario for scripts/record-scenario.py: NitrOS-9 Level 2 on the
+# MC6809 board with the MC6829 MMUs: the MMUs put on the board, the
+# bootstrap uploaded, /DD and /D1 mounted from the SD card, the boot off
+# /DD to the shell, a look around the memory map, a file copied to /D1,
+# the clock, fmandel in BASIC09, then the halt that writes the disk
+# cache back to the card, and the MMUs' maps where it stopped.
+#
+# Needs the SD card's mc6809/nitros9l2d0.dsk and a fresh nitros9l2d1.dsk,
+# as `make nitros9l2-dsk` makes it: the copy to /D1 fails on a disk that
+# already holds startup.
+
+# Off camera: the MMUs off and reset before, so I MMU shows them out of
+# reset; off after, since R keeps them on.
+setup I-MMU
+setup R
+teardown I-MMU
+
+key ?
+pace 2.0
+
+# The MMUs: the ACIA, the tick timer and the RAM disk move to 1FFF00.
+type I
+wait which?
+command MMU
+pace 3.0
+
+key R
+upload samples/mc6809/nitros9l2.s19
+
+# The disks: /DD the system, /D1 the user disk.
+type O
+wait Disk?
+command D0 mc6809/nitros9l2d0.dsk
+type O
+wait Disk?
+command D1 mc6809/nitros9l2d1.dsk
+type O
+wait Disk?
+command
+pace 2.0
+
+key R
+type G
+wait backtrace?
+type 5\r
+waitfor 40 Time ?
+pace 1.0
+type 2026/12/09 12:00:00\r
+waitfor 20 /DD:
+pace 2.0
+
+type mdir\r
+wait /DD:
+pace 2.5
+type procs\r
+wait /DD:
+pace 2.0
+type free\r
+wait /DD:
+pace 2.0
+
+# The 2 MB in 8 KB blocks, and each process's map.
+type mmap\r
+wait /DD:
+pace 3.0
+type pmap\r
+wait /DD:
+pace 3.0
+type dir\r
+wait /DD:
+pace 1.5
+type dir cmds\r
+waitfor 20 /DD:
+pace 3.0
+
+# A write: to /D1, which stays in the disk cache until the halt.
+type copy startup /d1/startup\r
+wait /DD:
+type dir -e /d1\r
+wait /DD:
+pace 2.5
+type list /d1/startup\r
+wait /DD:
+pace 2.5
+
+# The clock, from the 60 Hz tick.
+type date -t\r
+wait /DD:
+pace 3.0
+type date -t\r
+wait /DD:
+pace 2.0
+
+# BASIC09: fmandel, the ASCII Mandelbrot of samples/arith/fmandel.bas,
+# loaded from /DD, listed, run in REAL arithmetic, then BYE.
+type basic09\r
+waitfor 30 B:
+pace 1.5
+type load fmandel\r
+waitfor 20 B:
+pace 1.0
+type list\r
+waitfor 20 B:
+pace 2.5
+type run fmandel\r
+waitfor 3600 B:
+pace 3.0
+type bye\r
+wait /DD:
+pace 1.5
+
+# The halt syncs the written blocks to the card: O then shows none
+# dirty. I shows the MMUs' keys and the maps of the task it stopped in.
+halt
+type O
+wait Disk?
+command
+pace 3.0
+type I
+wait which?
+command
+pace 3.0

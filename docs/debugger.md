@@ -204,7 +204,8 @@ alone; a reset clears only the device's own registers and pending interrupts.
   listing shows the keys and the maps of the task in control and of the access key's.
   Board logic, not the MC6829's, holds IRQ and FIRQ off for the first instruction after
   an SWI2 or SWI3 vector fetch. Memory commands take addresses in the task the CPU halted
-  in. `samples/mc6809/mc6829.asm` sets them up as the data sheet's examples do.
+  in. `samples/mc6809/mc6829.asm` sets them up as the data sheet's examples do, and
+  [NitrOS-9 Level 2](operating-systems.md#nitros-9-level-2-on-the-mc6829) runs on them.
 - **Timer** (8086 family) — `debugger/i8086/timer.cpp`: `TIMER`, the PC's 18.2 Hz
   tick on four ports from 58H: CTRL (+0) bit 0 starts it, TYPE (+1) is the interrupt
   type it raises INTR with, a write to EOI (+2) acknowledges a tick, and RATE (+3) sets

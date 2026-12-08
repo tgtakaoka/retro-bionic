@@ -1,0 +1,555 @@
+diff --git a/kernel/falltsk.asm b/kernel/falltsk.asm
+index c7637c1..ab4d2c4 100644
+--- a/kernel/falltsk.asm
++++ b/kernel/falltsk.asm
+@@ -76,6 +76,10 @@ FAlltskJoin         equ       *         ; define assembler symbol FAlltskJoin
+                     lslb                ; account for 2 bytes/entry
+                     stu       b,x       ; save DAT image pointer in task table
+                   IFNE    picothing ; begin conditional assembly for picothing
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: the task number, for the access key.  B = task# x 2 here.
++                    lsrb                ; B = task#
++                  ELSE
+ * Pico-Thing: every task has its own hardware DAT registers.
+ * Compute X = DAT.Regs + task# x 8.  B = task# x 2 here.
+                     pshs      b         ; preserve B
+@@ -84,6 +88,7 @@ FAlltskJoin         equ       *         ; define assembler symbol FAlltskJoin
+                     ldx       #DAT.Regs ; base of hardware DAT registers
+                     abx                 ; X = DAT.Regs + task# x 8
+                     puls      b         ; restore B
++                  ENDC
+                   ELSE
+                     cmpb      #2        ; is it either system or GrfDrv?
+                     bhi       FAlltskTarget ; no, return
+diff --git a/kernel/fcpymem.asm b/kernel/fcpymem.asm
+index b0fb104..c5fc98e 100644
+--- a/kernel/fcpymem.asm
++++ b/kernel/fcpymem.asm
+@@ -36,7 +36,11 @@ FCpyMem             ldd       R$Y,u     ; get byte count
+ * a temporary buffer on the stack
+ FCpymemJoin         equ       *         ; define assembler symbol FCpymemJoin
+                     clrd                ; clear offset to 0
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    lbsr      FLdTarget ; short cut OS9 F$LDDDXY
++                  ELSE
+                     bsr       FLdTarget ; short cut OS9 F$LDDDXY
++                  ENDC
+                     std       ,u++      ; save it to buffer
+                     leax      2,x       ; bump ptr
+                     dece                ; decrement loop counter
+@@ -92,7 +96,11 @@ FCpyMem             ldd       R$Y,u     ; get # of bytes to copy
+                     ldu       2,s       ; get temp DAT IMG Ptr
+ FCpymemJoin         clra                ; set offset to offset to 0
+                     clrb                ; clear B
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    lbsr      FLdTarget ; short cut OS9 F$LDDDXY
++                  ELSE
+                     bsr       FLdTarget ; short cut OS9 F$LDDDXY
++                  ENDC
+                     std       ,u++      ; to our temp DAT img
+                     leax      2,x       ; 2 bytes per entry
+                     dec       ,s        ; copy all 8 sets of 2 bytes
+diff --git a/kernel/fdebug.asm b/kernel/fdebug.asm
+index ef8e024..e903c5f 100644
+--- a/kernel/fdebug.asm
++++ b/kernel/fdebug.asm
+@@ -22,6 +22,10 @@ leave               rts                 ; return to caller
+ * NOTE: HIGHLY MACHINE DEPENDENT CODE!
+ * THIS CODE IS SPECIFIC TO THE COCO 3!
+ REBOOT              orcc      #IntMasks ; turn off IRQ's
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829 board: the bootstrap, still in the reset page, starts over.
++                    jmp       [$FFFE]
++                  ELSE
+                     clrb                ; clear B
+                     stb       >DAT.Regs ; map in block 0
+                     stb       >$0071    ; cold reboot
+@@ -68,3 +72,4 @@ Lp                  sta       8,x       ; put into map 1
+                     fcb       $11,$3D,$00 ; define byte value(s) $11,$3D,$00
+ Reset               jmp       [$FFFE]   ; do a reset
+ CodeSize            equ       *-ReBootLoc ; define assembler symbol CodeSize
++                  ENDC
+diff --git a/kernel/fld.asm b/kernel/fld.asm
+index e274fff..86b4e82 100644
+--- a/kernel/fld.asm
++++ b/kernel/fld.asm
+@@ -37,9 +37,16 @@ FLdMMUBlockData     lda       1,y       ; get MMU block # to get data from
+                     puls      pc,cc     ; return, no DAT slot was touched
+ mblk@               equ       *         ; remap path for an ordinary block
+                   ENDC
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    tfr       a,b       ; the block
++                    MMUSLOT   0         ; into slot 0
++                    lda       ,x        ; get byte
++                    MMUBLK0   b         ; block 0 back
++                  ELSE
+                     sta       >DAT.Regs ; map block into $0000-$1FFF
+                     lda       ,x        ; get byte
+                     stb       >DAT.Regs ; map block 0 into $0000-$1FFF
++                  ENDC
+                   ENDC
+                     puls      pc,cc     ; get interrupt status/(or turn on) & return
+ 
+@@ -58,9 +65,16 @@ LDAXY               lda       1,y       ; get MMU block #
+                     bra       AdjBlk0   ; go adjust X and Y for block wrap
+ lax@                equ       *         ; remap path for an ordinary block
+                   ENDC
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    tfr       a,b       ; the block
++                    MMUSLOT   0         ; into slot 0
++                    lda       ,x+       ; get byte
++                    MMUBLK0   b         ; block 0 back
++                  ELSE
+                     sta       >DAT.Regs ; map in MMU block into slot 0
+                     lda       ,x+       ; get byte
+                     stb       >DAT.Regs ; map MMU block #0 back
++                  ENDC
+                     puls      b,cc      ; restore b,cc from the stack
+                     bra       AdjBlk0   ; branch unconditionally to AdjBlk0
+ 
+@@ -115,10 +129,36 @@ FLdTarget           pshs      u,y,x     ; preserve regs
+ * data lives in the fixed $E000-$FFFF window, so read it there in place.
+                     ldd       >((DAT.BlCt-1)*DAT.BlSz),x ; get 2 bytes from fixed window
+                     puls      pc,u,y,x,cc ; restore regs and return
+-fldt@               ldu       >DAT.Regs ; save actual hardware slots 0 and 1
++fldt@               equ       *
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: U = slots 0 and 1's blocks now, Y = the two to map; no stack
++* while slot 0 is away.
++                    tfr       d,y       ; the blocks to map
++                    MMUGETB   1         ; slot 1's block
++                    pshs      b
++                    MMUGETB   0         ; slot 0's block
++                    tfr       b,a
++                    puls      b
++                    tfr       d,u       ; both, to put back
++                    tfr       y,d
++                    tfr       a,b
++                    MMUSLOT   0
++                    tfr       y,d
++                    MMUSLOT   1
++                    ldd       ,x        ; get 2 bytes
++                    tfr       d,y
++                    tfr       u,d
++                    tfr       a,b
++                    MMUSLOT   0
++                    tfr       u,d
++                    MMUSLOT   1
++                    tfr       y,d       ; the 2 bytes
++                  ELSE
++                    ldu       >DAT.Regs ; save actual hardware slots 0 and 1
+                     std       >DAT.Regs ; map in both blocks
+                     ldd       ,x        ; get 2 bytes
+                     stu       >DAT.Regs ; restore original hardware slots
++                  ENDC
+                   ELSE
+                     ldu       <D.SysDAT ; get sys DAT Image ptr
+                     clra                ; system block 0 =0 always
+diff --git a/kernel/fldabx.asm b/kernel/fldabx.asm
+index d3cf9f0..c4baf8d 100644
+--- a/kernel/fldabx.asm
++++ b/kernel/fldabx.asm
+@@ -39,9 +39,15 @@ FLdabxTarget        pshs      cc,a,x,u  ; save cc,a,x,u on the stack
+                     bra       ldone@    ; skip the slot mapping
+ lmap@               equ       *         ; remap path for an ordinary block
+                   ENDC
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    MMUSLOT   0         ; the block into slot 0
++                    ldb       ,x        ; load B from ,x
++                    MMUBLK0   a         ; block 0 back
++                  ELSE
+                     stb       >DAT.Regs ; map block into $0000-$1FFF
+                     ldb       ,x        ; load B from ,x
+                     clr       >DAT.Regs ; restore mapping at $0000-$1FFF
++                  ENDC
+                     endif
+ ldone@              puls      cc,a,x,u  ; restore cc,a,x,u from the stack
+ 
+@@ -104,8 +110,16 @@ FLdabxCarry         andcc     #^Carry   ; clear condition-code bits using #^Carr
+                     bra       sdone@    ; skip the slot mapping
+ smap@               equ       *         ; remap path for an ordinary block
+                   ENDC
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    tfr       d,u       ; keep the byte, no stack
++                    MMUSLOT   0         ; the block into slot 0
++                    tfr       u,d
++                    sta       ,x        ; store A at ,x
++                    MMUBLK0   b         ; block 0 back
++                  ELSE
+                     stb       >DAT.Regs ; map selected block into $0000-$1FFF
+                     sta       ,x        ; store A at ,x
+                     clr       >DAT.Regs ; restore mapping at $0000-$1FFF
++                  ENDC
+                     endif
+ sdone@              puls      cc,d,x,u,pc ; restore cc,d,x,u,pc from the stack
+diff --git a/kernel/fmove.asm b/kernel/fmove.asm
+index 485d1cb..c752959 100644
+--- a/kernel/fmove.asm
++++ b/kernel/fmove.asm
+@@ -112,9 +112,24 @@ FMoveBytes2         cmpw      #$0100    ; less than 256 bytes?
+                     ldw       #$0100    ; force to 256 bytes
+ FMoveCount          stw       12,s      ; save count
+                     orcc      #IntMasks ; shut off interrupts
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: four pages a slot, no stack while slots 5 and 6 are away.
++                    stb       <D.IRQTmp ; the destination block, for slot 6
++                    tfr       a,b
++                    MMUSLOT   5         ; the source block
++                    ldb       <D.IRQTmp
++                    MMUSLOT   6         ; the destination block
++                    tfm       x+,u+     ; copy up to 256 bytes (max 774 cycles)
++                    tfr       y,d       ; the system's blocks back
++                    tfr       a,b
++                    MMUSLOT   5
++                    tfr       y,d
++                    MMUSLOT   6
++                  ELSE
+                     std       >DAT.Regs+5 ; map in the blocks
+                     tfm       x+,u+     ; copy up to 256 bytes (max 774 cycles)
+                     sty       >DAT.Regs+5 ; restore system blocks 5&6 to normal
++                  ENDC
+                   IFNE    picothing ; begin conditional assembly for picothing
+ * Undo the fixed-window bias for any side whose page was KrnBlk.  The
+ * image pointers have not been bumped yet, so re-reading the entries
+@@ -209,7 +224,17 @@ ndst@               puls      y         ; reload the (possibly adjusted) pages
+                   ENDC
+                     orcc      #IntMasks ; shut IRQ's off
+                     stb       <D.IRQTmp+1 ; save copy of current copy block size
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: four pages a slot, no stack while slots 5 and 6 are away.
++                    tfr       y,d       ; the source block into slot 5
++                    tfr       a,b
++                    MMUSLOT   5
++                    tfr       y,d       ; the destination block into slot 6
++                    MMUSLOT   6
++                    ldb       <D.IRQTmp+1 ; the copy size back
++                  ELSE
+                     sty       >DAT.Regs+5 ; swap in source/dest MMU blocks into $A000-$DFFF
++                  ENDC
+ ***** NO STACK USE BETWEEN HERE.....
+                     andb      #$07      ; 2 1st, do single byte copies for 1-7 leftover bytes
+                     beq       FMoveSizeBack ; 3 No leftovers, go to 8 byte copy routine
+@@ -235,9 +260,16 @@ FMoveCyclsPerByts   pulu      y,d       ; 9 55 cycles per 8 bytes copied
+                     bne       FMoveCyclsPerByts ; 3
+                     exg       x,u       ; 8 Swap updated source/dest ptrs
+ FMoveSystemDAT      ldy       <D.SysDAT ; 6 Get system DAT pointer
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    ldb       $0B,y     ; the system's blocks back
++                    MMUSLOT   5
++                    ldb       $0D,y
++                    MMUSLOT   6
++                  ELSE
+                     lda       $0B,y     ; 5 Get original MMU blocks
+                     ldb       $0D,y     ; 5
+                     std       >DAT.Regs+5 ; 6 Restore originals
++                  ENDC
+ ***** AND HERE...........
+                   IFNE    picothing ; begin conditional assembly for picothing
+ * Undo the fixed-window bias for any side whose page was KrnBlk.  The
+diff --git a/kernel/krn.asm b/kernel/krn.asm
+index 7554820..0c76db4 100644
+--- a/kernel/krn.asm
++++ b/kernel/krn.asm
+@@ -54,6 +54,9 @@ Revision            set       00        ; module revision
+ Edition             set       20        ; module Edition
+ 
+ * The absolute address of where Kernel starts in memory.
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++Where               equ       Bt.Start  ; the MC6829 board: 5 KB for Krn
++                  ELSE
+                   IFNE    picothing ; begin conditional assembly for picothing
+ Where               equ       $EC00     ; picothing
+                   ELSE
+@@ -61,6 +64,7 @@ Where               equ       $EC00     ; picothing
+ Where               equ       $EE00     ; wildbits
+                   ELSE
+ Where               equ       $F000     ; coCo 3
++                  ENDC
+                   ENDC
+                   ENDC
+ 
+@@ -358,8 +362,10 @@ l@                  std       ,x++      ; now clear memory 16 bits at a time
+                     stb       <D.Crash  store JMP opcode at D.Crash
+                     leax      PicoCrash,pcr address of crash handler
+                     stx       <D.Crash+1 store 2-byte target address
++                  IFEQ    mc6829  ; the MC6829 board has no vector watchpoint
+                     ldb       #$01      protect vector area from stray writes
+                     stb       >WatchCtl arm watchpoint: $FFF0-$FFFF becomes read-only
++                  ENDC
+                     puls      b
+                   ENDC
+ 
+@@ -565,6 +571,33 @@ l@                  stu       ,x++      ; store it
+                     inc       ,x        ; mark the 1st entry as used (system)
+                     inc       1,x       ; mark the 2nd entry as used (GrfDrv)
+ 
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: tasks 1-31 map the junk block in slots 0-6 and the kernel
++* block in slot 7, through the access key's window.
++                    lda       #DAT.TkCt-1 31 tasks
++mt_task@            sta       >MMU.AK   look at task A
++                    pshs      a
++                    ldb       #DAT.Junk
++                    MMUSLOT   0
++                    ldb       #DAT.Junk
++                    MMUSLOT   1
++                    ldb       #DAT.Junk
++                    MMUSLOT   2
++                    ldb       #DAT.Junk
++                    MMUSLOT   3
++                    ldb       #DAT.Junk
++                    MMUSLOT   4
++                    ldb       #DAT.Junk
++                    MMUSLOT   5
++                    ldb       #DAT.Junk
++                    MMUSLOT   6
++                    ldb       #KrnBlk
++                    MMUSLOT   7
++                    puls      a
++                    deca
++                    lbne      mt_task@
++                    clr       >MMU.AK   back to task 0
++                  ELSE
+                   IFNE    picothing ; begin conditional assembly for picothing
+ * Initialize DAT RAM for tasks 1-31: clear slots 0-6, set slot 7 = KrnBlk.
+ * The Pico firmware identity-maps task 0 at power-on, but all other tasks
+@@ -584,6 +617,7 @@ pt_clr@             sta       ,x+       clear this slot
+                     bne       pt_dat@   next task
+                     puls      a
+                   ENDC
++                  ENDC
+ 
+ ********************************************************************
+ * The system memory map is a data structure that manages the
+@@ -1277,6 +1311,16 @@ S.SysIRQ
+ * Pico-Thing: D.TINIT holds raw task#, just write it to DAT.Task
+                     lda       <D.TINIT  get the user's task number
+                     sta       >DAT.Task switch to user task
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: the stack is still task 0's until RTI's opcode.
++                    bcc       sirq@     ; serviced
++                    lda       ,s        ; get the CC on the stack
++                    ora       #IntMasks ; mask interrupts
++                    sta       ,s        ; and store it back
++sirq@               lda       #1        ; one cycle: RTI's opcode
++                    sta       >MMU.FU   ; light the fuse
++                    rti                 ; return
++                  ENDC
+                   ELSE
+                     lda       #1        ; get task 1
+                     ora       <D.TINIT  ; merge the task bit into the shadow version
+@@ -1313,6 +1357,14 @@ KrnSysProcDesc      ldx       <D.SysPrc ; get the system process descriptor poin
+                   ENDC
+                   ENDC            ; conditional assembly
+ KrnRestoreTask      sta       >DAT.Task ; save to the DAT as well
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: the fuse runs out after RTI's opcode, so it pulls the user's
++* registers in the user's map.
++                    leas      ,u        ; put stack ptr into U
++                    lda       #1        ; one cycle: RTI's opcode
++                    sta       >MMU.FU   ; light the fuse
++                    rti                 ; return
++                  ENDC
+ Fst2                leas      ,u        ; put stack ptr into U
+                     rti                 ; return
+ 
+@@ -1338,6 +1390,15 @@ KrnJoin2            equ       *         ; define assembler symbol KrnJoin2
+                   ENDC
+                   ENDC
+                     sta       >DAT.Task ; save it to the DAT
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: a user task's map from the next instruction on, slot 7 being
++* the same kernel block there; task 0 stays as it is.
++                    tsta                ; a user task?
++                    beq       j2sys@    ; no
++                    lda       #1        ; one cycle: the next opcode
++                    sta       >MMU.FU   ; light the fuse
++j2sys@              equ       *
++                  ENDC
+                     leas      ,y        ; point to the new stack
+                     tstb                ; is the stack at SWISTACK?
+                     bne       MyRTI     ; no, we're doing a system-state rti
+@@ -1374,6 +1435,10 @@ KrnJoin3            equ       *         ; define assembler symbol KrnJoin3
+                   ENDC
+                   ENDC
+                     stb       >DAT.Task ; save it to the DAT
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    lda       #1        ; one cycle: JMP's opcode
++                    sta       >MMU.FU   ; light the fuse
++                  ENDC
+                     jmp       ,u        ; jump to the routine
+ 
+ * Flip to task 1 (used by WindInt to switch to GrfDrv) (pointed to
+@@ -1396,6 +1461,10 @@ S.Flip1             ldb       #2        ; get the tsk image entry number x2 for
+                   ENDC
+                     sta       >DAT.Task ; save it to the DAT
+                     inc       <D.SSTskN ; increment the system state task number
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    ldb       #1        ; one cycle: RTI's opcode
++                    stb       >MMU.FU   ; light the fuse
++                  ENDC
+                     rti                 ; return
+ 
+ * Set up the MMU in task 1, B=Task # to swap to, shifted left 1 bit.
+@@ -1433,6 +1502,103 @@ KrnWeGngBack        equ       *
+ * X = address of 1st DAT MMU register to update
+ * U = address of DAT image to update into MMU
+ KrnActualMMUBlock   leau      1,u       ; point to the actual MMU block
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++* MC6829: task B's eight slots, four pages each, through the access
++* key's window; a free slot maps the junk block, slot 7 the kernel.
++                    pshs      cc
++                    orcc      #IntMasks the access key is task 0's otherwise
++                    stb       >MMU.AK   look at task B
++                    ldx       #MMU      slot 0's pages
++                    lda       #DAT.BlCt-1 the seven slots of the image
++                    pshs      a
++mi_slot@            ldd       -1,u      the whole image entry
++                    cmpd      #DAT.Free a free slot?
++                    bne       mi_blk@   no, map its block
++                    ldb       #DAT.Junk yes, the junk block
++mi_blk@             clra
++                    lslb                D = the block's first page
++                    rola
++                    lslb
++                    rola
++                    std       ,x
++                    incb
++                    std       2,x
++                    incb
++                    std       4,x
++                    incb
++                    std       6,x
++                    leax      8,x       the next slot's pages
++                    leau      2,u       the next image entry
++                    dec       ,s
++                    bne       mi_slot@
++                    puls      a
++                    ldd       #KrnBlk*4 slot 7: the kernel block
++                    std       ,x
++                    incb
++                    std       2,x
++                    incb
++                    std       4,x
++                    incb
++                    std       6,x
++                    clr       >MMU.AK   back to task 0
++                    puls      cc,pc
++
++* MC6829: the vector fetch put the CPU in task 0, where the caller's S
++* is no stack.  Copy its register frame to SWIStack and read the call's
++* code through task 0's window page, on the OS's stack, then dispatch
++* with S the caller's again (B = the code, Y past the copy).
++SwiUser             tfr       s,u       the caller's stack, in its own map
++                    lds       <D.SysStk an OS stack for the copy
++                    pshs      x         the vector
++                    leay      SWIStack,pcr where the registers go
++                    tfr       u,x
++                    lbsr      UsrWin    X = the caller's S in the window
++                    ldb       #R$Size
++sc_cp@              lda       ,x+
++                    sta       ,y+
++                    decb
++                    beq       sc_pc@
++                    cmpx      #(MMU.WinPg+1)*2048 past the window page?
++                    bne       sc_cp@
++                    pshs      b         the caller's next page
++                    lda       #R$Size
++                    suba      ,s
++                    leax      a,u
++                    lbsr      UsrWin
++                    puls      b
++                    bra       sc_cp@
++sc_pc@              ldx       R$PC-R$Size,y the caller's PC
++                    lbsr      UsrWin
++                    ldb       ,x        the call's code
++                    lbsr      UsrUnwin
++                    puls      x
++                    tfr       u,s       the caller's stack again
++                    lbra      KrnFasterClrXxxx
++
++* MC6829: maps the page of the caller's address X into task 0's window
++* page and points X there; the caller's task is the operate key's.
++UsrWin              pshs      d,x
++                    lda       >DAT.Task the caller's task
++                    sta       >MMU.AK   look at its map
++                    lda       2,s       the address's high byte
++                    lsra
++                    lsra
++                    anda      #%00111110 its page's register pair
++                    ldx       #MMU
++                    ldd       a,x       the caller's page
++                    clr       >MMU.AK   back to task 0
++                    std       >MMU+MMU.WinPg*2 into the window
++                    ldd       2,s
++                    anda      #%00000111 the offset in the page
++                    addd      #MMU.WinPg*2048
++                    std       2,s
++                    puls      d,x,pc
++* The window page back to its own.
++UsrUnwin            pshs      d
++                    ldd       #MMU.WinPA
++                    std       >MMU+MMU.WinPg*2
++                    puls      d,pc
++                  ELSE
+                   IFNE    picothing ; begin conditional assembly for picothing
+ * Pico-Thing DAT uses 1 byte per block register (not 2).
+ * 8 single-byte copies replace the 4 double-byte copies used by CoCo3.
+@@ -1474,6 +1640,7 @@ KrnBank             lda       ,u++      ; get a bank
+                   ENDC
+ *]]] Wildbits PORT
+                   ENDC
++                  ENDC
+ KrnReturn2          rts                 ; return
+ 
+ *[[[ Wildbits PORT
+@@ -1558,6 +1725,9 @@ SWICall             ldb       [R$PC,s]  ; get the op-code of the system call
+ * hardware instead: task 0 means the SWI was issued from system state.
+                     lda       >DAT.Task get the task the SWI was issued from
+                     beq       KrnFasterClrXxxx system state: dispatch on the current stack
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    lbra      SwiUser   ; MC6829: the frame through the window
++                  ENDC
+ * User-state caller: A = the caller's task number.  Stay in the caller's
+ * map and fall through to copy the register frame to SWIStack (the sta
+ * below rewrites the same task, harmlessly sharing the common tail).
+diff --git a/kernel/krnp2.asm b/kernel/krnp2.asm
+index 03fedfa..fd2f22c 100644
+--- a/kernel/krnp2.asm
++++ b/kernel/krnp2.asm
+@@ -152,10 +152,17 @@ done                puls      b         ; restore task #
+                     lslb                ; adjust task # to fit table
+                     ldu       b,u       ; get the DAT image pointer
+                     leau      a,u       ; point to the blocks needed
++                    orcc      #IntMasks ; shut IRQ's down
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    ldb       1,u       ; get 1st block
++                    MMUSLOT   5
++                    ldb       3,u       ; get a second in case of overlap
++                    MMUSLOT   6
++                  ELSE
+                     lda       1,u       ; get 1st block
+                     ldb       3,u       ; get a second in case of overlap
+-                    orcc      #IntMasks ; shut IRQ's down
+                     std       >DAT.Regs+5 ; map in the blocks
++                  ENDC
+                   IFNE    H6309   ; begin conditional assembly for H6309
+                     ldw       #R$Size   ; get size of register stack
+                     tfm       x+,y+     ; move 'em to process descriptor
+@@ -167,9 +174,16 @@ Uday                lda       ,x+       ; load A from ,x+
+                     bne       Uday      ; branch if zero is clear to Uday
+                   ENDC
+                     ldx       <D.SysDAT ; get the system DAT image pointer
++                  IFNE    mc6829  ; begin conditional assembly for mc6829
++                    ldb       $0B,x     ; the original blocks
++                    MMUSLOT   5
++                    ldb       $0D,x
++                    MMUSLOT   6
++                  ELSE
+                     lda       $0B,x     ; get the original blocks
+                     ldb       $0D,x     ; load B from $0D,x
+                     std       >DAT.Regs+5 ; map 'em back in
++                  ENDC
+                     puls      cc,u,pc   ; restore IRQ's, register stack pointer & return
+                   ENDC
+ 

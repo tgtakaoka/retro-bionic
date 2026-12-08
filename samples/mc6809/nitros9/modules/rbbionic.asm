@@ -16,6 +16,8 @@
 * ------------------------------------------------------------------
 *   1      2026/11/27  Tadashi G. Takaoka
 * Created for the Bionic MC6809 boards.
+*          2026/12/08  Tadashi G. Takaoka
+* Level 2: physical buffer addresses for the MC6829 board.
 
                     nam       rbbionic
                     ttl       Bionic RAM disk driver
@@ -133,8 +135,44 @@ Transfer            pshs      a                   the command
                     stb       DISK.LSN-DISKBase,x
                     puls      d
                     std       DISK.LSN+1-DISKBase,x
+                  IFGT    Level-1
+* Level 2: the DMA takes the buffer's physical address, its block from
+* the system DAT image: bits 23-16 in AddrX, 15-0 in Addr.
+                    ldd       PD.BUF,y            the sector buffer, in the system map
+                    pshs      d,y
+                    lsra
+                    lsra
+                    lsra
+                    lsra
+                    anda      #$0E                its slot's DAT image entry
+                    ldy       <D.SysDAT
+                    leay      a,y
+                    ldb       1,y                 the block
+                    clra
+                    lslb                          D = the block x 32
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    lslb
+                    rola
+                    pshs      a
+                    lda       1,s                 the buffer's bits 12-8
+                    anda      #$1F
+                    pshs      a
+                    orb       ,s+
+                    puls      a
+                    sta       DISK.AddrX-DISKBase,x
+                    stb       DISK.Addr-DISKBase,x
+                    puls      d,y
+                    stb       DISK.Addr+1-DISKBase,x
+                  ELSE
                     ldd       PD.BUF,y            the sector buffer
                     std       DISK.Addr-DISKBase,x
+                  ENDC
                     lda       ,s                  the command
                     sta       DISK.Cmd-DISKBase,x start it
 Wait                lda       DISK.Stat-DISKBase,x
