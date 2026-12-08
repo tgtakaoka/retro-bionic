@@ -1,10 +1,10 @@
 ASM=asm
 
-.PHONY: clean distclean nitros9 nitros9-dsk
+.PHONY: clean distclean nitros9 nitros9-dsk nitros9l2 nitros9l2-dsk
 
 # The samples and NitrOS-9's bootstrap; its disks are `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     fmandel.s19 mc6x09.s19 hd6309cycles.s19 nitros9.s19
+     fmandel.s19 mc6x09.s19 hd6309cycles.s19 nitros9.s19 nitros9l2.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -41,6 +41,31 @@ nitros9d0.dsk nitros9d1.dsk &: $(NITROS9)/.fetched \
 	mkdir -p $(BUILD)
 	$(RECIPE)
 
+# NitrOS-9 Level 2 for the MC6829 MMUs (I MMU), for the bootstrap
+# nitros9l2.s19: ../mc6809/nitros9l2/ assembled with CPU=6309, the
+# fetched kernel with its kernel.patch in $(NITROS9)/buildl2_6309/kernel.
+# `make nitros9l2` makes the disks.
+nitros9l2: nitros9l2d0.dsk nitros9l2d1.dsk
+
+nitros9l2-dsk: nitros9l2
+
+PORTL2 = $(abspath ../mc6809/nitros9l2)
+BUILDL2 = $(NITROS9)/buildl2_6309
+KERNDIR = $(abspath $(BUILDL2))/kernel
+RECIPEL2 = SOURCE_DATE_EPOCH=1795613622 $(MAKE) -C $(BUILDL2) \
+	-f $(PORTL2)/recipe.mak CPU=6309 NITROS9DIR=$(abspath $(NITROS9))/nitros9 \
+	PORTDIR=$(PORTL2) KERNDIR=$(KERNDIR) OUT=$(CURDIR) \
+	PATH=$(abspath $(NITROS9))/bin:$$PATH
+
+nitros9l2d0.dsk nitros9l2d1.dsk &: $(NITROS9)/.fetched \
+		$(wildcard $(PORTL2)/* $(PORTL2)/*/* $(PORT)/modules/*)
+	ln -sfn ../../../nitros9l2 $(NITROS9)/nitros9/level2/bionicl2
+	rm -rf $(KERNDIR)
+	mkdir -p $(BUILDL2)
+	cp -r $(NITROS9)/nitros9/level2/modules/kernel $(KERNDIR)
+	patch -s -d $(BUILDL2) -p1 < $(PORTL2)/kernel.patch
+	$(RECIPEL2)
+
 clean:
 	-rm -f *.lst *.s19
 
@@ -48,6 +73,6 @@ clean:
 # is ../mc6809's, and so is its distclean.
 distclean:
 	-rm -f *.dsk
-	-rm -rf $(BUILD)
+	-rm -rf $(BUILD) $(BUILDL2)
 
 include ../deps.mk
