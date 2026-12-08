@@ -30,6 +30,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td rowspan="2"><a href="#nitros-9-on-the-6809">NitrOS-9 Level 1</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast">MC6809</a></td></tr>
 <tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast">HD6309</a></td></tr>
 <tr><td><a href="#nitros-9-on-the-network">NitrOS-9 Level 1 on the network</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD of <code>nitros9netd0.dsk</code>; /N on ACIA2 at DF04</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_net_mc6809.cast">DriveWire</a></td></tr>
+<tr><td><a href="#nitros-9-level-2-on-the-mc6829">NitrOS-9 Level 2</a>, on the MC6829 MMUs</td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9l2.s19</code></td><td>/DD and /D1, RAM disk at FF10 of the kernel block; <code>I MMU</code></td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9l2_mc6809.cast">MC6809</a></td></tr>
 <tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
 <tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
 <tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
@@ -371,6 +372,31 @@ prints a time server's time in UTC and sets the clock to it plus HOURS, as
 and inetd keeps its debugging prints off the console. In `nitros9/modules`, DWInit drops
 what ACIA2 held from before a reset, and `clock2_dw`'s SetTime returns no stray error, so
 that `sntp` can set the clock.
+
+## NitrOS-9 Level 2 on the MC6829
+
+[`samples/mc6809/nitros9l2/`](../samples/mc6809/nitros9l2/) is a NitrOS-9 Level 2 port
+for the 6809 boards with the debugger's eight MC6829 MMUs (`I MMU`, see
+[I/O devices](debugger.md#io-devices)): 2 MB of RAM, 32 tasks, each process in its own
+map. The kernel is NitrOS-9's Level 2 kernel as the Pico-Thing port builds it, 8 KB
+blocks of four MC6829 pages and the kernel block in every task's top slot, with
+[`kernel.patch`](../samples/mc6809/nitros9l2/kernel.patch) putting the MC6829's own code
+where it touches the hardware: the access key and its window to write a task's map, the
+operate key and the fuse to enter a task, and the switch to task 0 that every vector fetch
+makes to enter the kernel. The console, the clock and the disks are Level 1's devices,
+moved with the MMUs to FF00-FF1F of the kernel block; the RAM disk's DMA takes physical
+addresses.
+
+[`samples/mc6809/nitros9l2.asm`](../samples/mc6809/nitros9l2.asm) is the bootstrap. Out of
+reset the MC6829s map every address to the top 2 KB of the kernel block, where it waits at
+FC00: it gives the MMUs their key values, maps task 0, loads `OS9Boot`, the file LSN0
+points at, so that it ends at FC00 with Krn at E800, sets the vectors to Krn's, and enters
+Krn. SysGo runs the `startup` script and chains to the shell.
+
+`make nitros9l2-dsk` in `samples/mc6809` makes `nitros9l2d0.dsk` (/DD, with `OS9Boot`,
+`CMDS`, BASIC09 and RunB) and `nitros9l2d1.dsk` (/D1, empty) from the same fetch as
+Level 1. `I MMU`, `R`, `L mc6809/nitros9l2.s19`, `R` and `G` boot it; `mmap` shows the
+2 MB, `pmap` each process's map, and `basic09 fmandel` draws the set.
 
 ## Unix V6 on the DCJ11
 

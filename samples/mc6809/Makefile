@@ -1,10 +1,12 @@
 ASM=asm
 
-.PHONY: clean distclean nitros9 nitros9-dsk nitros9net nitros9net-dsk
+.PHONY: clean distclean nitros9 nitros9-dsk nitros9net nitros9net-dsk \
+	nitros9l2 nitros9l2-dsk
 
-# The samples and NitrOS-9's bootstrap; its disks are `make nitros9`.
+# The samples and NitrOS-9's bootstraps; their disks are `make nitros9`
+# and `make nitros9l2`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     fmandel.s19 mc6x09.s19 nitros9.s19 mc6829.s19
+     fmandel.s19 mc6x09.s19 nitros9.s19 mc6829.s19 nitros9l2.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -55,6 +57,30 @@ RECIPENET = SOURCE_DATE_EPOCH=1795613622 $(MAKE) -C $(NITROS9)/buildnet \
 nitros9netd0.dsk: $(NITROS9)/.fetched $(wildcard nitros9/* nitros9/*/*)
 	mkdir -p $(NITROS9)/buildnet
 	$(RECIPENET)
+
+# NitrOS-9 Level 2 for the MC6829 MMUs (I MMU), for the bootstrap
+# nitros9l2.s19: the port in nitros9l2/, linked as level2/bionicl2 in
+# the fetched tree, and the fetched kernel with nitros9l2/kernel.patch
+# in $(NITROS9)/buildl2/kernel. `make nitros9l2` makes the disks.
+nitros9l2: nitros9l2d0.dsk nitros9l2d1.dsk
+
+nitros9l2-dsk: nitros9l2
+
+PORTL2 = $(CURDIR)/nitros9l2
+KERNDIR = $(CURDIR)/$(NITROS9)/buildl2/kernel
+RECIPEL2 = SOURCE_DATE_EPOCH=1795613622 $(MAKE) -C $(NITROS9)/buildl2 \
+	-f $(PORTL2)/recipe.mak NITROS9DIR=$(CURDIR)/$(NITROS9)/nitros9 \
+	PORTDIR=$(PORTL2) KERNDIR=$(KERNDIR) OUT=$(CURDIR) \
+	PATH=$(CURDIR)/$(NITROS9)/bin:$$PATH
+
+nitros9l2d0.dsk nitros9l2d1.dsk &: $(NITROS9)/.fetched \
+		$(wildcard nitros9l2/* nitros9l2/*/* nitros9/modules/*)
+	ln -sfn ../../../nitros9l2 $(NITROS9)/nitros9/level2/bionicl2
+	rm -rf $(KERNDIR)
+	mkdir -p $(dir $(KERNDIR))
+	cp -r $(NITROS9)/nitros9/level2/modules/kernel $(KERNDIR)
+	patch -s -d $(dir $(KERNDIR)) -p1 < nitros9l2/kernel.patch
+	$(RECIPEL2)
 
 clean:
 	-rm -f *.lst *.s19
