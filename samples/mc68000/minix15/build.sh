@@ -44,6 +44,9 @@ done
 mkdir /user/dev /user/tmp /user/usr /user/user || exit 1
 chmod 777 /user/tmp
 cpdir -ms /usr /user/usr || exit 1
+# elvis keeps its temporary files in /usr/tmp.
+mkdir /user/usr/tmp || exit 1
+chmod 777 /user/usr/tmp
 cp $B/rc $B/ttys /user/etc || exit 1
 cp /usr/src/tools/minix.img /user/minix || exit 1
 sed 's/^root:[^:]*:/root::/' /etc/passwd >/user/etc/passwd || exit 1
