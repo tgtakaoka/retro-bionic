@@ -190,7 +190,7 @@ the Teensy's third USB serial, as Minix 10.211.0.4, sets the clock with `rdate` 
 `in.telnetd` and `in.ftpd`. On the host,
 
 ```sh
-scripts/bionic-slirp.py --name linux-is-obsolete.by.minix,minix --address 10.211.0.4 -f 2324:minix:23
+scripts/bionic-net.py --name linux-is-obsolete.by.minix,minix --address 10.211.0.4 -f 2324:minix:23
 ```
 
 joins the line to the network through libslirp, as for 2.11BSD: the bridge is the gateway
@@ -203,10 +203,10 @@ and gives up on that name server's answer, which is not authoritative.
 
 ### Boards on one network
 
-One bridge serves every bench's SLIP line. `scripts/bionic-slirp.py` attaches the line of
+One bridge serves every bench's SLIP line. `scripts/bionic-net.py` attaches the line of
 the bench the caller holds, or of a bench or port it names, and starts the bridge when none
 is running; `--detach` takes the line away, `--status` lists the lines, and `--stop` ends
-the bridge, which logs to `/tmp/bionic-slirp/bridge.log`. A line that goes away, as on a
+the bridge, which logs to `/tmp/bionic-net/bridge.log`. A line that goes away, as on a
 reflash or a power-off, comes back by itself, and the other lines carry on. Each guest
 keeps the address its disk gives it, 2.11BSD 10.211.0.2 and Minix 10.211.0.4, which
 `--address` tells the bridge before the guest first speaks; `--name` gives its full name
@@ -394,7 +394,7 @@ default route and the bridge, 10.211.0.3, as its name server, and `/etc/rc` sets
 clock, which the board lacks, from `pool.ntp.org`, in JST. On the host, Linux or macOS,
 
 ```sh
-scripts/bionic-slirp.py --name live-free-or-die.unix,pdp11 --address 10.211.0.2 -f 2323:pdp11:23
+scripts/bionic-net.py --name live-free-or-die.unix,pdp11 --address 10.211.0.2 -f 2323:pdp11:23
 ```
 
 joins the line to the network through [libslirp](https://gitlab.freedesktop.org/slirp/libslirp)
@@ -405,7 +405,7 @@ clock, where without it the boot waits some four minutes for ntp and sendmail be
 on the host reaches its telnetd (other `-f HOSTPORT:GUEST:GUESTPORT` forward other ports;
 `/etc/hosts.allow` lets in the bridge's network alone). Behind the NAT the PDP-11 has
 no route from the host, so the host's own `ping` and `traceroute` cannot reach it;
-`scripts/bionic-slirp.py --ping pdp11` and `--traceroute pdp11` have the running bridge
+`scripts/bionic-net.py --ping pdp11` and `--traceroute pdp11` have the running bridge
 send the probes on the line and print what 2.11BSD answers. The DL11 takes a character from the
 USB only once 2.11BSD has read the last, so the link loses nothing however fast the host
 sends.

@@ -85,7 +85,7 @@ BIONIC = (('IDENT', 'BIONIC'), ('SOFUB_MAP', 'NO'), ('NPTY', '8'),
 SWAP_BLOCKS = 16720
 
 # The SLIP link: the board's second DL11 (176500, vector 300, tty unit 1)
-# to the host, where scripts/bionic-slirp.py routes it through libslirp
+# to the host, where scripts/bionic-net.py routes it through libslirp
 # and to the other boards' guests, as Minix at 10.211.0.4.
 ADDRESS = '10.211.0.2'
 GATEWAY = '10.211.0.1'

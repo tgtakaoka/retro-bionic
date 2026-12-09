@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Pins scripts/bionic-slirp.py's routing between guests, its name
+"""Pins scripts/bionic-net.py's routing between guests, its name
 answers, and lines attaching and detaching on a running bridge.
 
     python3 -m unittest discover -s test/scripts
@@ -17,7 +17,7 @@ PROJ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(PROJ, 'scripts'))
 from script_loader import load_script  # noqa: E402
 
-bs = load_script('bs', os.path.join(PROJ, 'scripts', 'bionic-slirp.py'))
+bs = load_script('bs', os.path.join(PROJ, 'scripts', 'bionic-net.py'))
 
 BSD, MINIX = '10.211.0.2', '10.211.0.4'
 BSD_NAMES = ('live-free-or-die.unix', 'pdp11')
@@ -237,7 +237,7 @@ class FakeGuest:
     def __init__(self):
         self.server = socket.create_server(('127.0.0.1', 0))
         self.port = '127.0.0.1:%d' % self.server.getsockname()[1]
-        self.line = bs.Line('fake', self.port)
+        self.line = bs.SlipLine('fake', self.port)
         self.conn = None
 
     def connect(self):
@@ -361,6 +361,8 @@ class LiveBridge(unittest.TestCase):
         self.assertIn('error', self.ask('attach bench1 127.0.0.1:1 '
                                         'address=10.211.0.1'))
         self.assertIn('error', self.ask('attach bench1 127.0.0.1:1 x=y'))
+        self.assertIn('error', self.ask('attach bench1 127.0.0.1:1 '
+                                        'kind=ppp'))
 
     def test_forward_by_name(self):
         self.attach('bench2', 'address=%s names=pdp11' % BSD)

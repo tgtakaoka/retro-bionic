@@ -2,12 +2,12 @@
 """The boards' SLIP lines to the network, and to each other, through
 libslirp.
 
-    scripts/bionic-slirp.py [--attach] [BENCH|PORT] [--name NAME[,ALIAS]...]
-                            [--address ADDRESS] [-f HOSTPORT:GUEST:GUESTPORT]...
-    scripts/bionic-slirp.py --detach [BENCH|PORT]
-    scripts/bionic-slirp.py --status | --stop | --serve
-    scripts/bionic-slirp.py --ping [GUEST] [COUNT]
-    scripts/bionic-slirp.py --traceroute [GUEST]
+    scripts/bionic-net.py [--attach] [BENCH|PORT] [--name NAME[,ALIAS]...]
+                          [--address ADDRESS] [-f HOSTPORT:GUEST:GUESTPORT]...
+    scripts/bionic-net.py --detach [BENCH|PORT]
+    scripts/bionic-net.py --status | --stop | --serve
+    scripts/bionic-net.py --ping [GUEST] [COUNT]
+    scripts/bionic-net.py --traceroute [GUEST]
 
 libslirp (Debian/Ubuntu libslirp0, Homebrew libslirp) is QEMU's
 user-mode NAT: no root, no kernel interface, no firewall rules. One
@@ -24,7 +24,7 @@ GUEST, a name or an address, and stays until another -f takes HOSTPORT.
 --attach, the default, joins a line to the bridge, starting the bridge
 if none runs; --detach takes it away again. A line comes and goes on
 its own, as on a reflash, and the others carry on. The bridge logs to
-/tmp/bionic-slirp/bridge.log; --serve runs it in the foreground.
+/tmp/bionic-net/bridge.log; --serve runs it in the foreground.
 
 PORT is the Teensy's third USB serial, the board's SLIP line:
 BIONIC_SLIP_PORT, else that of the bench the bench tools pick
@@ -65,8 +65,8 @@ NAMES = {
 MTU = 1006  # 2.11BSD's SLMTU, the smallest guest's
 MRU = 1500  # what a line may bring
 CONTROL = ('127.0.0.1', 2370)
-LOG = '/tmp/bionic-slirp/bridge.log'
-GUESTS = '/tmp/bionic-slirp/guests.json'  # the addresses learned, by line
+LOG = '/tmp/bionic-net/bridge.log'
+GUESTS = '/tmp/bionic-net/guests.json'  # the addresses learned, by line
 PROBE_PORT = 33434  # traceroute's first UDP port
 
 END, ESC, ESC_END, ESC_ESC = 0o300, 0o333, 0o334, 0o335
@@ -85,7 +85,7 @@ def load_libslirp():
                 return ctypes.CDLL(name)
             except OSError:
                 pass
-    sys.exit('bionic-slirp: libslirp not found (apt install libslirp0, '
+    sys.exit('bionic-net: libslirp not found (apt install libslirp0, '
              'brew install libslirp)')
 
 
@@ -294,17 +294,19 @@ def dns_answer(query, names=NAMES):
 
 
 class Line:
-    """A board's SLIP line, by its bench's name: open while its port is
-    there, its guest's address once known, and the guest's names."""
+    """A board's line, by its bench's name: open while its port is
+    there, its guest's address once known, and the guest's names. Its
+    kind puts IP packets on the port and takes them off it."""
+    kind = None
+
     def __init__(self, name, port, address=None, names=()):
         self.name, self.port, self.address = name, port, address
         self.names = tuple(names)  # (full name, alias...)
         self.fd = None
-        self.out = bytearray()  # SLIP frames the line has yet to take
-        self.rx = bytearray()
-        self.esc = False
+        self.out = bytearray()  # what the port has yet to take
         self.retry = 0.0  # when to try opening the port again
         self.why = None  # why it last closed
+        self.reset()
 
     def open(self):
         if not self.port.startswith('/'):
@@ -329,19 +331,40 @@ class Line:
             os.close(self.fd)
         self.fd, self.why = None, why
         self.out.clear()
-        self.rx.clear()
-        self.esc = False
+        self.reset()
         self.retry = time.monotonic() + 1
 
-    def send(self, packet):
+    def reset(self):
+        """Forgets what the port brought part of."""
+
+    def write(self, data):
         if self.fd is None or len(self.out) > 64 * 1024:
             return  # TCP sends it again; the line is behind
-        body = packet.replace(bytes([ESC]), bytes([ESC, ESC_ESC]))
-        body = body.replace(bytes([END]), bytes([ESC, ESC_END]))
-        self.out += bytes([END]) + body + bytes([END])
+        self.out += data
+
+    def send(self, packet):
+        """Puts IP |packet| on the line to the guest."""
+        raise NotImplementedError
 
     def receive(self, data):
-        """The IP packets |data| completes."""
+        """The IP packets from the guest that |data| completes."""
+        raise NotImplementedError
+
+
+class SlipLine(Line):
+    """A line of SLIP frames, the guest's own IP."""
+    kind = 'slip'
+
+    def reset(self):
+        self.rx = bytearray()
+        self.esc = False
+
+    def send(self, packet):
+        body = packet.replace(bytes([ESC]), bytes([ESC, ESC_ESC]))
+        body = body.replace(bytes([END]), bytes([ESC, ESC_END]))
+        self.write(bytes([END]) + body + bytes([END]))
+
+    def receive(self, data):
         packets = []
         for c in data:
             if c == END:
@@ -358,6 +381,9 @@ class Line:
         return packets
 
 
+LINES = {kind.kind: kind for kind in (SlipLine,)}
+
+
 class Router:
     """Where each packet goes: the lines by their guests' addresses."""
     def __init__(self, path=None):
@@ -370,17 +396,17 @@ class Router:
         except (TypeError, OSError, ValueError):
             pass
 
-    def attach(self, name, port, address=None, names=()):
-        """The new line |name| on |port|, its guest |names| at |address|,
-        or where it last was, replacing any line of that name or port;
-        the one it replaces, closed, or None."""
+    def attach(self, name, port, address=None, names=(), kind='slip'):
+        """The new line |name| of |kind| on |port|, its guest |names| at
+        |address|, or where it last was, replacing any line of that name
+        or port; the one it replaces, closed, or None."""
         old = self.lines.pop(name, None)
         for other in [l for l in self.lines.values() if l.port == port]:
             del self.lines[other.name]
             old = old or other
         if old:
             old.close('replaced')
-        line = Line(name, port, None, names)
+        line = LINES[kind](name, port, None, names)
         self.lines[name] = line
         if address:
             self.place(line, address)
@@ -597,7 +623,7 @@ class Probe:
 
 
 def log(*args):
-    print(time.strftime('%H:%M:%S'), 'bionic-slirp:', *args, file=sys.stderr,
+    print(time.strftime('%H:%M:%S'), 'bionic-net:', *args, file=sys.stderr,
           flush=True)
 
 
@@ -631,7 +657,7 @@ class Bridge:
         try:
             self.control.bind(control)
         except OSError as e:
-            sys.exit('bionic-slirp: %s:%d: %s' % (control + (e.strerror,)))
+            sys.exit('bionic-net: %s:%d: %s' % (control + (e.strerror,)))
         self.control.listen()
         self.control.setblocking(False)
 
@@ -698,7 +724,7 @@ class Bridge:
         self.slirp = lib.slirp_new(ctypes.byref(cfg), ctypes.byref(self.cb),
                                    None)
         if not self.slirp:
-            sys.exit('bionic-slirp: slirp_new failed')
+            sys.exit('bionic-net: slirp_new failed')
 
     def forward(self, host_port, guest, guest_port):
         """Forwards |host_port| to |guest_port| of |guest|, in place of
@@ -862,8 +888,8 @@ class Bridge:
     # ---------------------------------------------------------- control
     def accept(self):
         """A request from a client, one line: attach NAME PORT
-        [address=ADDRESS] [names=NAME,ALIAS...], detach NAME, forward
-        HOSTPORT GUEST GUESTPORT, status, stop, or ping or trace GUEST
+        [address=ADDRESS] [names=NAME,ALIAS...] [kind=slip], detach NAME,
+        forward HOSTPORT GUEST GUESTPORT, status, stop, or ping or trace GUEST
         COUNT, whose answers follow as they come."""
         try:
             client, _ = self.control.accept()
@@ -899,9 +925,12 @@ class Bridge:
             address = options.pop('address', None)
             names = [n for n in options.pop('names', '').lower().split(',')
                      if n]
-            if options or (address and not guest_address(address)):
+            kind = options.pop('kind', 'slip')
+            if options or kind not in LINES or \
+                    (address and not guest_address(address)):
                 return 'error: %s' % ' '.join(words)
-            line = self.router.attach(words[1], words[2], address, names)
+            line = self.router.attach(words[1], words[2], address, names,
+                                      kind)
             log('%s: attached %s' % (line.name, line.port))
             return 'attached ' + describe(line)
         if len(words) == 2 and words[0] == 'detach':
@@ -940,7 +969,7 @@ def request(text, start=False, control=CONTROL):
             if e.errno != errno.ECONNREFUSED:
                 raise
             if not start:
-                sys.exit('bionic-slirp: no bridge running (%s:%d)' % control)
+                sys.exit('bionic-net: no bridge running (%s:%d)' % control)
         if tries == 0:
             os.makedirs(os.path.dirname(LOG), exist_ok=True)
             with open(LOG, 'a') as out:
@@ -949,7 +978,7 @@ def request(text, start=False, control=CONTROL):
                                  stdout=out, stderr=out,
                                  start_new_session=True)
         time.sleep(0.1)
-    sys.exit('bionic-slirp: the bridge did not start (%s)' % LOG)
+    sys.exit('bionic-net: the bridge did not start (%s)' % LOG)
 
 
 def ask(text, start=False):
@@ -974,7 +1003,7 @@ def line_of(target):
     if target:
         port = bionic_benches.port(target, bionic_benches.SLIP)
         if port is None:
-            sys.exit('bionic-slirp: %s is not on USB' % target)
+            sys.exit('bionic-net: %s is not on USB' % target)
         return target, port
     name, port = bionic_benches.select_slip()
     return name or port, port
@@ -1003,7 +1032,7 @@ def main():
             else:
                 guest = arg
         if guest is None:
-            sys.exit('bionic-slirp: name the guest')
+            sys.exit('bionic-net: name the guest')
         return 0 if ask('%s %s %d' % ('ping' if a.ping else 'trace', guest,
                                       count)) else 1
     if a.status:
