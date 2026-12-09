@@ -207,96 +207,97 @@
        E096 : 8E D0                      mov     ss, ax
        E098 : BC 00 7C                   mov     sp, BOOT_OFF
        E09B : B4 37                      mov     ah, RX_EN_TX_EN
-       E09D : E8 BA 00                   call    init_usart
+       E09D : E8 B6 00                   call    init_usart
        E0A0 : 30 C0                      xor     al, al
-       E0A2 : E6 42                      out     USARTRV, al             ; a CP/M-86 run leaves 20H and 21H
-       E0A4 : E6 43                      out     USARTTV, al
-       E0A6 : E6 58                      out     TIMER_CTRL, al
-       E0A8 : B0 08                      mov     al, TICK_TYPE
-       E0AA : E6 59                      out     TIMER_TYPE, al
-       E0AC : B8 40 00                   mov     ax, BDA
-       E0AF : 8E C0                      mov     es, ax
-       E0B1 : BF 10 00                   mov     di, BDA_EQUIP
-       E0B4 : B9 78 00                   mov     cx, (100H-BDA_EQUIP)/2
-       E0B7 : 31 C0                      xor     ax, ax
-       E0B9 : F3 AB                      rep     stosw
-       E0BB : 26 C7 06 13 00 80          mov     word ptr es:[BDA_MEMSIZE], 640
-       E0C1 : 02
-       E0C2 : 26 C6 06 49 00 03          mov     byte ptr es:[BDA_VMODE], 3
-       E0C8 : 26 C7 06 4A 00 50          mov     word ptr es:[BDA_COLS], 80
-       E0CE : 00
-       E0CF : 26 C7 06 1A 00 1E          mov     word ptr es:[BDA_KBHEAD], BDA_KBBUF
-       E0D5 : 00
-       E0D6 : 26 C7 06 1C 00 1E          mov     word ptr es:[BDA_KBTAIL], BDA_KBBUF
-       E0DC : 00
-       E0DD :                            ;; The equipment word: 80x25 color, and the floppies mounted.
-       E0DD : E4 56                      in      al, DISK_MOUNTED
-       E0DF : 88 C2                      mov     dl, al
-       E0E1 : B8 20 00                   mov     ax, 0020H
-       E0E4 : F6 C2 03                   test    dl, 3
-       E0E7 : 74 0E                      jz      post_equip
-       E0E9 : 0C 01                      or      al, 01H                 ; a floppy
-       E0EB : F6 C2 01                   test    dl, 1
-       E0EE : 74 07                      jz      post_equip
-       E0F0 : F6 C2 02                   test    dl, 2
-       E0F3 : 74 02                      jz      post_equip
-       E0F5 : 0C 40                      or      al, 40H                 ; two
-       E0F7 :                    post_equip:
-       E0F7 : 26 A3 10 00                mov     es:[BDA_EQUIP], ax
-       E0FB : 88 D0                      mov     al, dl
-       E0FD : D0 E8                      shr     al, 1
-       E0FF : D0 E8                      shr     al, 1
-       E101 : 24 03                      and     al, 3                   ; the hard disks mounted
-       E103 : B4 00                      mov     ah, 0
-       E105 : 3C 03                      cmp     al, 3
-       E107 : 75 02                      jne     post_hd
-       E109 : B0 02                      mov     al, 2
-       E10B :                    post_hd:
-       E10B : 26 A2 75 00                mov     es:[BDA_HDCOUNT], al
-       E10F :                            ;; Vectors.
-       E10F : 31 C0                      xor     ax, ax
-       E111 : 8E C0                      mov     es, ax
-       E113 : BE 2D E0                   mov     si, vectors
-       E116 : B9 0D 00                   mov     cx, VECTORS
-       E119 :                    post_vectors:
-       E119 : 2E 8B 1C                   mov     bx, cs:[si]
-       E11C : D1 E3                      shl     bx, 1
-       E11E : D1 E3                      shl     bx, 1
-       E120 : 2E 8B 44 02                mov     ax, cs:[si+2]
-       E124 : 26 89 07                   mov     es:[bx], ax
-       E127 : 26 8C 4F 02                mov     es:[bx+2], cs
-       E12B : 83 C6 04                   add     si, 4
-       E12E : E2 E9                      loop    post_vectors
-       E130 : B0 01                      mov     al, TIMER_RUN
-       E132 : E6 58                      out     TIMER_CTRL, al
-       E134 : FB                         sti
-       E135 : BE 61 E0                   mov     si, banner
-       E138 : E8 38 00                   call    puts
-       E13B : BE 70 E0                   mov     si, drives
-       E13E : B9 04 00                   mov     cx, 4
-       E141 :                    post_drives:
-       E141 : D0 EA                      shr     dl, 1
-       E143 : 72 05                      jc      post_drive_show
-       E145 : 83 C6 04                   add     si, 4
-       E148 : EB 03                      jmp     post_drive_next
-       E14A :                    post_drive_show:
-       E14A : E8 26 00                   call    puts
-       E14D :                    post_drive_next:
-       E14D : E2 F2                      loop    post_drives
-       E14F : BE 80 E0                   mov     si, crlf
-       E152 : E8 1E 00                   call    puts
-       E155 : CD 19                      int     19H
-       E157 :                    post_halt:
-       E157 : F4                         hlt
-       E158 : EB FD                      jmp     post_halt
-       E15A :
-       E15A :                            include "init_usart.inc"
-(1)    E15A :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(1)    E15A :                    ;;; Initialize the USART, interrupts not yet enabled
-(1)    E15A :                    ;;; @param AH the command, RX_EN_TX_EN or RX_EN_TX_DIS
-(1)    E15A :                    ;;; @clobber AL
-(1)    E15A :                    init_usart:
-(1)    E15A : 30 C0                      xor     al, al          ; clear AL
+       E0A2 : E6 58                      out     TIMER_CTRL, al
+       E0A4 : B0 08                      mov     al, TICK_TYPE
+       E0A6 : E6 59                      out     TIMER_TYPE, al
+       E0A8 : B8 40 00                   mov     ax, BDA
+       E0AB : 8E C0                      mov     es, ax
+       E0AD : BF 10 00                   mov     di, BDA_EQUIP
+       E0B0 : B9 78 00                   mov     cx, (100H-BDA_EQUIP)/2
+       E0B3 : 31 C0                      xor     ax, ax
+       E0B5 : F3 AB                      rep     stosw
+       E0B7 : 26 C7 06 13 00 80          mov     word ptr es:[BDA_MEMSIZE], 640
+       E0BD : 02
+       E0BE : 26 C6 06 49 00 03          mov     byte ptr es:[BDA_VMODE], 3
+       E0C4 : 26 C7 06 4A 00 50          mov     word ptr es:[BDA_COLS], 80
+       E0CA : 00
+       E0CB : 26 C7 06 1A 00 1E          mov     word ptr es:[BDA_KBHEAD], BDA_KBBUF
+       E0D1 : 00
+       E0D2 : 26 C7 06 1C 00 1E          mov     word ptr es:[BDA_KBTAIL], BDA_KBBUF
+       E0D8 : 00
+       E0D9 :                            ;; The equipment word: 80x25 color, and the floppies mounted.
+       E0D9 : E4 56                      in      al, DISK_MOUNTED
+       E0DB : 88 C2                      mov     dl, al
+       E0DD : B8 20 00                   mov     ax, 0020H
+       E0E0 : F6 C2 03                   test    dl, 3
+       E0E3 : 74 0E                      jz      post_equip
+       E0E5 : 0C 01                      or      al, 01H                 ; a floppy
+       E0E7 : F6 C2 01                   test    dl, 1
+       E0EA : 74 07                      jz      post_equip
+       E0EC : F6 C2 02                   test    dl, 2
+       E0EF : 74 02                      jz      post_equip
+       E0F1 : 0C 40                      or      al, 40H                 ; two
+       E0F3 :                    post_equip:
+       E0F3 : 26 A3 10 00                mov     es:[BDA_EQUIP], ax
+       E0F7 : 88 D0                      mov     al, dl
+       E0F9 : D0 E8                      shr     al, 1
+       E0FB : D0 E8                      shr     al, 1
+       E0FD : 24 03                      and     al, 3                   ; the hard disks mounted
+       E0FF : B4 00                      mov     ah, 0
+       E101 : 3C 03                      cmp     al, 3
+       E103 : 75 02                      jne     post_hd
+       E105 : B0 02                      mov     al, 2
+       E107 :                    post_hd:
+       E107 : 26 A2 75 00                mov     es:[BDA_HDCOUNT], al
+       E10B :                            ;; Vectors.
+       E10B : 31 C0                      xor     ax, ax
+       E10D : 8E C0                      mov     es, ax
+       E10F : BE 2D E0                   mov     si, vectors
+       E112 : B9 0D 00                   mov     cx, VECTORS
+       E115 :                    post_vectors:
+       E115 : 2E 8B 1C                   mov     bx, cs:[si]
+       E118 : D1 E3                      shl     bx, 1
+       E11A : D1 E3                      shl     bx, 1
+       E11C : 2E 8B 44 02                mov     ax, cs:[si+2]
+       E120 : 26 89 07                   mov     es:[bx], ax
+       E123 : 26 8C 4F 02                mov     es:[bx+2], cs
+       E127 : 83 C6 04                   add     si, 4
+       E12A : E2 E9                      loop    post_vectors
+       E12C : B0 01                      mov     al, TIMER_RUN
+       E12E : E6 58                      out     TIMER_CTRL, al
+       E130 : FB                         sti
+       E131 : BE 61 E0                   mov     si, banner
+       E134 : E8 3C 00                   call    puts
+       E137 : BE 70 E0                   mov     si, drives
+       E13A : B9 04 00                   mov     cx, 4
+       E13D :                    post_drives:
+       E13D : D0 EA                      shr     dl, 1
+       E13F : 72 05                      jc      post_drive_show
+       E141 : 83 C6 04                   add     si, 4
+       E144 : EB 03                      jmp     post_drive_next
+       E146 :                    post_drive_show:
+       E146 : E8 2A 00                   call    puts
+       E149 :                    post_drive_next:
+       E149 : E2 F2                      loop    post_drives
+       E14B : BE 80 E0                   mov     si, crlf
+       E14E : E8 22 00                   call    puts
+       E151 : CD 19                      int     19H
+       E153 :                    post_halt:
+       E153 : F4                         hlt
+       E154 : EB FD                      jmp     post_halt
+       E156 :
+       E156 :                            include "init_usart.inc"
+(1)    E156 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    E156 :                    ;;; Initialize the USART with its interrupts off. A V20/V30 leaves HLT
+(1)    E156 :                    ;;; on INTR even with IE clear, so a finished transmit must not raise one.
+(1)    E156 :                    ;;; @param AH the command, RX_EN_TX_EN or RX_EN_TX_DIS
+(1)    E156 :                    ;;; @clobber AL
+(1)    E156 :                    init_usart:
+(1)    E156 : 30 C0                      xor     al, al          ; clear AL
+(1)    E158 : E6 42                      out     USARTRV, al     ; disable RxRDY interrupt
+(1)    E15A : E6 43                      out     USARTTV, al     ; disable TxRDY interrupt
 (1)    E15C : E6 41                      out     USARTC, al
 (1)    E15E : E6 41                      out     USARTC, al
 (1)    E160 : E6 41                      out     USARTC, al      ; safest way to sync mode

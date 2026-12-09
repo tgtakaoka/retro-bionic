@@ -72,6 +72,10 @@ init:
         mov     sp, stack
         mov     ah, RX_EN_TX_DIS
         call    init_usart
+        mov     al, VEC_RX
+        out     USARTRV, al     ; RxRDY interrupt type
+        mov     al, VEC_TX
+        out     USARTTV, al     ; TxRDY interrupt type
         mov     bx, signon
         call    puts
         xor     ax, ax

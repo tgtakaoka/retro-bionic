@@ -229,10 +229,10 @@
 (1)    1124 :                    init_io:
 (1)    1124 : BB 00 20                   mov     bx, rx_queue
 (1)    1127 : B1 80                      mov     cl, rx_queue_size
-(1)    1129 : E8 8C 00                   call    queue_init
+(1)    1129 : E8 90 00                   call    queue_init
 (1)    112C : BB 80 20                   mov     bx, tx_queue
 (1)    112F : B1 80                      mov     cl, tx_queue_size
-(1)    1131 : E8 84 00                   call    queue_init
+(1)    1131 : E8 88 00                   call    queue_init
 (1)    1134 : B4 36                      mov     ah, RX_EN_TX_DIS
 (1)    1136 : E8 66 00                   call    init_usart
 (1)    1139 : B0 20                      mov     al, VEC_RX
@@ -249,7 +249,7 @@
 (1)    1142 : 53                         push    bx
 (1)    1143 : BB 00 20                   mov     bx, rx_queue
 (1)    1146 : FA                         cli
-(1)    1147 : E8 A8 00                   call    queue_remove
+(1)    1147 : E8 AC 00                   call    queue_remove
 (1)    114A : FB                         sti
 (1)    114B : 5B                         pop     bx
 (1)    114C : C3                         ret
@@ -263,7 +263,7 @@
 (1)    1150 : BB 80 20                   mov     bx, tx_queue
 (1)    1153 :                    putchar_retry:
 (1)    1153 : FA                         cli
-(1)    1154 : E8 73 00                   call    queue_add
+(1)    1154 : E8 77 00                   call    queue_add
 (1)    1157 : FB                         sti
 (1)    1158 : 73 F9                      jnc     putchar_retry   ; branch if queue is full
 (1)    115A : B0 37                      mov     al, RX_EN_TX_EN ; enable Tx
@@ -298,7 +298,7 @@
 (1)    1176 : 74 08                      jz      isr_rx_exit
 (1)    1178 : E4 40                      in      al, USARTD      ; receive character
 (1)    117A : BB 00 20                   mov     bx, rx_queue
-(1)    117D : E8 4A 00                   call    queue_add
+(1)    117D : E8 4E 00                   call    queue_add
 (1)    1180 :                    isr_rx_exit:
 (1)    1180 : 5B                         pop     bx
 (1)    1181 : 58                         pop     ax
@@ -314,7 +314,7 @@
 (1)    1188 : A8 01                      test    al, ST_TxRDY_bm
 (1)    118A : 74 10                      jz      isr_tx_exit
 (1)    118C : BB 80 20                   mov     bx, tx_queue
-(1)    118F : E8 60 00                   call    queue_remove
+(1)    118F : E8 64 00                   call    queue_remove
 (1)    1192 : 73 04                      jnc     isr_tx_empty
 (1)    1194 : E6 40                      out     USARTD, al      ; send character
 (1)    1196 : EB 04                      jmp     isr_tx_exit
@@ -328,106 +328,109 @@
 (1)    119F :
 (1)    119F :                            include "init_usart.inc"
 (2)    119F :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(2)    119F :                    ;;; Initialize the USART, interrupts not yet enabled
+(2)    119F :                    ;;; Initialize the USART with its interrupts off. A V20/V30 leaves HLT
+(2)    119F :                    ;;; on INTR even with IE clear, so a finished transmit must not raise one.
 (2)    119F :                    ;;; @param AH the command, RX_EN_TX_EN or RX_EN_TX_DIS
 (2)    119F :                    ;;; @clobber AL
 (2)    119F :                    init_usart:
 (2)    119F : 30 C0                      xor     al, al          ; clear AL
-(2)    11A1 : E6 41                      out     USARTC, al
-(2)    11A3 : E6 41                      out     USARTC, al
-(2)    11A5 : E6 41                      out     USARTC, al      ; safest way to sync mode
-(2)    11A7 : B0 40                      mov     al, CMD_IR_bm
-(2)    11A9 : E6 41                      out     USARTC, al      ; reset
-(2)    11AB : 90                         nop
-(2)    11AC : 90                         nop
-(2)    11AD : B0 4E                      mov     al, ASYNC_MODE
-(2)    11AF : E6 41                      out     USARTC, al
-(2)    11B1 : 90                         nop
-(2)    11B2 : 90                         nop
-(2)    11B3 : 88 E0                      mov     al, ah
-(2)    11B5 : E6 41                      out     USARTC, al
-(2)    11B7 : C3                         ret
-(1)    11B8 :                            include "queue.inc"
-(2)    11B8 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(2)    11B8 :                    ;;; [queue] queue structure
-(2)    11B8 : =0                 queue_len:      equ     0       ; queue length
-(2)    11B8 : =1                 queue_size:     equ     1       ; buffer size
-(2)    11B8 : =2                 queue_put:      equ     2       ; queue put index
-(2)    11B8 : =3                 queue_get:      equ     3       ; queue get index
-(2)    11B8 : =4                 queue_buf:      equ     4       ; buffer start offset
-(2)    11B8 :
-(2)    11B8 :                    ;;; [queue] Initialize queue
-(2)    11B8 :                    ;;; @param BX queue work space pointer
-(2)    11B8 :                    ;;; @param CL queue work space size, including the 4-byte header
-(2)    11B8 :                    ;;; @clobber CL
-(2)    11B8 :                    queue_init:
-(2)    11B8 : 80 E9 04                   sub     cl, queue_buf
-(2)    11BB : C6 07 00                   mov     byte ptr [bx+queue_len], 0
-(2)    11BE : 88 4F 01                   mov     byte ptr [bx+queue_size], cl
-(2)    11C1 : C6 47 02 00                mov     byte ptr [bx+queue_put], 0
-(2)    11C5 : C6 47 03 00                mov     byte ptr [bx+queue_get], 0
-(2)    11C9 : C3                         ret
-(2)    11CA :
-(2)    11CA :                            align   2
-(2)    11CA :                    ;;; [queue] Add an element to queue
-(2)    11CA :                    ;;; @param BX queue work space pointer
-(2)    11CA :                    ;;; @param AL an element
-(2)    11CA :                    ;;; @return F.C 0 if queue is full
-(2)    11CA :                    queue_add:
-(2)    11CA : 56                         push    si
-(2)    11CB : 52                         push    dx
-(2)    11CC : 8A 17                      mov     dl, [bx+queue_len]
-(2)    11CE : 3A 57 01                   cmp     dl, [bx+queue_size]
-(2)    11D1 : 72 03                      jb      queue_add_store ; queue_len < queue_size
-(2)    11D3 : F8                         clc
-(2)    11D4 : EB 19                      jmp     queue_add_exit
-(2)    11D6 :                    queue_add_store:
-(2)    11D6 : FE 07                      inc     byte ptr [bx+queue_len]
-(2)    11D8 : 8A 57 02                   mov     dl, [bx+queue_put]
-(2)    11DB : 30 F6                      xor     dh, dh
-(2)    11DD : 89 D6                      mov     si, dx
-(2)    11DF : 88 40 04                   mov     [bx+si+queue_buf], al
-(2)    11E2 : FE C2                      inc     dl              ; queue_put++
-(2)    11E4 : 3A 57 01                   cmp     dl, [bx+queue_size]
-(2)    11E7 : 72 02                      jb      queue_add_update ; queue_put < queue_size
-(2)    11E9 : 30 D2                      xor     dl, dl          ; wrap around
-(2)    11EB :                    queue_add_update:
-(2)    11EB : 88 57 02                   mov     [bx+queue_put], dl
-(2)    11EE : F9                         stc
-(2)    11EF :                    queue_add_exit:
-(2)    11EF : 5A                         pop     dx
-(2)    11F0 : 5E                         pop     si
-(2)    11F1 : C3                         ret
-(2)    11F2 :
-(2)    11F2 :                            align   2
-(2)    11F2 :                    ;;; [queue] Remove an element from queue
-(2)    11F2 :                    ;;; @param BX queue work space pointer
-(2)    11F2 :                    ;;; @return AL an element
-(2)    11F2 :                    ;;; @return F.C 0 if queue is empty
-(2)    11F2 :                    queue_remove:
-(2)    11F2 : 80 3F 00                   cmp     byte ptr [bx+queue_len], 0
-(2)    11F5 : 75 02                      jne     queue_remove_elem ; queue_len > 0
-(2)    11F7 : F8                         clc
-(2)    11F8 : C3                         ret
-(2)    11F9 :                    queue_remove_elem:
-(2)    11F9 : 56                         push    si
-(2)    11FA : 52                         push    dx
-(2)    11FB : FE 0F                      dec     byte ptr [bx+queue_len]
-(2)    11FD : 8A 57 03                   mov     dl, [bx+queue_get]
-(2)    1200 : 30 F6                      xor     dh, dh
-(2)    1202 : 89 D6                      mov     si, dx
-(2)    1204 : 8A 40 04                   mov     al, [bx+si+queue_buf]
-(2)    1207 : FE C2                      inc     dl              ; queue_get++
-(2)    1209 : 3A 57 01                   cmp     dl, [bx+queue_size]
-(2)    120C : 72 02                      jb      queue_remove_update ; queue_get < queue_size
-(2)    120E : 30 D2                      xor     dl, dl          ; wrap around
-(2)    1210 :                    queue_remove_update:
-(2)    1210 : 88 57 03                   mov     [bx+queue_get], dl
-(2)    1213 : 5A                         pop     dx
-(2)    1214 : 5E                         pop     si
-(2)    1215 : F9                         stc
-(2)    1216 : C3                         ret
-       1217 :
+(2)    11A1 : E6 42                      out     USARTRV, al     ; disable RxRDY interrupt
+(2)    11A3 : E6 43                      out     USARTTV, al     ; disable TxRDY interrupt
+(2)    11A5 : E6 41                      out     USARTC, al
+(2)    11A7 : E6 41                      out     USARTC, al
+(2)    11A9 : E6 41                      out     USARTC, al      ; safest way to sync mode
+(2)    11AB : B0 40                      mov     al, CMD_IR_bm
+(2)    11AD : E6 41                      out     USARTC, al      ; reset
+(2)    11AF : 90                         nop
+(2)    11B0 : 90                         nop
+(2)    11B1 : B0 4E                      mov     al, ASYNC_MODE
+(2)    11B3 : E6 41                      out     USARTC, al
+(2)    11B5 : 90                         nop
+(2)    11B6 : 90                         nop
+(2)    11B7 : 88 E0                      mov     al, ah
+(2)    11B9 : E6 41                      out     USARTC, al
+(2)    11BB : C3                         ret
+(1)    11BC :                            include "queue.inc"
+(2)    11BC :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    11BC :                    ;;; [queue] queue structure
+(2)    11BC : =0                 queue_len:      equ     0       ; queue length
+(2)    11BC : =1                 queue_size:     equ     1       ; buffer size
+(2)    11BC : =2                 queue_put:      equ     2       ; queue put index
+(2)    11BC : =3                 queue_get:      equ     3       ; queue get index
+(2)    11BC : =4                 queue_buf:      equ     4       ; buffer start offset
+(2)    11BC :
+(2)    11BC :                    ;;; [queue] Initialize queue
+(2)    11BC :                    ;;; @param BX queue work space pointer
+(2)    11BC :                    ;;; @param CL queue work space size, including the 4-byte header
+(2)    11BC :                    ;;; @clobber CL
+(2)    11BC :                    queue_init:
+(2)    11BC : 80 E9 04                   sub     cl, queue_buf
+(2)    11BF : C6 07 00                   mov     byte ptr [bx+queue_len], 0
+(2)    11C2 : 88 4F 01                   mov     byte ptr [bx+queue_size], cl
+(2)    11C5 : C6 47 02 00                mov     byte ptr [bx+queue_put], 0
+(2)    11C9 : C6 47 03 00                mov     byte ptr [bx+queue_get], 0
+(2)    11CD : C3                         ret
+(2)    11CE :
+(2)    11CE :                            align   2
+(2)    11CE :                    ;;; [queue] Add an element to queue
+(2)    11CE :                    ;;; @param BX queue work space pointer
+(2)    11CE :                    ;;; @param AL an element
+(2)    11CE :                    ;;; @return F.C 0 if queue is full
+(2)    11CE :                    queue_add:
+(2)    11CE : 56                         push    si
+(2)    11CF : 52                         push    dx
+(2)    11D0 : 8A 17                      mov     dl, [bx+queue_len]
+(2)    11D2 : 3A 57 01                   cmp     dl, [bx+queue_size]
+(2)    11D5 : 72 03                      jb      queue_add_store ; queue_len < queue_size
+(2)    11D7 : F8                         clc
+(2)    11D8 : EB 19                      jmp     queue_add_exit
+(2)    11DA :                    queue_add_store:
+(2)    11DA : FE 07                      inc     byte ptr [bx+queue_len]
+(2)    11DC : 8A 57 02                   mov     dl, [bx+queue_put]
+(2)    11DF : 30 F6                      xor     dh, dh
+(2)    11E1 : 89 D6                      mov     si, dx
+(2)    11E3 : 88 40 04                   mov     [bx+si+queue_buf], al
+(2)    11E6 : FE C2                      inc     dl              ; queue_put++
+(2)    11E8 : 3A 57 01                   cmp     dl, [bx+queue_size]
+(2)    11EB : 72 02                      jb      queue_add_update ; queue_put < queue_size
+(2)    11ED : 30 D2                      xor     dl, dl          ; wrap around
+(2)    11EF :                    queue_add_update:
+(2)    11EF : 88 57 02                   mov     [bx+queue_put], dl
+(2)    11F2 : F9                         stc
+(2)    11F3 :                    queue_add_exit:
+(2)    11F3 : 5A                         pop     dx
+(2)    11F4 : 5E                         pop     si
+(2)    11F5 : C3                         ret
+(2)    11F6 :
+(2)    11F6 :                            align   2
+(2)    11F6 :                    ;;; [queue] Remove an element from queue
+(2)    11F6 :                    ;;; @param BX queue work space pointer
+(2)    11F6 :                    ;;; @return AL an element
+(2)    11F6 :                    ;;; @return F.C 0 if queue is empty
+(2)    11F6 :                    queue_remove:
+(2)    11F6 : 80 3F 00                   cmp     byte ptr [bx+queue_len], 0
+(2)    11F9 : 75 02                      jne     queue_remove_elem ; queue_len > 0
+(2)    11FB : F8                         clc
+(2)    11FC : C3                         ret
+(2)    11FD :                    queue_remove_elem:
+(2)    11FD : 56                         push    si
+(2)    11FE : 52                         push    dx
+(2)    11FF : FE 0F                      dec     byte ptr [bx+queue_len]
+(2)    1201 : 8A 57 03                   mov     dl, [bx+queue_get]
+(2)    1204 : 30 F6                      xor     dh, dh
+(2)    1206 : 89 D6                      mov     si, dx
+(2)    1208 : 8A 40 04                   mov     al, [bx+si+queue_buf]
+(2)    120B : FE C2                      inc     dl              ; queue_get++
+(2)    120D : 3A 57 01                   cmp     dl, [bx+queue_size]
+(2)    1210 : 72 02                      jb      queue_remove_update ; queue_get < queue_size
+(2)    1212 : 30 D2                      xor     dl, dl          ; wrap around
+(2)    1214 :                    queue_remove_update:
+(2)    1214 : 88 57 03                   mov     [bx+queue_get], dl
+(2)    1217 : 5A                         pop     dx
+(2)    1218 : 5E                         pop     si
+(2)    1219 : F9                         stc
+(2)    121A : C3                         ret
+       121B :
       FFFF0 :                            org     0FFFF0H
       FFFF0 : EA 00 10 00 00             jmpf    0:init
       FFFF5 :
