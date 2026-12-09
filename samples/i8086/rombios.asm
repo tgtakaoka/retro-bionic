@@ -117,8 +117,6 @@ post:
         mov     ah, RX_EN_TX_EN
         call    init_usart
         xor     al, al
-        out     USARTRV, al             ; a CP/M-86 run leaves 20H and 21H
-        out     USARTTV, al
         out     TIMER_CTRL, al
         mov     al, TICK_TYPE
         out     TIMER_TYPE, al
