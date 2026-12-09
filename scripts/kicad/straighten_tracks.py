@@ -57,6 +57,12 @@ mm = pcbnew.ToMM
 DIRS = [(math.cos(k * math.pi / 4), math.sin(k * math.pi / 4)) for k in range(8)]
 
 
+def tracks(b):
+    """the board's tracks and vias; KiCad 10's TRACKS iterator fails under Python 3.14, indexing works"""
+    ts = b.Tracks()
+    return [ts[i].Cast() for i in range(len(ts))]
+
+
 def P(v):
     return (mm(v.x), mm(v.y))
 
@@ -78,7 +84,7 @@ class Straightener:
     def __init__(self, b):
         self.b = b
         self.pads = list(b.GetPads())
-        self.vias = {key(P(v.GetPosition())): v for v in b.GetTracks() if v.Type() == pcbnew.PCB_VIA_T}
+        self.vias = {key(P(v.GetPosition())): v for v in tracks(b) if v.Type() == pcbnew.PCB_VIA_T}
         self.touched = set()     # vias whose tracks changed this pass
         self.gone = set()        # ids of the tracks commit() deleted this pass
         self.ends = defaultdict(list)
@@ -87,7 +93,7 @@ class Straightener:
                 self.ends[(t.GetNetCode(), t.GetLayer(), key(P(e)))].append((t, i))
 
     def segs(self):
-        return [t for t in self.b.GetTracks() if t.Type() == pcbnew.PCB_TRACE_T]
+        return [t for t in tracks(self.b) if t.Type() == pcbnew.PCB_TRACE_T]
 
     def set_end(self, t, i, p):
         (t.SetStart if i == 0 else t.SetEnd)(V(*p))
@@ -628,7 +634,7 @@ def drc(path):
 def off_axis(b):
     """[(a, c)] of the segments that run at an odd angle"""
     out = []
-    for t in b.GetTracks():
+    for t in tracks(b):
         if t.Type() == pcbnew.PCB_TRACE_T and mm(t.GetLength()) >= 0.002:
             # the raw ends: rounding them to keys can tip a 45-degree run off by 1e-4
             a, c = P(t.GetStart()), P(t.GetEnd())

@@ -6,7 +6,7 @@ import unittest
 
 import pcbnew
 
-from straighten_tracks import P, Straightener, key, on_axis
+from straighten_tracks import P, Straightener, key, on_axis, tracks
 
 V = pcbnew.VECTOR2I_MM
 
@@ -58,11 +58,11 @@ class Board:
         return res
 
     def tracks(self, layer=pcbnew.F_Cu):
-        return sorted(tuple(sorted((key(P(t.GetStart())), key(P(t.GetEnd()))))) for t in self.b.GetTracks()
+        return sorted(tuple(sorted((key(P(t.GetStart())), key(P(t.GetEnd()))))) for t in tracks(self.b)
                       if t.Type() == pcbnew.PCB_TRACE_T and t.GetLayer() == layer)
 
     def vias(self):
-        return [key(P(v.GetPosition())) for v in self.b.GetTracks() if v.Type() == pcbnew.PCB_VIA_T]
+        return [key(P(v.GetPosition())) for v in tracks(self.b) if v.Type() == pcbnew.PCB_VIA_T]
 
 
 class StraightenTest(unittest.TestCase):
