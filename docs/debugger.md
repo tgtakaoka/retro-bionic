@@ -129,6 +129,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
 
 - **MC6850 ACIA** — `debugger/mc6850.cpp`
 - **i8251 USART** — `debugger/i8251.cpp`
+- **ACIA2** (6809 family) — a second MC6850 at DF04 on the Teensy's third USB serial:
+  NitrOS-9's DriveWire line. As on the DL11B, a character is taken from the USB only once
+  the program has read the last.
 - **USART2** (8086 family) — a second i8251 at 48H on the Teensy's third USB serial,
   its Rx and Tx interrupt types at +2 and +3 as the console USART's: Minix's SLIP line.
   As on the DL11B, a character is taken from the USB only once the program has read the
