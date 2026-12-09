@@ -4,7 +4,7 @@
 namespace debugger {
 
 const char *Mc6850::name() const {
-    return "ACIA";
+    return _name;
 }
 
 const char *Mc6850::description() const {
@@ -26,8 +26,11 @@ void Mc6850::resetUart() {
 }
 
 void Mc6850::loopUart() {
-    if (Console.available() > 0) {
-        _rxData = Console.read();
+    // A line's next character waits on the USB until the last is read,
+    // so the host waits instead of overrunning it.
+    Stream &in = _line ? *_line : Console;
+    if (in.available() > 0 && !(_line && rxReady())) {
+        _rxData = in.read();
         if (rxReady())
             _status |= OVRN_bm;
         _status |= RDRF_bm;
@@ -41,8 +44,13 @@ void Mc6850::loopUart() {
         if (txIntEnabled())
             assertTxIntr();
     }
-    if (Console.availableForWrite() > 0 && !txReady()) {
-        consoleWrite(_txData);
+    Stream &out = _line ? *_line : Console;
+    if (out.availableForWrite() > 0 && !txReady()) {
+        if (_line) {
+            _line->write(_txData);
+        } else {
+            consoleWrite(_txData);
+        }
         _txDone = true;     // defer Tx interrupt
     }
 }

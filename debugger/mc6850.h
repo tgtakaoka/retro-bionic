@@ -1,6 +1,7 @@
 #ifndef __DEBUGGER_MC6850_H__
 #define __DEBUGGER_MC6850_H__
 
+#include <Stream.h>
 #include "uart_base.h"
 
 namespace debugger {
@@ -11,6 +12,9 @@ namespace debugger {
 struct Mc6850 final : UartBase {
     // Interrupt name 1 until a program or the I command sets another.
     Mc6850(uint8_t step = 1) : UartBase(step, 1) {}
+    // An ACIA on |line| instead of the console.
+    Mc6850(const char *name, Stream &line, uint8_t step = 1)
+        : UartBase(step, 1), _name(name), _line(&line) {}
 
     const char *name() const override;
     const char *description() const override;
@@ -21,6 +25,8 @@ struct Mc6850 final : UartBase {
     uint16_t peek(uint32_t addr) const override;
 
 private:
+    const char *const _name = "ACIA";
+    Stream *const _line = nullptr;
     uint8_t _control;
     uint8_t _status;
     uint8_t _txData;
