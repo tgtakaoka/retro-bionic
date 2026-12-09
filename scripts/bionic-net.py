@@ -1,9 +1,10 @@
 #!/usr/bin/env python3
-"""The boards' SLIP lines to the network, and to each other, through
+"""The boards' lines to the network, and to each other, through
 libslirp.
 
     scripts/bionic-net.py [--attach] [BENCH|PORT] [--name NAME[,ALIAS]...]
                           [--address ADDRESS] [-f HOSTPORT:GUEST:GUESTPORT]...
+                          [--drivewire]
     scripts/bionic-net.py --detach [BENCH|PORT]
     scripts/bionic-net.py --status | --stop | --serve
     scripts/bionic-net.py --ping [GUEST] [COUNT]
@@ -26,7 +27,11 @@ if none runs; --detach takes it away again. A line comes and goes on
 its own, as on a reflash, and the others carry on. The bridge logs to
 /tmp/bionic-net/bridge.log; --serve runs it in the foreground.
 
-PORT is the Teensy's third USB serial, the board's SLIP line:
+A line carries SLIP, the guest's own IP, or with --drivewire DriveWire
+to NitrOS-9, for which the bridge is the IP host at --address and
+NitrOS-9's virtual channels its sockets (bionic_drivewire.py).
+
+PORT is the Teensy's third USB serial, the board's line:
 BIONIC_SLIP_PORT, else that of the bench the bench tools pick
 (BIONIC_BENCH, the one the caller holds, or the only one on USB).
 HOST:TCPPORT instead is a simulator's line. BENCH names a bench
@@ -53,7 +58,8 @@ import termios
 import time
 import tty
 
-from bionic_ip import checksum, encode_name, ip_packet, udp_packet
+import bionic_drivewire
+from bionic_ip import Host, checksum, encode_name, ip_packet, udp_packet
 
 NETWORK, NETMASK = '10.211.0.0', '255.255.255.0'
 GATEWAY, NAMESERVER = '10.211.0.1', '10.211.0.3'
@@ -360,7 +366,46 @@ class SlipLine(Line):
         return packets
 
 
-LINES = {kind.kind: kind for kind in (SlipLine,)}
+class DriveWireLine(Line):
+    """A line of DriveWire to NitrOS-9, which has no IP of its own: the
+    guest is an IP host here, its sockets the board's virtual channels."""
+    kind = 'drivewire'
+
+    def __init__(self, name, port, address=None, names=()):
+        if not address:
+            raise ValueError('a DriveWire line wants --address')
+        self.host = Host(address, NAMESERVER, MTU)
+        self.server = bionic_drivewire.Server(
+            self.host, names[0] if names else None,
+            log=lambda text: log('%s: %s' % (name, text)))
+        super().__init__(name, port, address, names)
+
+    def open(self):
+        super().open()
+        try:
+            termios.tcflush(self.fd, termios.TCIOFLUSH)  # what came before
+        except termios.error:
+            pass  # a simulator's socket
+
+    def reset(self):
+        self.server.reset()
+
+    def send(self, packet):
+        if self.fd is not None:
+            self.host.input(packet)
+
+    def receive(self, data):
+        self.write(self.server.feed(data))
+        return []
+
+    def tick(self):
+        return self.host.take() if self.fd is not None else []
+
+    def deadline(self):
+        return self.host.deadline() if self.fd is not None else None
+
+
+LINES = {kind.kind: kind for kind in (SlipLine, DriveWireLine)}
 
 
 class Router:
@@ -379,18 +424,17 @@ class Router:
         """The new line |name| of |kind| on |port|, its guest |names| at
         |address|, or where it last was, replacing any line of that name
         or port; the one it replaces, closed, or None."""
+        line = LINES[kind](name, port, address or self.known.get(name),
+                           names)
         old = self.lines.pop(name, None)
         for other in [l for l in self.lines.values() if l.port == port]:
             del self.lines[other.name]
             old = old or other
         if old:
             old.close('replaced')
-        line = LINES[kind](name, port, None, names)
         self.lines[name] = line
         if address:
             self.place(line, address)
-        else:
-            line.address = self.known.get(name)
         return line
 
     def detach(self, name):
@@ -617,7 +661,10 @@ def describe(line):
         'down: %s' % line.why if line.why else 'waiting'
     where = line.name if line.name == line.port else '%s %s' % (line.name,
                                                                 line.port)
-    return '%s, %s, guest %s' % (where, state, guest_of(line))
+    text = '%s, %s, guest %s' % (where, state, guest_of(line))
+    if isinstance(line, DriveWireLine):
+        text += '\n  ' + line.server.describe()
+    return text
 
 
 class Bridge:
@@ -874,7 +921,7 @@ class Bridge:
     # ---------------------------------------------------------- control
     def accept(self):
         """A request from a client, one line: attach NAME PORT
-        [address=ADDRESS] [names=NAME,ALIAS...] [kind=slip], detach NAME,
+        [address=ADDRESS] [names=NAME,ALIAS...] [kind=KIND], detach NAME,
         forward HOSTPORT GUEST GUESTPORT, status, stop, or ping or trace GUEST
         COUNT, whose answers follow as they come."""
         try:
@@ -915,8 +962,11 @@ class Bridge:
             if options or kind not in LINES or \
                     (address and not guest_address(address)):
                 return 'error: %s' % ' '.join(words)
-            line = self.router.attach(words[1], words[2], address, names,
-                                      kind)
+            try:
+                line = self.router.attach(words[1], words[2], address, names,
+                                          kind)
+            except ValueError as e:
+                return 'error: %s' % e
             log('%s: attached %s' % (line.name, line.port))
             return 'attached ' + describe(line)
         if len(words) == 2 and words[0] == 'detach':
@@ -1001,6 +1051,7 @@ def main():
                    metavar='HOSTPORT:GUEST:GUESTPORT')
     p.add_argument('--name', metavar='NAME[,ALIAS]...')
     p.add_argument('--address')
+    p.add_argument('--drivewire', action='store_true')
     p.add_argument('--attach', action='store_true')
     p.add_argument('--detach', action='store_true')
     p.add_argument('--status', action='store_true')
@@ -1041,6 +1092,8 @@ def main():
         text += ' address=' + a.address
     if a.name:
         text += ' names=' + a.name
+    if a.drivewire:
+        text += ' kind=drivewire'
     ok = ask(text, start=True)
     for f in a.forwards:
         host_port, guest, guest_port = f.split(':')
