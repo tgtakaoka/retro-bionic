@@ -36,7 +36,7 @@ def pair(value):
 
 def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, standoff, thick,
         lines=(), logo=None, pin1=None, marks=(), dots=(), rects=(), polys=(), circled=(), font=None,
-        index=None, bumpers=None, mark_rot=-90, bevel=None):
+        index=None, bumpers=None, mark_rot=-90, bevel=None, empty=()):
     """body, span (lead tip to tip) and per_side (leads on each side) are one value for a square
     package, or (x, y) in the footprint's frame for a rectangular one: per_side[0] leads on each
     X side, the side pin 1 starts.
@@ -57,7 +57,9 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
     (default: the body's underside) to the body top
     mark_rot: the marking's turn, -90 for pin 1 at the lower left as read, 0 for the upper left
     bevel: (side, size) a 45 degree bevel along the body's top edge on side '-x', '+x', '-y' or '+y'
-    (pin 1 is the top lead of the -X side), its legs size long, e.g. Intel's pin 1 side"""
+    (pin 1 is the top lead of the -X side), its legs size long, e.g. Intel's pin 1 side
+    empty: [(side, i)] lead slots left out, side 0-3 for -X, -Y, +X, +Y and i the slot's place on
+    that side in pin order, e.g. NEC's QFP-94: the two slots at the pin 1 corner"""
     body_x, body_y = pair(body)
     span_x, span_y = pair(span)
     count_x, count_y = pair(per_side)
@@ -111,7 +113,8 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
     # sides -X, -Y, +X, +Y
     sides = [(gull_wing(body_x, span_x), count_x), (gull_wing(body_y, span_y), count_y)]
     leads = Compound([Rot(0, 0, 90 * side) * (Pos(0, (n - 1) / 2 * pitch - i * pitch, 0) * lead)
-                      for side in range(4) for lead, n in [sides[side % 2]] for i in range(n)])
+                      for side in range(4) for lead, n in [sides[side % 2]] for i in range(n)
+                      if (side, i) not in empty])
 
     def ink(shape, u, v):
         return Rot(0, 0, mark_rot) * (Pos(u, v, top) * extrude(shape, 0.01))
