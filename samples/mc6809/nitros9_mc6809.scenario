@@ -1,16 +1,10 @@
 # Scenario for scripts/record-scenario.py: NitrOS-9 Level 1 on the MC6809
 # board: the bootstrap uploaded, /DD and /D1 mounted from the SD card,
-# the boot off /DD to the shell, a look around, a file copied to /D1,
-# the clock, fmandel in BASIC09, then the halt that writes the disk
-# cache back to the card.
-#
-# Needs the SD card's mc6809/nitros9d0.dsk and a fresh nitros9d1.dsk,
-# as `make nitros9-dsk` makes it: the copy to /D1 fails on a disk that
-# already holds startup (docs/samples.md).
+# the boot off /DD to the shell, the modules in memory and a look around
+# the disk, fmandel in BASIC09, then the halt.
 
 key ?
 pace 2.0
-
 key R
 upload samples/mc6809/nitros9.s19
 
@@ -38,50 +32,38 @@ wait backtrace?
 type 5\r
 waitfor 30 Time ?
 pace 1.0
-type 2026/11/27 12:00:00\r
+type 2026/12/09 12:00:00\r
 waitfor 20 OS9:
 pace 2.0
 
-type mdir\r
+# The modules in memory, each with its address, size, type and users.
+type mdir -e\r
 wait OS9:
-pace 2.5
+pace 3.0
 type procs\r
 wait OS9:
 pace 2.0
 type free\r
-wait OS9:
+waitfor 30 OS9:
 pace 2.0
-type dir\r
-wait OS9:
-pace 1.5
-type dir cmds\r
+
+# The commands, each with its size and date.
+type dir -e cmds\r
+waitfor 30 OS9:
+pace 3.0
+
+# The root of /DD in full, owners, dates, attributes and sizes:
+# fmandel.b09, BASIC09 source, is there.
+type dir -e\r
 waitfor 20 OS9:
 pace 3.0
-
-# A write: to /D1, which stays in the disk cache until the halt.
-type copy startup /d1/startup\r
-wait OS9:
-type dir -e /d1\r
-wait OS9:
-pace 2.5
-type list /d1/startup\r
-wait OS9:
-pace 2.5
-
-# The clock, from the 60 Hz tick.
-type date -t\r
-wait OS9:
-pace 3.0
-type date -t\r
-wait OS9:
-pace 2.0
 
 # BASIC09: fmandel, the ASCII Mandelbrot of samples/arith/fmandel.bas,
 # loaded from /DD, listed, run in REAL arithmetic, then BYE.
 type basic09\r
 waitfor 30 B:
 pace 1.5
-type load fmandel\r
+type load fmandel.b09\r
 waitfor 20 B:
 pace 1.0
 type list\r
@@ -94,9 +76,5 @@ type bye\r
 wait OS9:
 pace 1.5
 
-# The halt syncs the written blocks to the card: O then shows none dirty.
 halt
-type O
-wait Disk?
-command
 pace 3.0

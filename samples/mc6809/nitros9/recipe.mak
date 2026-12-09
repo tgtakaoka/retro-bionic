@@ -108,8 +108,8 @@ $(DD_IMAGE): kerneltrack bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP) $(S
 	$(OS9ATTR_TEXT) $(foreach file,$(SYS_FILES) $(HELP_FILES),$@,SYS/$(notdir $(file)))
 	$(CPL) $(STARTUP) $@,startup
 	$(OS9ATTR_TEXT) $@,startup
-	$(CPL) $(FMANDEL) $@,fmandel
-	$(OS9ATTR_TEXT) $@,fmandel
+	$(CPL) $(FMANDEL) $@,fmandel.b09
+	$(OS9ATTR_TEXT) $@,fmandel.b09
 
 $(D1_IMAGE):
 	$(RM) $@

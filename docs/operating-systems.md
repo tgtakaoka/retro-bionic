@@ -335,7 +335,7 @@ vectors for FF00. Boot then loads `OS9Boot`, the file LSN0 points at.
 ToolShed, and makes `nitros9d0.dsk` (/DD, with the kernel track, `OS9Boot`, `CMDS`,
 BASIC09 and RunB) and `nitros9d1.dsk` (/D1, empty), single-sided disks of 128 sectors a
 track. The boot runs the `startup` script, which asks for the date and time, and gives
-the shell prompt; `basic09 fmandel` draws the set.
+the shell prompt; `basic09 fmandel.b09` draws the set.
 
 `samples/hd6309` builds the same port for the HD6309 in native mode, with
 `make nitros9-dsk` there.
