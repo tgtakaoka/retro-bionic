@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean nitros9 nitros9-dsk
+.PHONY: clean distclean nitros9 nitros9-dsk nitros9net nitros9net-dsk
 
 # The samples and NitrOS-9's bootstrap; its disks are `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
@@ -40,6 +40,21 @@ nitros9d0.dsk nitros9d1.dsk &: $(NITROS9)/.fetched \
 		$(wildcard nitros9/* nitros9/*/*)
 	mkdir -p $(NITROS9)/build
 	$(RECIPE)
+
+# NitrOS-9 Level 1 on the network: the same port built with NET=1 in
+# $(NITROS9)/buildnet makes nitros9netd0.dsk, a /DD that nitros9.s19
+# boots as it does nitros9d0.dsk. `make nitros9net` makes it.
+nitros9net: nitros9netd0.dsk
+
+nitros9net-dsk: nitros9net
+
+RECIPENET = SOURCE_DATE_EPOCH=1795613622 $(MAKE) -C $(NITROS9)/buildnet \
+	-f $(PORT)/recipe.mak NITROS9DIR=$(CURDIR)/$(NITROS9)/nitros9 \
+	PORTDIR=$(PORT) OUT=$(CURDIR) NET=1 PATH=$(CURDIR)/$(NITROS9)/bin:$$PATH
+
+nitros9netd0.dsk: $(NITROS9)/.fetched $(wildcard nitros9/* nitros9/*/*)
+	mkdir -p $(NITROS9)/buildnet
+	$(RECIPENET)
 
 clean:
 	-rm -f *.lst *.s19
