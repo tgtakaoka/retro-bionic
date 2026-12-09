@@ -12,6 +12,11 @@
 # boots; and OUT/nitros9d1.dsk, an empty /D1. CPU=6309 makes the HD6309
 # system, which samples/hd6309/Makefile asks for.
 #
+# NET=1 makes OUT/nitros9netd0.dsk instead, the system on the network:
+# DriveWire's virtual channels, /N and /N1-/N4, on the second ACIA, which
+# scripts/bionic-net.py --drivewire serves as an IP host, the clock from
+# there too, and inetd, telnet, nslookup and sntp.
+#
 # This file is part of NitrOS-9's Bionic port and is distributed under
 # the GNU General Public License version 2, like NitrOS-9 itself.
 
@@ -38,6 +43,43 @@ PORTDIR ?= $(L1PD)
 AFLAGS += -I$(L1PD) -I$(L1PD)/defs -I$(L1PMD) -I$(L1MD)/kernel -I$(L1MD)
 LFLAGS += -L $(LIBDIR) -lcoco -lnet -lalib
 
+# Upstream commands with a patch of ours, cmds/NAME.patch: telnet ends a
+# line with CR LF, as RFC 854 asks, and inetd keeps its debugging prints,
+# and the lines it hears, off the console.
+PATCHED = telnet inetd
+patched/%.as: $(L1CD)/%.as $(PORTDIR)/cmds/%.patch
+	mkdir -p patched
+	cp $< $@
+	patch -s $@ < $(PORTDIR)/cmds/$*.patch
+$(addprefix $(OBJDIR)/,$(addsuffix .o,$(PATCHED))): $(OBJDIR)/%.o: \
+		patched/%.as | $(OBJDIR)
+	$(ASM) $(AFLAGS) $< $(ASOUT)$@
+
+# dwio for the second ACIA, as the Pico-Thing's, with
+# modules/dwinit_picothing.patch: DWInit drops what the ACIA held from
+# before the reset. Copies of dwio.asm and dwinit.asm beside it find the
+# patched one first.
+patched/dwinit/dwinit_picothing.asm: $(L1MD)/dwinit/dwinit_picothing.asm \
+		$(PORTDIR)/modules/dwinit_picothing.patch
+	mkdir -p patched/dwinit
+	cp $< $@
+	patch -s $@ < $(PORTDIR)/modules/dwinit_picothing.patch
+patched/dwio.asm patched/dwinit.asm: patched/%.asm: $(L1MD)/%.asm
+	mkdir -p patched
+	cp $< $@
+$(MODDIR)/dwio: patched/dwio.asm patched/dwinit.asm \
+		patched/dwinit/dwinit_picothing.asm | $(MODDIR)
+	$(AS) $(AFLAGS) -Dpicothing=1 $< $(ASOUT)$@
+
+# clock2_dw with modules/clock2_dw.patch: SetTime returns no stray
+# carry, so F$STime succeeds.
+patched/clock2_dw.asm: $(L1MD)/clock2_dw.asm $(PORTDIR)/modules/clock2_dw.patch
+	mkdir -p patched
+	cp $< $@
+	patch -s $@ < $(PORTDIR)/modules/clock2_dw.patch
+$(MODDIR)/clock2_dw: patched/clock2_dw.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+
 # The kernel track, 18 sectors: the modules for Krn.Start ($E000) in
 # the first 17, REL with the hardware vectors for $FF00 in the last, as
 # the bootstrap loads them.
@@ -48,7 +90,7 @@ RBF = rbf rbbionic ddd0 d0 d1 d2 d3
 SCF = scf sc6850 term
 PIPE = pipeman piper pipe
 CLOCK = clock_bionic clock2_soft
-BOOTMODS = ioman $(RBF) $(SCF) $(PIPE) $(CLOCK) sysgo_dd shell_21
+BOOTMODS = ioman $(RBF) $(SCF) $(DW) $(PIPE) $(CLOCK) sysgo_dd shell_21
 CMDS = $(STDCMDS) basic09 runb
 
 # BASIC09 and RunB for the CPU, built by basic09-build.py from Microware's
@@ -75,6 +117,16 @@ HELP_FILES = $(wildcard $(L1D)/sys/*.hp)
 FORMAT_GEOMETRY = -ss -dd -st128 -sz128 -i1 -q
 DD_IMAGE = $(OUT)/nitros9d0.dsk
 D1_IMAGE = $(OUT)/nitros9d1.dsk
+
+ifeq ($(NET),1)
+DW = dwio scdwv n_scdwv.dd n1_scdwv.dd n2_scdwv.dd n3_scdwv.dd n4_scdwv.dd
+CLOCK = clock_bionic clock2_dw
+CMDS += inetd telnet nslookup sntp
+SYS_FILES += $(PORTDIR)/inetd.conf
+STARTUP = $(PORTDIR)/startup_net
+DD_IMAGE = $(OUT)/nitros9netd0.dsk
+D1_IMAGE =
+endif
 
 all:
 	$(MAKE) -f $(PORTDIR)/recipe.mak libs
@@ -111,9 +163,11 @@ $(DD_IMAGE): kerneltrack bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP) $(S
 	$(CPL) $(FMANDEL) $@,fmandel.b09
 	$(OS9ATTR_TEXT) $@,fmandel.b09
 
+ifneq ($(D1_IMAGE),)
 $(D1_IMAGE):
 	$(RM) $@
 	$(OS9FORMAT) -t128 $(FORMAT_GEOMETRY) $@ -n"NitrOS-9 user disk"
+endif
 
 # Modules that need flags of their own.
 $(MODDIR)/ddd0: rbbdesc.asm | $(MODDIR)
@@ -126,6 +180,12 @@ $(MODDIR)/d2: rbbdesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=2
 $(MODDIR)/d3: rbbdesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=3
+# DriveWire's channels: the wildcard /N, which takes the first free of
+# /N1-/N4.
+$(MODDIR)/n_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=255
+$(MODDIR)/n%_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=$*
 # No end-of-page pause: a terminal emulator scrolls back.
 $(MODDIR)/term: term_sc6850.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DPauses=0
@@ -141,7 +201,7 @@ $(MODDIR)/xmode: xmode.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DXMODE=1
 
 clean:
-	$(RM) -r $(MODDIR) $(OBJDIR) $(LIBDIR)
+	$(RM) -r $(MODDIR) $(OBJDIR) $(LIBDIR) patched
 	$(RM) kernelmods kerneltrack bootfile buildinfo $(DD_IMAGE) $(D1_IMAGE)
 
 .PHONY: all clean

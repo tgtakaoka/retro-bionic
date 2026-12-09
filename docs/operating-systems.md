@@ -29,6 +29,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td>Z8001</td><td><code>z8001/pcpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000.cast">Z8001</a></td></tr>
 <tr><td rowspan="2"><a href="#nitros-9-on-the-6809">NitrOS-9 Level 1</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast">MC6809</a></td></tr>
 <tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast">HD6309</a></td></tr>
+<tr><td><a href="#nitros-9-on-the-network">NitrOS-9 Level 1 on the network</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD of <code>nitros9netd0.dsk</code>; /N on ACIA2 at DF04</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_net_mc6809.cast">DriveWire</a></td></tr>
 <tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
 <tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
 <tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
@@ -203,25 +204,26 @@ and gives up on that name server's answer, which is not authoritative.
 
 ### Boards on one network
 
-One bridge serves every bench's SLIP line. `scripts/bionic-net.py` attaches the line of
-the bench the caller holds, or of a bench or port it names, and starts the bridge when none
-is running; `--detach` takes the line away, `--status` lists the lines, and `--stop` ends
-the bridge, which logs to `/tmp/bionic-net/bridge.log`. A line that goes away, as on a
-reflash or a power-off, comes back by itself, and the other lines carry on. Each guest
-keeps the address its disk gives it, 2.11BSD 10.211.0.2 and Minix 10.211.0.4, which
-`--address` tells the bridge before the guest first speaks; `--name` gives its full name
-and aliases, `live-free-or-die.unix,pdp11` and `linux-is-obsolete.by.minix,minix`, and `-f`
-forwards a host port to it. The bridge passes packets between guests itself and answers
-their names, so with both benches attached Minix runs `ping pdp11` and `telnet pdp11`, and
-2.11BSD runs `ftp minix`. A scenario attaches its line in `setup` and detaches it in
-`teardown`.
+One bridge serves every bench's line: SLIP, or DriveWire for NitrOS-9 (see [NitrOS-9 on
+the network](#nitros-9-on-the-network)). `scripts/bionic-net.py` attaches the line of the
+bench the caller holds, or of a bench or port it names, and starts the bridge when none is
+running; `--detach` takes the line away, `--status` lists the lines, and `--stop` ends the
+bridge, which logs to `/tmp/bionic-net/bridge.log`. A line that goes away, as on a reflash
+or a power-off, comes back by itself, and the other lines carry on. Each guest keeps the
+address its disk gives it, 2.11BSD 10.211.0.2 and Minix 10.211.0.4, which `--address`
+tells the bridge before the guest first speaks; `--name` gives its full name and aliases,
+`live-free-or-die.unix,pdp11` and `linux-is-obsolete.by.minix,minix`, and `-f` forwards a
+host port to it. The bridge passes packets between guests itself and answers their names,
+so with both benches attached Minix runs `ping pdp11` and `telnet pdp11`, and 2.11BSD runs
+`ftp minix`. A scenario attaches its line in `setup` and detaches it in `teardown`.
 [`samples/networking`](../samples/networking) has a demo of both boards at once,
-`telnet_bsd211.scenario` and `telnet_minix2.scenario`, run together: each board waits in
-a shell loop until the other's telnetd answers, looks it up, pings it, telnets to it,
-prints its name, `who` and a banner from itself, then `imandel.c`, which it compiles and
-runs there, and lists every process there before it leaves. The visitor keeps `/tmp/visitor` on the board it visits,
-`ongoing` and then `finished`; each board waits for its visitor's `finished`, deletes the
-file and only then goes down, so that neither halts while the other is logged in to it.
+`telnet_bsd211.scenario` and `telnet_minix2.scenario`, run together: each board waits in a
+shell loop until the other's telnetd answers, looks it up, pings it, telnets to it, prints
+its name, `who` and a banner from itself, then `imandel.c`, which it compiles and runs
+there, and lists every process there before it leaves. The visitor keeps `/tmp/visitor` on
+the board it visits, `ongoing` and then `finished`; each board waits for its visitor's
+`finished`, deletes the file and only then goes down, so that neither halts while the
+other is logged in to it.
 
 ## CP/M-68K on the 68000
 
@@ -339,6 +341,36 @@ the shell prompt; `basic09 fmandel.b09` draws the set.
 
 `samples/hd6309` builds the same port for the HD6309 in native mode, with
 `make nitros9-dsk` there.
+
+### NitrOS-9 on the network
+
+NitrOS-9 has no IP of its own: its network is DriveWire's virtual channels, `/N` and
+`/N1`-`/N4`, on ACIA2, the second MC6850, at DF04 on the Teensy's third USB serial.
+`make nitros9net-dsk` in `samples/mc6809` builds the port with them, `NET=1`, into
+`nitros9netd0.dsk`, a /DD that `nitros9.s19` boots as it does `nitros9d0.dsk`. On the
+host,
+
+```sh
+scripts/bionic-net.py --name nitros9.home.arpa,nitros9 --address 10.211.0.6 --drivewire -f 2325:nitros9:23
+```
+
+joins the line to the network, as for 2.11BSD and Minix, but here the bridge is the IP
+host too: `scripts/bionic_ip.py` at 10.211.0.6 answers ping and traceroute, and
+`scripts/bionic_drivewire.py` makes NitrOS-9's channels its TCP connections, listeners and
+UDP sockets. It serves the commands of NitrOS-9's network library, `tcp connect`, `tcp
+listen`, `tcp join` and `tcp kill`, and two of its own for UDP, `udp bind` and `udp
+connect`. It answers only from the board's DriveWire start, so it is attached before the
+boot, and the clock takes the time from it.
+
+The startup runs `inetd`, whose `SYS/inetd.conf` hands telnet on port 23 to `login`, where
+`user1` logs in with no password; the host's port 2325 reaches it. `telnet HOST [PORT]`
+reaches out, `nslookup NAME` asks the name server over UDP, and `sntp [SERVER [HOURS]]`
+prints a time server's time in UTC and sets the clock to it plus HOURS, as
+`sntp pool.ntp.org +9` does to JST. `telnet` and `inetd` carry patches of ours in
+`nitros9/cmds`: telnet ends a line with CR LF, as RFC 854 asks and freechess.org needs,
+and inetd keeps its debugging prints off the console. In `nitros9/modules`, DWInit drops
+what ACIA2 held from before a reset, and `clock2_dw`'s SetTime returns no stray error, so
+that `sntp` can set the clock.
 
 ## Unix V6 on the DCJ11
 

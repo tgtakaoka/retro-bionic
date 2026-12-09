@@ -59,6 +59,13 @@ ACIA.Data           equ       ACIABase+1          receive (read) / transmit (wri
 ACIA.Intr           equ       ACIABase+2          the interrupt name a receive raises
 
 ********************************************************************
+* The second MC6850, ACIA2, DriveWire's line to the host
+*
+AuxBase             equ       IO.Base+$04
+Aux.Ctrl            equ       AuxBase+0           status (read) / control (write)
+Aux.Data            equ       AuxBase+1           receive (read) / transmit (write)
+
+********************************************************************
 * Tick timer (debugger/tick.cpp)
 *
 TICKBase            equ       IO.Base+$08
