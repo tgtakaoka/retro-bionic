@@ -15,6 +15,11 @@
 # It makes OUT/nitros9l2d0.dsk, /DD with OS9Boot, CMDS, SYS, the startup
 # and FMANDEL, a BASIC09 program, and OUT/nitros9l2d1.dsk, an empty /D1.
 #
+# The network is DriveWire's virtual channels, /N and /N1-/N4, on the
+# second ACIA, which scripts/bionic-net.py --drivewire serves as an IP
+# host; the clock comes from there too. Its commands, patches and
+# inetd.conf are the Level 1 port's, NETDIR.
+#
 # This file is part of NitrOS-9's Bionic port and is distributed under
 # the GNU General Public License version 2, like NitrOS-9 itself.
 
@@ -32,6 +37,46 @@ vpath %.asm $(L1D)/bionic/modules
 ifeq ($(CPU),6309)
 AFLAGS += -DH6309=1
 endif
+
+# The Level 1 port, with the network's commands and patches.
+NETDIR = $(PORTDIR)/../nitros9
+vpath %.as $(NETDIR)/cmds
+
+# Upstream commands with a patch of ours, cmds/NAME.patch: telnet ends a
+# line with CR LF, as RFC 854 asks, and inetd keeps its debugging prints,
+# and the lines it hears, off the console.
+PATCHED = telnet inetd
+patched/%.as: $(L1CD)/%.as $(NETDIR)/cmds/%.patch
+	mkdir -p patched
+	cp $< $@
+	patch -s $@ < $(NETDIR)/cmds/$*.patch
+$(addprefix $(OBJDIR)/,$(addsuffix .o,$(PATCHED))): $(OBJDIR)/%.o: \
+		patched/%.as | $(OBJDIR)
+	$(ASM) $(AFLAGS) $< $(ASOUT)$@
+
+# dwio with modules/dwinit_picothing.patch: DWInit drops what ACIA2 held
+# from before the reset. Copies of dwio.asm and dwinit.asm beside it
+# find the patched one first.
+patched/dwinit/dwinit_picothing.asm: $(L1MD)/dwinit/dwinit_picothing.asm \
+		$(NETDIR)/modules/dwinit_picothing.patch
+	mkdir -p patched/dwinit
+	cp $< $@
+	patch -s $@ < $(NETDIR)/modules/dwinit_picothing.patch
+patched/dwio.asm patched/dwinit.asm: patched/%.asm: $(L1MD)/%.asm
+	mkdir -p patched
+	cp $< $@
+$(MODDIR)/dwio: patched/dwio.asm patched/dwinit.asm \
+		patched/dwinit/dwinit_picothing.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+
+# clock2_dw with modules/clock2_dw.patch: SetTime returns no stray
+# carry, so F$STime succeeds.
+patched/clock2_dw.asm: $(L1MD)/clock2_dw.asm $(NETDIR)/modules/clock2_dw.patch
+	mkdir -p patched
+	cp $< $@
+	patch -s $@ < $(NETDIR)/modules/clock2_dw.patch
+$(MODDIR)/clock2_dw: patched/clock2_dw.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
 
 OUT ?= .
 PORTDIR ?= $(L2PD)
@@ -51,9 +96,11 @@ endif
 
 RBF = rbf rbbionic ddd0 d0 d1 d2 d3
 SCF = scf sc6850 term
+DW = dwio scdwv n_scdwv.dd n1_scdwv.dd n2_scdwv.dd n3_scdwv.dd n4_scdwv.dd
 PIPE = pipeman piper pipe
-CLOCK = clock clock2_soft
-BOOTFILE = krnp2 krnp3_perr init ioman $(RBF) $(SCF) $(PIPE) $(CLOCK) sysgo
+CLOCK = clock clock2_dw
+BOOTFILE = krnp2 krnp3_perr init ioman $(RBF) $(SCF) $(DW) $(PIPE) $(CLOCK) \
+	sysgo
 
 SHELLMODS = shellplus echo iniz link load save unlink
 CMDS = asm attr backup binex build cmp copy date dcheck debug ded deiniz \
@@ -61,7 +108,8 @@ CMDS = asm attr backup binex build cmp copy date dcheck debug ded deiniz \
 	edit error exbin format free grep help ident iniz irqs link list load \
 	login makdir mdir merge mfree mmap modpatch more padrom park pmap \
 	proc procs printerr prompt pwd pxd rename save setime sleep smap tee \
-	tmode touch tsmon unlink verify xmode shell basic09 runb
+	tmode touch tsmon unlink verify xmode shell basic09 runb \
+	inetd telnet nslookup sntp
 
 # BASIC09 and RunB for the CPU, as the Level 1 port builds them.
 B09LANG = $(NITROS9DIR)/../languages
@@ -78,7 +126,8 @@ $(MODDIR)/runb: $(B09BUILD) | $(MODDIR)
 FMANDEL ?= $(PORTDIR)/../fmandel.b09
 
 STARTUP = $(PORTDIR)/startup
-SYS_FILES = $(L1D)/sys/errmsg $(L1D)/sys/motd $(L1D)/sys/password
+SYS_FILES = $(L1D)/sys/errmsg $(L2D)/sys/motd $(L1D)/sys/password \
+	$(NETDIR)/inetd.conf
 
 # The images: /DD of 32768 sectors, /D1 of 16384, as the debugger's
 # os9-8m and os9-4m formats have them, formatted as single-sided disks
@@ -131,8 +180,8 @@ $(DD_IMAGE): bootfile $(addprefix $(MODDIR)/,$(CMDS)) $(STARTUP) $(SYS_FILES) \
 	$(OS9ATTR_TEXT) $(foreach file,$(SYS_FILES),$@,SYS/$(notdir $(file)))
 	$(CPL) $(STARTUP) $@,startup
 	$(OS9ATTR_TEXT) $@,startup
-	$(CPL) $(FMANDEL) $@,fmandel
-	$(OS9ATTR_TEXT) $@,fmandel
+	$(CPL) $(FMANDEL) $@,fmandel.b09
+	$(OS9ATTR_TEXT) $@,fmandel.b09
 
 $(D1_IMAGE):
 	$(RM) $@
@@ -149,6 +198,12 @@ $(MODDIR)/d2: rbbdesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=2
 $(MODDIR)/d3: rbbdesc.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DDNum=3
+# DriveWire's channels: the wildcard /N, which takes the first free of
+# /N1-/N4.
+$(MODDIR)/n_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=255
+$(MODDIR)/n%_scdwv.dd: scdwvdesc.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DAddr=$*
 # No end-of-page pause: a terminal emulator scrolls back.
 $(MODDIR)/term: term_sc6850.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@ -DPauses=0
@@ -173,7 +228,7 @@ $(MODDIR)/shell: $(addprefix $(MODDIR)/,$(SHELLMODS)) | $(MODDIR)
 	$(MERGE) $(addprefix $(MODDIR)/,$(SHELLMODS)) >$@
 
 clean:
-	$(RM) -r $(MODDIR) $(OBJDIR) $(LIBDIR)
+	$(RM) -r $(MODDIR) $(OBJDIR) $(LIBDIR) patched
 	$(RM) krnslot bootfile $(DD_IMAGE) $(D1_IMAGE)
 
 .PHONY: all clean

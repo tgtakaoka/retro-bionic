@@ -1,24 +1,26 @@
 # Scenario for scripts/record-scenario.py: NitrOS-9 Level 2 on the
 # MC6809 board with the MC6829 MMUs: the MMUs put on the board, the
 # bootstrap uploaded, /DD and /D1 mounted from the SD card, the boot off
-# /DD to the shell, a look around the memory map, a file copied to /D1,
-# the clock, fmandel in BASIC09, then the halt that writes the disk
-# cache back to the card, and the MMUs' maps where it stopped.
+# /DD to the shell, the modules in memory and a look around the memory
+# map and the disk, fmandel in BASIC09, then the halt and the MMUs' maps
+# where it stopped.
 #
-# Needs the SD card's mc6809/nitros9l2d0.dsk and a fresh nitros9l2d1.dsk,
-# as `make nitros9l2-dsk` makes it: the copy to /D1 fails on a disk that
-# already holds startup.
+# Run from samples/mc6809 on a bench with the third USB serial: the
+# clock reads the time from bionic-net.py, attached off camera.
 
 # Off camera: the MMUs off and reset before, so I MMU shows them out of
-# reset; off after, since R keeps them on.
+# reset; off after, since R keeps them on. The bridge serves DriveWire
+# from the boot on.
 setup I-MMU
 setup R
+setup !../../scripts/bionic-net.py --name nitros9.home.arpa,nitros9 --address 10.211.0.6 --drivewire
 teardown I-MMU
+teardown !../../scripts/bionic-net.py --detach
 
 key ?
 pace 2.0
 
-# The MMUs: the ACIA, the tick timer and the RAM disk move to 1FFF00.
+# The MMUs: the ACIAs, the tick timer and the RAM disk move to 1FFF00.
 type I
 wait which?
 command MMU
@@ -43,20 +45,18 @@ key R
 type G
 wait backtrace?
 type 5\r
-waitfor 40 Time ?
-pace 1.0
-type 2026/12/09 12:00:00\r
-waitfor 20 /DD:
+waitfor 60 /DD:
 pace 2.0
 
-type mdir\r
+# The modules in memory, each with its block, size, type and users.
+type mdir -e\r
 wait /DD:
-pace 2.5
+pace 3.0
 type procs\r
 wait /DD:
 pace 2.0
 type free\r
-wait /DD:
+waitfor 30 /DD:
 pace 2.0
 
 # The 2 MB in 8 KB blocks, and each process's map.
@@ -66,37 +66,23 @@ pace 3.0
 type pmap\r
 wait /DD:
 pace 3.0
-type dir\r
-wait /DD:
-pace 1.5
-type dir cmds\r
+# The commands, each with its size and date.
+type dir -e cmds\r
+waitfor 30 /DD:
+pace 3.0
+
+# The root of /DD in full, owners, dates, attributes and sizes:
+# fmandel.b09, BASIC09 source, is there.
+type dir -e\r
 waitfor 20 /DD:
 pace 3.0
-
-# A write: to /D1, which stays in the disk cache until the halt.
-type copy startup /d1/startup\r
-wait /DD:
-type dir -e /d1\r
-wait /DD:
-pace 2.5
-type list /d1/startup\r
-wait /DD:
-pace 2.5
-
-# The clock, from the 60 Hz tick.
-type date -t\r
-wait /DD:
-pace 3.0
-type date -t\r
-wait /DD:
-pace 2.0
 
 # BASIC09: fmandel, the ASCII Mandelbrot of samples/arith/fmandel.bas,
 # loaded from /DD, listed, run in REAL arithmetic, then BYE.
 type basic09\r
 waitfor 30 B:
 pace 1.5
-type load fmandel\r
+type load fmandel.b09\r
 waitfor 20 B:
 pace 1.0
 type list\r
@@ -109,13 +95,9 @@ type bye\r
 wait /DD:
 pace 1.5
 
-# The halt syncs the written blocks to the card: O then shows none
-# dirty. I shows the MMUs' keys and the maps of the task it stopped in.
+# The halt stops at the debugger's prompt: I shows the MMUs' keys and
+# the maps of the task it stopped in.
 halt
-type O
-wait Disk?
-command
-pace 3.0
 type I
 wait which?
 command

@@ -134,6 +134,13 @@ ACIA.Data           EQU       ACIABase+1 receive (read) / transmit (write)
 ACIA.Intr           EQU       ACIABase+2 the interrupt name a receive raises
 
 ********************************************************************
+* The second MC6850, ACIA2, DriveWire's line to the host
+*
+AuxBase             EQU       IO.Base+$04
+Aux.Ctrl            EQU       AuxBase+0 status (read) / control (write)
+Aux.Data            EQU       AuxBase+1 receive (read) / transmit (write)
+
+********************************************************************
 * Tick timer (debugger/tick.cpp): as the Pico-Thing's, reading the
 * status acknowledges a tick and bit 0 of the control runs it
 *

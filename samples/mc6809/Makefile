@@ -74,7 +74,7 @@ RECIPEL2 = SOURCE_DATE_EPOCH=1795613622 $(MAKE) -C $(NITROS9)/buildl2 \
 	PATH=$(CURDIR)/$(NITROS9)/bin:$$PATH
 
 nitros9l2d0.dsk nitros9l2d1.dsk &: $(NITROS9)/.fetched \
-		$(wildcard nitros9l2/* nitros9l2/*/* nitros9/modules/*)
+		$(wildcard nitros9l2/* nitros9l2/*/* nitros9/* nitros9/*/*)
 	ln -sfn ../../../nitros9l2 $(NITROS9)/nitros9/level2/bionicl2
 	rm -rf $(KERNDIR)
 	mkdir -p $(dir $(KERNDIR))
