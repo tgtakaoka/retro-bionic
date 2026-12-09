@@ -76,6 +76,10 @@ MIN_RUN = 20.0
 # program_counter -- set once in main(); None keeps bc's PC default.
 PROGRAM_COUNTER = None
 
+# How far a segment before the PC shifts, from [reset]'s segment_shift
+# -- set once in main(); None joins it on (see pc_address()).
+SEGMENT_SHIFT = None
+
 # The radix the target prints and reads addresses in, from [reset]'s
 # radix -- set once in main(); 8 for the PDP-8.
 RADIX = 16
@@ -87,6 +91,16 @@ def pc_from(buf):
 
 def address(text):
     return int(text, RADIX)
+
+
+def pc_address(pc):
+    """The memory address of a PC as pc_from() joins it: a segment shown
+    before a 16-bit offset is joined on, which is the address for the
+    Z8001's "PC=01:0100" but not for the 8086's "CS:IP=1000:0238",
+    10238H. [reset]'s `segment_shift = 4` says so."""
+    if SEGMENT_SHIFT is not None:
+        return (address(pc[:-4]) << SEGMENT_SHIFT) + address(pc[-4:])
+    return address(pc)
 
 
 # The samples the regress file covers: samples/<dir>/ for a file at
@@ -264,7 +278,7 @@ def case_reset(board, n=4, regress=None):
     """
     table = drive_table(regress)
     how = table.get('reset', {})
-    settings = ('program_counter', 'program', 'radix')
+    settings = ('program_counter', 'program', 'radix', 'segment_shift')
     want = {k: v for k, v in how.items() if k not in settings}
     for k, v in list(want.items()):
         if isinstance(v, dict):
@@ -707,7 +721,7 @@ def case_haltgo(board, n=None, regress=None):
                 bad += 1
                 drift.append('%d:unrecovered' % i)
                 break
-        inside = pc is not None and any(lo <= address(pc) < hi for lo, hi in ranges)
+        inside = pc is not None and any(lo <= pc_address(pc) < hi for lo, hi in ranges)
         # the resume echoes at once; what the program prints counts below
         resumed = board.send(b'G 0\r', wait=0.3, idle=0.1)
         got = len(resumed)
@@ -773,7 +787,7 @@ def _stopped_at(pc, addr, how):
     """Whether the reported PC is the stop at `addr`. `pc_offset` in the
     case's table covers a CPU whose PC register holds the address before
     the next instruction (SC/MP: pc_offset = -1)."""
-    return pc is not None and address(pc) == address(addr) + how.get('pc_offset', 0)
+    return pc is not None and pc_address(pc) == address(addr) + how.get('pc_offset', 0)
 
 
 def case_breakpoint(board, n=3, regress=None):
@@ -1017,8 +1031,9 @@ def main():
         # A misspelt case would otherwise run nothing and read as passed.
         sys.exit('unknown case: %s\ncases: %s' % (
                 ' '.join(unknown), ' '.join(name for name, _ in CASES)))
-    global PROGRAM_COUNTER, RADIX, SAMPLES_DIR
+    global PROGRAM_COUNTER, SEGMENT_SHIFT, RADIX, SAMPLES_DIR
     PROGRAM_COUNTER = drive_table(regress).get('reset', {}).get('program_counter')
+    SEGMENT_SHIFT = drive_table(regress).get('reset', {}).get('segment_shift')
     RADIX = drive_table(regress).get('reset', {}).get('radix', 16)
     SAMPLES_DIR = samples_dir_of(regress)
     for name, how in drive_table(regress).items():
