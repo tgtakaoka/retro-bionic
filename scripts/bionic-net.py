@@ -53,6 +53,8 @@ import termios
 import time
 import tty
 
+from bionic_ip import checksum, encode_name, ip_packet, udp_packet
+
 NETWORK, NETMASK = '10.211.0.0', '255.255.255.0'
 GATEWAY, NAMESERVER = '10.211.0.1', '10.211.0.3'
 BROADCAST = '10.211.0.255'
@@ -171,32 +173,6 @@ class SlirpCb(ctypes.Structure):
     ]
 
 
-def checksum(data):
-    if len(data) & 1:
-        data += b'\0'
-    total = sum(struct.unpack('!%dH' % (len(data) // 2), data))
-    while total >> 16:
-        total = (total & 0xffff) + (total >> 16)
-    return ~total & 0xffff
-
-
-def ip_packet(src, dst, proto, payload, ttl=64, ident=0):
-    head = struct.pack('!BBHHHBBH4s4s', 0x45, 0, 20 + len(payload), ident, 0,
-                       ttl, proto, 0, socket.inet_aton(src),
-                       socket.inet_aton(dst))
-    return (head[:10] + struct.pack('!H', checksum(head)) + head[12:] +
-            payload)
-
-
-def udp_packet(src, sport, dst, dport, data):
-    udp = struct.pack('!HHHH', sport, dport, 8 + len(data), 0) + data
-    pseudo = (socket.inet_aton(src) + socket.inet_aton(dst) +
-              struct.pack('!BBH', 0, 17, len(udp)))
-    udp = udp[:6] + struct.pack('!H', checksum(pseudo + udp) or 0xffff) + \
-        udp[8:]
-    return ip_packet(src, dst, 17, udp)
-
-
 def icmp_error(packet, kind, code):
     """ICMP |kind|/|code| from the gateway about |packet|."""
     hl = (packet[0] & 15) * 4
@@ -245,11 +221,6 @@ def reverse(name):
         return socket.inet_ntoa(bytes(int(n) for n in reversed(labels[:4])))
     except (ValueError, OSError):
         return None
-
-
-def encode_name(name):
-    return b''.join(bytes([len(label)]) + label.encode()
-                    for label in name.split('.')) + b'\0'
 
 
 def dns_answer(query, names=NAMES):
@@ -349,6 +320,14 @@ class Line:
     def receive(self, data):
         """The IP packets from the guest that |data| completes."""
         raise NotImplementedError
+
+    def tick(self):
+        """The IP packets from the guest that come of their own."""
+        return []
+
+    def deadline(self):
+        """When tick has packets next, or None."""
+        return None
 
 
 class SlipLine(Line):
@@ -836,6 +815,10 @@ class Bridge:
             if line.fd is None:
                 timeout.value = min(timeout.value,
                                     max(0, int((line.retry - now) * 1000)))
+            deadline = line.deadline()
+            if deadline is not None:
+                timeout.value = min(timeout.value,
+                                    max(0, int((deadline - now) * 1000)))
         self.pollfds = []
         self.lib.slirp_pollfds_fill_socket(
             self.slirp, ctypes.byref(timeout), self.add_poll, None)
@@ -877,6 +860,9 @@ class Bridge:
         for line in lines:
             if line.fd is not None:  # not detached on the way
                 self.service(line, ready.get(line.fd, 0))
+        for line in list(self.router.lines.values()):
+            for packet in line.tick():
+                self.from_line(line, packet)
         if ready.get(self.control.fileno(), 0):
             self.accept()
         for probe in self.probes:
