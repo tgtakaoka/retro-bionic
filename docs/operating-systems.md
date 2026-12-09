@@ -349,8 +349,8 @@ the shell prompt; `basic09 fmandel.b09` draws the set.
 NitrOS-9 has no IP of its own: its network is DriveWire's virtual channels, `/N` and
 `/N1`-`/N4`, on ACIA2, the second MC6850, at DF04 on the Teensy's third USB serial.
 `make nitros9net-dsk` in `samples/mc6809` builds the port with them, `NET=1`, into
-`nitros9netd0.dsk`, a /DD that `nitros9.s19` boots as it does `nitros9d0.dsk`. On the
-host,
+`nitros9netd0.dsk`, a /DD that `nitros9.s19` boots as it does `nitros9d0.dsk`; Level 2
+has them in its own build, ACIA2 at FF04 of the kernel block. On the host,
 
 ```sh
 scripts/bionic-net.py --name nitros9.home.arpa,nitros9 --address 10.211.0.6 --drivewire -f 2325:nitros9:23
@@ -384,9 +384,10 @@ blocks of four MC6829 pages and the kernel block in every task's top slot, with
 [`kernel.patch`](../samples/mc6809/nitros9l2/kernel.patch) putting the MC6829's own code
 where it touches the hardware: the access key and its window to write a task's map, the
 operate key and the fuse to enter a task, and the switch to task 0 that every vector fetch
-makes to enter the kernel. The console, the clock and the disks are Level 1's devices,
+makes to enter the kernel. The console, the tick and the disks are Level 1's devices,
 moved with the MMUs to FF00-FF1F of the kernel block; the RAM disk's DMA takes physical
-addresses.
+addresses. The clock reads the time from the host over DriveWire (see
+[NitrOS-9 on the network](#nitros-9-on-the-network)).
 
 [`samples/mc6809/nitros9l2.asm`](../samples/mc6809/nitros9l2.asm) is the bootstrap. Out of
 reset the MC6829s map every address to the top 2 KB of the kernel block, where it waits at
@@ -397,8 +398,8 @@ Krn. SysGo runs the `startup` script and chains to the shell.
 `make nitros9l2-dsk` in `samples/mc6809` makes `nitros9l2d0.dsk` (/DD, with `OS9Boot`,
 `CMDS`, BASIC09 and RunB) and `nitros9l2d1.dsk` (/D1, empty) from the same fetch as
 Level 1; `samples/hd6309` builds it for the HD6309 in native mode. `I MMU`, `R`,
-`L mc6809/nitros9l2.s19`, `R` and `G` boot it; `mmap` shows the 2 MB, `pmap` each
-process's map, and `basic09 fmandel` draws the set.
+`L mc6809/nitros9l2.s19`, `R` and `G` boot it; `mdir -e` lists the modules in memory,
+`mmap` shows the 2 MB, `pmap` each process's map, and `basic09 fmandel.b09` draws the set.
 
 ## Unix V6 on the DCJ11
 
