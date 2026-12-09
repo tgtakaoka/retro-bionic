@@ -123,7 +123,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td><code>z280</code></td><td><code>z280</code></td><td>✅</td><td><code>Z280</code></td><td></td><td><code>Z8028012VSC</code></td></tr>
 <tr><td><code>z380</code></td><td><code>z380</code></td><td>✅</td><td><code>Z380</code></td><td></td><td><code>Z8038018FSC</code></td></tr>
 <tr><td rowspan="2"><code>z8000</code></td><td rowspan="2"><code>z8000</code></td><td>✅</td><td><code>Z8001</code></td><td></td><td>Segmented samples; runs on <code>Z16C0110PSC</code></td></tr>
-<tr><td>✅</td><td><code>Z8002</code></td><td></td><td>Runs on <code>Z16C0210PSC</code></td></tr>
+<tr><td>✅</td><td><code>Z8002</code></td><td></td><td>Runs on <code>Z16C0210PSC</code>, <code>Z0800210PSC</code></td></tr>
 </tbody>
 </table>
 
