@@ -50,6 +50,11 @@ def drc(path):
     return count, sorted(items, key=str)
 
 
+def drawings(seq):
+    """a DRAWINGS list's items; KiCad 10's iterator fails under Python 3.14, indexing works"""
+    return [seq[i].Cast() for i in range(len(seq))]
+
+
 def side(layer):
     return 'F' if layer in (pcbnew.F_SilkS, pcbnew.F_Cu) else 'B'
 
@@ -69,7 +74,7 @@ class Board:
                     bb = p.GetBoundingBox()
                     bb.Inflate(int(PAD_GAP * MM))
                     out.append(bb)
-            for g in list(f.GraphicalItems()) + [f.Reference(), f.Value()]:
+            for g in drawings(f.GraphicalItems()) + [f.Reference(), f.Value()]:
                 if g is me or g.GetLayer() not in SILK or side(g.GetLayer()) != s:
                     continue
                 if hasattr(g, 'IsVisible') and not g.IsVisible():
@@ -77,7 +82,7 @@ class Board:
                 bb = g.GetBoundingBox()
                 bb.Inflate(int(SILK_GAP * MM))
                 out.append(bb)
-        for d in self.b.GetDrawings():
+        for d in drawings(self.b.Drawings()):
             if d is not me and d.GetLayer() in SILK and side(d.GetLayer()) == s:
                 bb = d.GetBoundingBox()
                 bb.Inflate(int(SILK_GAP * MM))
@@ -153,7 +158,7 @@ def clear_flagged(bd, items):
         if what == 'Reference field':
             t = f.Reference()
         else:
-            ts = [g for g in f.GraphicalItems() if g.GetClass() == 'PCB_TEXT' and g.GetText() == txt]
+            ts = [g for g in drawings(f.GraphicalItems()) if g.GetClass() == 'PCB_TEXT' and g.GetText() == txt]
             if not ts:
                 continue
             t = ts[0]
