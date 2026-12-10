@@ -91,7 +91,7 @@ SCF = scf sc6850 term
 PIPE = pipeman piper pipe
 CLOCK = clock_bionic clock2_soft
 BOOTMODS = ioman $(RBF) $(SCF) $(DW) $(PIPE) $(CLOCK) sysgo_dd shell_21
-CMDS = $(STDCMDS) basic09 runb
+CMDS = $(STDCMDS) basic09 runb halt
 
 # BASIC09 and RunB for the CPU, built by basic09-build.py from Microware's
 # six source files in the fetched nitros9-languages.

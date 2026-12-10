@@ -39,6 +39,8 @@
 * tick timer (debugger/tick.cpp) as the clock source. Derived from
 * level1/modules/clock.asm; distributed under the GNU General Public
 * License version 2, like NitrOS-9.
+*          2026/12/11  Tadashi G. Takaoka
+* F$Debug stops the CPU at the debugger's prompt (fdebug_bionic.asm).
 
                     nam       Clock
                     ttl       NitrOS-9 System Clock
@@ -77,6 +79,8 @@ NewSvc              fcb       F$Time
                     fdb       FVIRQ-*-2
                     fcb       F$STime
                     fdb       FSTime-*-2
+                    fcb       F$Debug
+                    fdb       FDebug-*-2
                     fcb       $80                 end of service call installation table
 
 
@@ -297,6 +301,8 @@ FTime               ldx       R$X,u
                     std       4,x
                     clrb
                     rts
+
+                    use       fdebug_bionic.asm
 
                     emod
 len                 equ       *

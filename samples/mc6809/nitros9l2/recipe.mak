@@ -38,7 +38,7 @@ ifeq ($(CPU),6309)
 AFLAGS += -DH6309=1
 endif
 
-# The Level 1 port, with the network's commands and patches.
+# The Level 1 port's commands, halt and the network's, and its patches.
 NETDIR = $(PORTDIR)/../nitros9
 vpath %.as $(NETDIR)/cmds
 
@@ -99,8 +99,8 @@ SCF = scf sc6850 term
 DW = dwio scdwv n_scdwv.dd n1_scdwv.dd n2_scdwv.dd n3_scdwv.dd n4_scdwv.dd
 PIPE = pipeman piper pipe
 CLOCK = clock clock2_dw
-BOOTFILE = krnp2 krnp3_perr init ioman $(RBF) $(SCF) $(DW) $(PIPE) $(CLOCK) \
-	sysgo
+BOOTFILE = krnp2 krnp3_perr krnp4_bionic init ioman $(RBF) $(SCF) $(DW) \
+	$(PIPE) $(CLOCK) sysgo
 
 SHELLMODS = shellplus echo iniz link load save unlink
 CMDS = asm attr backup binex build cmp copy date dcheck debug ded deiniz \
@@ -109,7 +109,7 @@ CMDS = asm attr backup binex build cmp copy date dcheck debug ded deiniz \
 	login makdir mdir merge mfree mmap modpatch more padrom park pmap \
 	proc procs printerr prompt pwd pxd rename save setime sleep smap tee \
 	tmode touch tsmon unlink verify xmode shell basic09 runb \
-	inetd telnet nslookup sntp
+	inetd telnet nslookup sntp halt
 
 # BASIC09 and RunB for the CPU, as the Level 1 port builds them.
 B09LANG = $(NITROS9DIR)/../languages

@@ -339,7 +339,9 @@ vectors for FF00. Boot then loads `OS9Boot`, the file LSN0 points at.
 ToolShed, and makes `nitros9d0.dsk` (/DD, with the kernel track, `OS9Boot`, `CMDS`,
 BASIC09 and RunB) and `nitros9d1.dsk` (/D1, empty), single-sided disks of 128 sectors a
 track. The boot runs the `startup` script, which asks for the date and time, and gives
-the shell prompt; `basic09 fmandel.b09` draws the set.
+the shell prompt; `basic09 fmandel.b09` draws the set. `halt`, the port's command, stops
+the CPU at the debugger's prompt through `F$Debug`, the written blocks on the card by
+then; `F$Debug` with A=255 resets the board. Both are the super user's.
 
 `samples/hd6309` builds the same port for the HD6309 in native mode, with
 `make nitros9-dsk` there.
@@ -400,6 +402,7 @@ Krn. SysGo runs the `startup` script and chains to the shell.
 Level 1; `samples/hd6309` builds it for the HD6309 in native mode. `I MMU`, `R`,
 `L mc6809/nitros9l2.s19`, `R` and `G` boot it; `mdir -e` lists the modules in memory,
 `mmap` shows the 2 MB, `pmap` each process's map, and `basic09 fmandel.b09` draws the set.
+`halt` stops at the debugger's prompt as on Level 1, its `F$Debug` installed by KrnP4.
 
 ## Unix V6 on the DCJ11
 

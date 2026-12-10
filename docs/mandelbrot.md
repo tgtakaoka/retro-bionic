@@ -177,7 +177,9 @@ cast, 📄 the listing.
 
 Icons: ⏱️ timer clock, 🔨 bit-banged clock (average), ▶️ play the
 cast, 📄 the listing. The Note names each run's precision: single for
-fmandel, double for dmandel, which draws the same frame.
+fmandel, double for dmandel, which draws the same frame. The NitrOS-9
+rows run [fmandel.b09](../samples/mc6809/fmandel.b09) in BASIC09, whose
+REAL is 40 bits.
 
 |   arch   |    core   |       CPU      | frame | avg row | std dev |           MHz | Note                         |                                                                                                                          Links                                                                                                                         |
 | :------: | :-------: | :------------: | ----: | ------: | ------: | ------------: | ---------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -190,6 +192,8 @@ fmandel, double for dmandel, which draws the same frame.
 |  mn1610  |   mn1613  |     MN1613A    |   8.3 |   0.341 |   0.133 |   8.99&nbsp;🔨 | single                       |                     [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mn1613/fmandel_mn1613a.cast&lst=samples/mn1613/fmandel.lst "fmandel_mn1613a.cast") [📄](../samples/mn1613/fmandel.lst "mn1613/fmandel.lst")                    |
 |  i8086   |   i8086   |   P80C88A-2    |  10.2 |   0.417 |   0.138 |  5.00&nbsp;⏱️ | double, with D8087           |                   [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/i8087/dmandel_80c88_8087.cast&lst=samples/i8087/dmandel.lst "dmandel_80c88_8087.cast") [📄](../samples/i8087/dmandel.lst "i8087/dmandel.lst")                    |
 |  tms9900 |  tms99105 |  TMS99105AJDL  |  40.7 |   1.671 |   0.570 |   6.92&nbsp;🔨 | single, TMS99110 macrostore  |                         [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/tms99110/fmandel.cast&lst=samples/tms99110/fmandel.lst "fmandel.cast") [📄](../samples/tms99110/fmandel.lst "tms99110/fmandel.lst")                        |
+|  mc6809  |   hd6309  |    HD63B09P    | 135.7 |   5.537 |   1.895 |             — | BASIC09 REAL, NitrOS-9 L1    | [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast "nitros9_hd6309.cast") [📄](../samples/mc6809/fmandel.b09 "mc6809/fmandel.b09") |
+|  mc6809  |   mc6809  |    MC68B09P    | 170.7 |   6.968 |   2.406 |             — | BASIC09 REAL, NitrOS-9 L1    | [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast "nitros9_mc6809.cast") [📄](../samples/mc6809/fmandel.b09 "mc6809/fmandel.b09") |
 |   z8000  |   z8002   |  Z0800210PSC   | 189.3 |   7.749 |   2.908 |   5.62&nbsp;🔨 | float in double, Z8070 FPE   | [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8002/fmandel.cast&lst=samples/z8002/fmandel.lst "fmandel.cast") [📄](../samples/z8002/fmandel.lst "z8002/fmandel.lst") |
 |   z8000  |   z8001   |  Z0800110PSC   | 205.5 |   8.413 |   3.155 |   5.17&nbsp;🔨 | float in double, Z8070 FPE, segmented | [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/fmandel.cast&lst=samples/z8001/fmandel.lst "fmandel.cast") [📄](../samples/z8001/fmandel.lst "z8001/fmandel.lst") |
 |  mc6809  |   hd6309  |    HD63C09P    | 428.6 |  17.530 |   6.537 |   3.39&nbsp;🔨 | single, MC6839 for HD6309    | [▶️](https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/fmandel.cast&lst=samples/hd6309/fmandel.lst "fmandel.cast") [📄](../samples/hd6309/fmandel.lst "hd6309/fmandel.lst") |
