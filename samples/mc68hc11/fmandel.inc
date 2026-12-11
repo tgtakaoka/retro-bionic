@@ -1,8 +1,8 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
-        cpu     6811
 
 ;;; samples/arith/fmandel.c in HC11FP's 32-bit floating point. A NUL
-;;; from the console halts to system.
+;;; from the console halts to system. It names no CPU; the MC68HC12
+;;; harness includes it too.
 kCA:    fdb     $7C3B,$98C8     ; 0.0458
 kCB:    fdb     $7D2A,$A8EB     ; 0.08333
 k4:     fdb     $8300,$0000     ; 4.0

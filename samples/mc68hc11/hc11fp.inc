@@ -22,9 +22,15 @@
 ;;; Each routine works on FPACC1 and FPACC2 and returns the result in
 ;;; FPACC1; GETFPACx and PUTFPACx convert the 4-byte memory format, an
 ;;; exponent biased by 128 and a sign over a hidden-bit 24-bit mantissa.
-;;; Errors return with C set and the code in A.
-
-        cpu     6811
+;;; Errors return with C set and the code in A. Where a routine returns
+;;; straight from PULFPAC2 (FLTADD, FLTSUB, FLTMUL, FLTDIV and FLTSQR
+;;; past their first checks, and ASCFLT on success), C and A are what
+;;; its GETFPAC2 leaves: C set if FPACC2 is negative, A from FPACC2, so
+;;; an overflow or underflow they flag is lost.
+;;;
+;;; It names no CPU: the MC68HC12 assembles it unchanged, each M68HC11
+;;; instruction as its CPU12 equivalent (TSX as TFR SP,X, INS as LEAS
+;;; 1,SP), which keeps the same stack layout.
 
 ;******************************************************************************
 ;                                  HC11FP                                     *
