@@ -1,5 +1,5 @@
 ;;; HC11FP behind the MC6839 interface, to load at 4000 in place of
-;;; mc6839.s19: the same fmandel.s19 runs with either.
+;;; mc6839.s19: the same fmandel_mc6839.s19 runs with either.
         cpu     6809
 FPACC1EX:       equ     0
 FPACC1MN:       equ     1
