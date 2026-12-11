@@ -1,11 +1,12 @@
 ASM=asm
 
 .PHONY: clean distclean cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk \
-	minix2 minix2-dsk
+	minix2 minix2-dsk e8087
 
 # The samples, CP/M-86's cold boot and BIOS and the PC BIOS with
 # MS-DOS's boot sector, MBR and IO.SYS half; the systems and their disks
-# are `make cpm86`, `make msdos200`, `make msdos211` and `make minix2`.
+# are `make cpm86`, `make msdos200`, `make msdos211` and `make minix2`;
+# the 8087 samples on Intel's emulator are `make e8087`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	mandelbrot_i80186.hex cpm86.hex cpm86bios.hex rombios.hex \
 	msdosboot.hex mbr.hex msdosbio.hex
@@ -259,6 +260,28 @@ minix2c.dsk: $(MINIX2)/.fetched $(wildcard minix2/*) $(MINIX2_TOOLS)
 minix2d.dsk: | minix2d/imandel.c
 	$(MINIX2_BUILD) user minix2d .
 
+# fmandel_e8087 runs ../i8087's fmandel on an 8086 with no 8087, on
+# Intel's 8087 emulator E8087, Intel's copyright, so neither it nor
+# what is built from it is in the repository. `make e8087` fetches it
+# once into $(E8087)/ and makes e8087.hex, the emulator located at
+# 4000H, which the cast loads from the SD card, and fmandel_e8087.hex,
+# whose FWAITs and escapes e8087-fixup.py makes INTs to it.
+E8087 ?= e8087.fetch
+E8087_FETCH = ../../debugger/i8086/tools/e8087-fetch.py
+E8087_FIXUP = ../../scripts/e8087-fixup.py
+
+e8087: e8087.hex fmandel_e8087.hex
+
+$(E8087)/.fetched: $(E8087_FETCH)
+	$(E8087_FETCH) $(E8087)
+
+e8087.hex e8087.inc &: $(E8087)/.fetched $(LINK)
+	$(LINK) locate -o e8087.hex --inc e8087.inc --base 0x400 $(E8087)/e8087
+
+%_e8087.hex: %_e8087.asm e8087.inc $(E8087_FIXUP)
+	$(ASM) -l $*_e8087.lst -o $@ $<
+	$(E8087_FIXUP) $*_e8087.lst $@
+
 clean:
 	-rm -f *.lst *.hex fmandel.pb imandel.inc io.sys
 
@@ -267,8 +290,9 @@ clean:
 # board built.
 distclean:
 	-rm -f msdos200.hex msdos211.hex bld211.hex bld200.hex minix2.hex \
-	    *.dsk fmandel.pb imandel.inc io.sys
+	    *.dsk fmandel.pb imandel.inc io.sys e8087.hex e8087.inc \
+	    *_e8087.lst *_e8087.hex
 	-rm -rf bld211 bld200 msc211 minix2d $(CPM86) $(MSDOS) $(MSDOS211) \
-	    $(MINIX2)
+	    $(MINIX2) $(E8087)
 
 include ../deps.mk
