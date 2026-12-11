@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk \
+.PHONY: clean distclean fpal cpm86 cpm86-dsk msdos200 msdos200-dsk msdos211 msdos211-dsk \
 	minix2 minix2-dsk e8087
 
 # The samples, CP/M-86's cold boot and BIOS and the PC BIOS with
@@ -282,6 +282,35 @@ e8087.hex e8087.inc &: $(E8087)/.fetched $(LINK)
 	$(ASM) -l $*_e8087.lst -o $@ $<
 	$(E8087_FIXUP) $*_e8087.lst $@
 
+# fmandel_fpal calls Intel's Floating-Point Arithmetic Library, which
+# conv86.py translates to the 8086 from the 8080 fpal.inc that
+# ../i8080's `make fpal.inc` makes from the FPAL.LIB it downloads. FPAL
+# is Intel's copyright, so neither it nor what is built from it is in
+# the repository. `make fpal` makes fpal.hex, FPAL at 4000H, which the
+# cast loads from the SD card, and fmandel_fpal.hex, the program
+# calling it with the reset vector, the part of the image below 4000H.
+CONV86 = ../../scripts/conv86.py
+
+fpal: fmandel_fpal.hex fpal.hex
+
+../i8080/fpal.inc:
+	$(MAKE) -C ../i8080 fpal.inc
+
+fpal_i8086.inc: ../i8080/fpal.inc $(CONV86)
+	$(CONV86) --asm $(ASM) --org 4000H --even $< $@
+
+# The image's records after its extended address, the reset vector,
+# stay with the program.
+fmandel_fpal.hex fpal.hex &: fmandel_fpal.asm fpal_i8086.inc
+	$(ASM) -l fmandel_fpal.lst -o fmandel_fpal.all fmandel_fpal.asm
+	awk '{ t = substr($$0, 8, 2) } t == "04" { x = 1 } \
+	    t != "00" || x || substr($$0, 4, 4) < "4000"' \
+	    fmandel_fpal.all > fmandel_fpal.hex
+	awk '{ t = substr($$0, 8, 2) } t == "04" { x = 1 } \
+	    t != "00" || (!x && substr($$0, 4, 4) >= "4000")' \
+	    fmandel_fpal.all > fpal.hex
+	rm -f fmandel_fpal.all
+
 clean:
 	-rm -f *.lst *.hex fmandel.pb imandel.inc io.sys
 
@@ -291,7 +320,8 @@ clean:
 distclean:
 	-rm -f msdos200.hex msdos211.hex bld211.hex bld200.hex minix2.hex \
 	    *.dsk fmandel.pb imandel.inc io.sys e8087.hex e8087.inc \
-	    *_e8087.lst *_e8087.hex
+	    *_e8087.lst *_e8087.hex fpal_i8086.inc fpal.hex \
+	    fmandel_fpal.hex fmandel_fpal.lst fmandel_fpal.all
 	-rm -rf bld211 bld200 msc211 minix2d $(CPM86) $(MSDOS) $(MSDOS211) \
 	    $(MINIX2) $(E8087)
 
