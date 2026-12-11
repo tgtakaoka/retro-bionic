@@ -2,8 +2,8 @@ ASM=asm
 
 .PHONY: clean
 
-all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex fmandel.hex z8fp.hex \
-     uart.hex uartir.hex uartitr.hex
+all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
+     fmandel_z8fp.hex z8fp.hex uart.hex uartir.hex uartitr.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
