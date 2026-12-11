@@ -58,7 +58,7 @@ firmware the Z86C91 and Z88C00 `fmandel` casts load from the SD card;
 [`samples/mos6502/wozfp.inc`](../samples/mos6502/wozfp.inc) is Roy Rankin and Steve Wozniak's
 floating point routines from Dr. Dobb's Journal, August 1976, converted from the text on
 6502.org with Rankin's erratum to LOG; `wozfp.asm` assembles them alone at their listing's
-addresses behind a jump table at 1C00, the firmware the MOS6502 and G65SC02 `fmandel` casts
+addresses behind a jump table at 1C00, the firmware the MOS6502 and G65SC02 `fmandel_wozfp` casts
 load from the SD card. The 68000's `fmandel_mc68343` calls Motorola's
 MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel_mc68343`
 downloads
