@@ -4,10 +4,20 @@ ASM=asm
 
 # The samples and NitrOS-9's bootstrap; its disks are `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     fmandel.s19 mc6x09.s19 hd6309cycles.s19 nitros9.s19 nitros9l2.s19
+     fmandel.s19 mc6839_hd6309.s19 mc6x09.s19 hd6309cycles.s19 nitros9.s19 nitros9l2.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
+
+# fmandel's image split in two: fmandel.s19, the program, and
+# mc6839_hd6309.s19, the floating-point ROM at 4000, loaded like a ROM.
+fmandel.s19 mc6839_hd6309.s19 &: fmandel.asm
+	$(ASM) -l fmandel.lst -o fmandel.all fmandel.asm
+	awk '!/^S1/ || substr($$0, 5, 4) < "4000" || substr($$0, 5, 4) >= "FF00"' \
+	    fmandel.all > fmandel.s19
+	awk '/^S1/ && substr($$0, 5, 4) >= "4000" && substr($$0, 5, 4) < "FF00"' \
+	    fmandel.all > mc6839_hd6309.s19
+	rm -f fmandel.all
 
 # NitrOS-9 Level 1 built for the HD6309, on disks for the bootstrap
 # nitros9.s19: the port in ../mc6809/nitros9/ assembled with CPU=6309,
