@@ -754,20 +754,31 @@ void handleLoadFile(char *line, uintptr_t, State state) {
             char buffer[80];
             char *p = buffer;
             uint32_t addr = 0;
+            // Each data record prints its address and size only, as many
+            // to a line as fit in 80 columns.
+            const auto &target = Debugger.target();
+            const auto digits = Debugger::numDigits(
+                    target.addressWidth(), target.inputRadix());
+            const auto perLine = 80 / (digits + 4);  // "ADDR:SS "
+            auto column = 0;
             while (file.available() > 0) {
                 const char c = file.read();
                 if (c == '\n') {
                     *p = 0;
+                    const auto data =
+                            (*buffer == 'S' && buffer[1] >= '1' &&
+                                    buffer[1] <= '3') ||
+                            (*buffer == ':' && toInt8Hex(buffer + 7) == 0);
+                    if (data && column)
+                        cli.print(' ');
                     if (*buffer == 'S') {
-                        cli.print(buffer);
-                        cli.print(' ');
                         size += loadS19Record(buffer, addr);
-                        cli.println();
                     } else if (*buffer == ':') {
-                        cli.print(buffer);
-                        cli.print(' ');
                         size += loadIHexRecord(buffer, addr);
+                    }
+                    if (data && ++column == perLine) {
                         cli.println();
+                        column = 0;
                     }
                     p = buffer;
                 } else if (c != '\r' && p < buffer + sizeof(buffer) - 1) {
@@ -775,6 +786,8 @@ void handleLoadFile(char *line, uintptr_t, State state) {
                 }
             }
             file.close();
+            if (column)
+                cli.println();
             cli.println();
             cli.print(size);
             cli.println(" bytes loaded");
