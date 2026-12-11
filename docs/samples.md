@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00, and ported to the 8086), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080, 8085, Z80, Z180, Z280 and Z380, and translated for the 8086), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), or our own routines in the format of RCA's MPM-207 (CDP1802) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00, and ported to the 8086), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080, 8085, Z80, Z180, Z280 and Z380, and translated for the 8086), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), or our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -89,8 +89,9 @@ which also fixes X+0 and X-0 taking the sign of the zero.
 The CDP1802's `fmandel` calls [`mpm207fp.inc`](../samples/cdp1802/mpm207fp.inc), our own FADD,
 FSUB and FMPY in the 32-bit format and register convention of RCA's CDP18S827 package
 (manual MPM-207), whose code shipped only on a diskette that isn't online; `mpm207fp.asm`
-assembles them alone behind a jump table at 4000H, the firmware the CDP1802 and CDP1806A
-`fmandel` casts load from the SD card.
+assembles them alone behind a jump table at 4000H, the firmware the CDP1802 `fmandel` cast
+loads from the SD card. `samples/cdp1804a` builds them, and its `fmandel`, with CDP1804A
+instructions (SCAL/SRET, RLDI, RLXA/RSXD, DBNZ) as `mpm207fp_1804a.hex`.
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).
