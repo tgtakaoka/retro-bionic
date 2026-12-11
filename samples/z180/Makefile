@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean cpm80 cpm80-dsk
+.PHONY: clean distclean fmandel cpm80 cpm80-dsk
 
 # The samples and the CP/M 2.2 cold boot and BIOS; the system's disks
 # are `make cpm80`.
@@ -9,6 +9,22 @@ all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
+
+# fmandel runs samples/i8080's fmandel.inc, which calls Intel's FPAL at
+# 4000H, from the card's i8080/fpal.hex; `make fmandel` makes
+# fmandel.hex, the program below it. Like FPAL, which samples/i8080
+# converts from the fetched FPAL.LIB, neither it nor its listing is in
+# the repository.
+fmandel: fmandel.hex
+
+fmandel.hex: fmandel.asm ../i8080/fmandel.inc ../i8080/fpal.inc
+	$(ASM) -l fmandel.lst -o fmandel.all fmandel.asm
+	awk 'substr($$0, 8, 2) != "00" || substr($$0, 4, 4) < "4000"' \
+	    fmandel.all > fmandel.hex
+	rm -f fmandel.all
+
+../i8080/fpal.inc:
+	$(MAKE) -C ../i8080 fpal.inc
 
 # CP/M 2.2 for z180/cpm80.hex: samples/z80's A: with this BIOS, on
 # 16-bit ports, on its system tracks; B: is samples/z80's. `make cpm80`
@@ -32,6 +48,6 @@ clean:
 
 # What is not in the repository: the disks.
 distclean:
-	-rm -f *.dsk
+	-rm -f *.dsk fmandel.all fmandel.lst fmandel.hex
 
 include ../deps.mk
