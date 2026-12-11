@@ -82,8 +82,8 @@ translates `fpal.inc` to the 8086 as Intel's CONV86 did, and `make fpal` in `sam
 makes from it `fpal.hex` at 4000H for `fmandel_fpal`. The 8096's `fmandel` calls Intel's 8096
 Floating-Point Arithmetic Library FPAL96, which is not in the repository either: `make
 fmandel` downloads it and links it at 4000H as `fpal96.hex` with
-[`fpal96-link.py`](../debugger/i8096/tools/fpal96-link.py). The 8051's `fmandel` runs P-code on
-GmEsoft's FPLIB-51, GPL-3.0 and not in the repository: `make fmandel` downloads it and converts
+[`fpal96-link.py`](../debugger/i8096/tools/fpal96-link.py). The 8051's `fmandel_fplib51` runs P-code on
+GmEsoft's FPLIB-51, GPL-3.0 and not in the repository: `make fmandel_fplib51` downloads it and converts
 it to `fplib51.hex` at 4000H with [`fplib51-convert.py`](../debugger/i8051/tools/fplib51-convert.py),
 which also fixes X+0 and X-0 taking the sign of the zero.
 The CDP1802's `fmandel_mpm207fp` calls [`mpm207fp.inc`](../samples/cdp1802/mpm207fp.inc), our own FADD,
