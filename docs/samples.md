@@ -72,11 +72,11 @@ with its trap shim into `z8070_fpe.hex`, loaded the same way beside `fmandel.hex
 [`e8087-fetch.py`](../debugger/i8086/tools/e8087-fetch.py), locates it at 4000H as
 `e8087.hex` with [`omf-link.py`](../scripts/omf-link.py), and makes each FWAIT and escape
 of the program an INT to it with [`e8087-fixup.py`](../scripts/e8087-fixup.py).
-The 8080's `fmandel` calls Intel's 8080/8085 Floating-Point Arithmetic Library, which is not
-in the repository: `make fmandel` downloads FPAL.LIB and converts it with
+The 8080's `fmandel_fpal` calls Intel's 8080/8085 Floating-Point Arithmetic Library, which is not
+in the repository: `make fmandel_fpal` downloads FPAL.LIB and converts it with
 [`fpal-conv.py`](../debugger/i8080/tools/fpal-conv.py) into `samples/i8080/fpal.inc`, and
 makes `fpal.hex`, the library at 4000H, which goes on the SD card for `L` to load like a
-ROM, beside `fmandel.hex`; `samples/z180`, `samples/z280` and `samples/z380` run the same
+ROM, beside `fmandel_fpal.hex`; `samples/z180`, `samples/z280` and `samples/z380` run the same
 `fmandel.inc` in harnesses of their own. [`conv86.py`](../scripts/conv86.py)
 translates `fpal.inc` to the 8086 as Intel's CONV86 did, and `make fpal` in `samples/i8086`
 makes from it `fpal.hex` at 4000H for `fmandel_fpal`. The 8096's `fmandel` calls Intel's 8096
