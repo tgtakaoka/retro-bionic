@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11), or the MC68343 Fast Floating-Point Firmware (MC68000) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, and assembled unchanged for the MC68HC12), or the MC68343 Fast Floating-Point Firmware (MC68000) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -35,7 +35,8 @@ floating-point ROM converted from its public-domain sources, which `fmandel` cal
 with HD6309 instructions, MULD and DIVQ among them;
 [`samples/mc68hc11/hc11fp.inc`](../samples/mc68hc11/hc11fp.inc) is HC11FP, the
 floating-point package of Motorola's application note AN974, converted from its
-freely distributed source for the MC68HC11 `fmandel`. The 68000's `fmandel` calls Motorola's
+freely distributed source for the MC68HC11 `fmandel`, which the MC68HC12
+assembles unchanged. The 68000's `fmandel` calls Motorola's
 MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel` downloads
 its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
 converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
