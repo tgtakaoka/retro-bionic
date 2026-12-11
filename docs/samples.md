@@ -86,10 +86,10 @@ fmandel` downloads it and links it at 4000H as `fpal96.hex` with
 GmEsoft's FPLIB-51, GPL-3.0 and not in the repository: `make fmandel` downloads it and converts
 it to `fplib51.hex` at 4000H with [`fplib51-convert.py`](../debugger/i8051/tools/fplib51-convert.py),
 which also fixes X+0 and X-0 taking the sign of the zero.
-The CDP1802's `fmandel` calls [`mpm207fp.inc`](../samples/cdp1802/mpm207fp.inc), our own FADD,
+The CDP1802's `fmandel_mpm207fp` calls [`mpm207fp.inc`](../samples/cdp1802/mpm207fp.inc), our own FADD,
 FSUB and FMPY in the 32-bit format and register convention of RCA's CDP18S827 package
 (manual MPM-207), whose code shipped only on a diskette that isn't online; `mpm207fp.asm`
-assembles them alone behind a jump table at 4000H, the firmware the CDP1802 `fmandel` cast
+assembles them alone behind a jump table at 4000H, the firmware the CDP1802 `fmandel_mpm207fp` cast
 loads from the SD card. `samples/cdp1804a` builds them, and its `fmandel`, with CDP1804A
 instructions (SCAL/SRET, RLDI, RLXA/RSXD, DBNZ) as `mpm207fp_1804a.hex`.
 The 8086's `fmandel_ffp` calls [`ffp.asm`](../samples/i8086/ffp.asm), our own fast single
