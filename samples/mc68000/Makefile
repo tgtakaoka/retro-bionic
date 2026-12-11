@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean fmandel cpm68k cpm68k-dsk minix15 minix15-dsk
+.PHONY: clean distclean fmandel_mc68343 cpm68k cpm68k-dsk minix15 minix15-dsk
 
 # The samples, CP/M-68K's BIOS and cold boot, and Minix's bootstrap; the
 # systems and their disks are `make cpm68k` and `make minix15`.
@@ -56,17 +56,19 @@ imandel.inc: ../arith/imandel.c
 # copyright, so neither the firmware nor fmandel's outputs are in the
 # repository. mc68343-fetch.py downloads its release 1.2 sources into
 # $(MC68343)/, once, and mc68343-conv.py converts them into mc68343.inc.
-# `make fmandel` makes mc68343.s19, the firmware at 3000, loaded like
-# the ROMs it came in, and fmandel.s19, the program calling it.
+# `make fmandel_mc68343` makes mc68343.s19, the firmware at 3000, loaded
+# like the ROMs it came in, and fmandel_mc68343.s19, the program calling
+# it.
 MC68343 ?= mc68343.fetch
 
-fmandel: fmandel.s19 mc68343.s19
+fmandel_mc68343: fmandel_mc68343.s19 mc68343.s19
 
-fmandel.s19 mc68343.s19 &: fmandel.asm mc68343.inc
-	$(ASM) -l fmandel.lst -o fmandel.all fmandel.asm
-	awk '!/^S1/ || substr($$0, 5, 4) < "3000"' fmandel.all > fmandel.s19
-	awk '/^S1/ && substr($$0, 5, 4) >= "3000"' fmandel.all > mc68343.s19
-	rm -f fmandel.all
+fmandel_mc68343.s19 mc68343.s19 &: fmandel_mc68343.asm mc68343.inc
+	$(ASM) -l fmandel_mc68343.lst -o fmandel_mc68343.all fmandel_mc68343.asm
+	awk '!/^S1/ || substr($$0, 5, 4) < "3000"' fmandel_mc68343.all \
+	    > fmandel_mc68343.s19
+	awk '/^S1/ && substr($$0, 5, 4) >= "3000"' fmandel_mc68343.all > mc68343.s19
+	rm -f fmandel_mc68343.all
 
 $(MC68343)/.fetched: ../../debugger/mc68000/tools/mc68343-fetch.py
 	$< $(MC68343)
@@ -108,8 +110,8 @@ clean:
 # What is not in the repository: the disks, and what the fetches
 # downloaded and built; the samples' outputs are `make clean`.
 distclean:
-	-rm -f *.dsk imandel.inc mc68343.inc fmandel.all fmandel.lst \
-	    fmandel.s19 mc68343.s19
+	-rm -f *.dsk imandel.inc mc68343.inc fmandel_mc68343.all \
+	    fmandel_mc68343.lst fmandel_mc68343.s19 mc68343.s19
 	-rm -rf $(CPM68K) $(MINIX) $(HATARI) $(MC68343)
 
 include ../deps.mk
