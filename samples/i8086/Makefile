@@ -8,8 +8,8 @@ ASM=asm
 # are `make cpm86`, `make msdos200`, `make msdos211` and `make minix2`;
 # the 8087 samples on Intel's emulator are `make e8087`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
-	mandelbrot_i80186.hex cpm86.hex cpm86bios.hex rombios.hex \
-	msdosboot.hex mbr.hex msdosbio.hex
+	mandelbrot_i80186.hex fmandel_z8fp.hex z8fp.hex cpm86.hex \
+	cpm86bios.hex rombios.hex msdosboot.hex mbr.hex msdosbio.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
