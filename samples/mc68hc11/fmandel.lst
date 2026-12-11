@@ -1,0 +1,2042 @@
+          0 :                            include "mc68hc11.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; MC68HC11
+(1)       0 :                            cpu     6811
+(1)       0 :                    ;;; Condition Code Register (CC)
+(1)       0 : =1                 CC_CARRY      equ  %00000001   ; set to 1 if carry occurred
+(1)       0 : =2                 CC_OVERFLOW   equ  %00000010   ; set to 1 if overflow occurred
+(1)       0 : =4                 CC_ZERO       equ  %00000100   ; set to 1 if result is zero
+(1)       0 : =8                 CC_NEGATIVE   equ  %00001000   ; set to 1 if result is negative
+(1)       0 : =10                CC_IRQ        equ  %00010000   ; if 1, IRQ is masked
+(1)       0 : =20                CC_HALF_CARRY equ  %00100000   ; if 1, decimal carry from least digit occurred
+(1)       0 : =40                CC_XIRQ       equ  %01000000   ; if 1, XIRQ is masked
+(1)       0 : =80                CC_STOP       equ  %10000000   ; if 1, STOP instruction is disabled
+(1)       0 :
+(1)       0 :                    ;;; Vector
+(1)       0 : =FFF2              VEC_IRQ:        equ     $FFF2  ; $FFF2: #IRQ 
+(1)       0 : =FFF4              VEC_XIRQ:       equ     $FFF4  ; $FFF4: #XIRQ
+(1)       0 : =FFF6              VEC_SWI:        equ     $FFF6  ; $FFF6: Software Interrupt
+(1)       0 : =FFF8              VEC_ILOP:       equ     $FFF8  ; $FFF8: Illegal Opcode Trap
+(1)       0 : =FFFA              VEC_COP:        equ     $FFFA  ; $FFFA: COP (Watchdog) Failure
+(1)       0 : =FFFC              VEC_CMF:        equ     $FFFC  ; $FFFC: Clock Monitor Fail
+(1)       0 : =FFFE              VEC_RESET:      equ     $FFFE  ; $FFFE: Reset
+          0 :
+          0 :                    ;;; MC6850 Asynchronous Communication Interface Adapter
+          0 : =DF00              ACIA:   equ     $DF00
+          0 :                            include "../mc6800/mc6850.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; MC6850
+(1)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(1)       0 :
+(1)       0 :                    ;;; Control register (write)
+(1)       0 : =DF00              ACIA_control:   equ     ACIA+0
+(1)       0 :                            ;; Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm:         equ     %11    ; Group mask
+(1)       0 : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(1)       0 : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(1)       0 : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(1)       0 : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(1)       0 :                            ;; Word Select Bits
+(1)       0 : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(1)       0 : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            ;; Transmit Control Bits
+(1)       0 : =60                TCB_gm:         equ     %01100000 ; Group mask
+(1)       0 : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                                                      ; Transmit Break Level
+(1)       0 : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(1)       0 :
+(1)       0 :                    ;;; Status register (read)
+(1)       0 : =DF00              ACIA_status:    equ     ACIA+0
+(1)       0 : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(1)       0 : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(1)       0 : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(1)       0 : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(1)       0 : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(1)       0 : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(1)       0 :
+(1)       0 :                    ;;; Data register
+(1)       0 : =DF01              ACIA_data:      equ     ACIA+1          ; Data register
+          0 : =94                RX_INT_TX_NO:   equ     WSB_8N1_gc|RIEB_bm
+          0 : =B4                RX_INT_TX_INT:  equ     WSB_8N1_gc|RIEB_bm|TCB_EI_gc
+          0 :
+         40 :                            org     $40
+         40 :                    ;;; HC11FP floating-point accumulators, in the direct page above the
+         40 :                    ;;; MC68HC11D's registers
+         40 :                    FPACC1EX:       rmb     1
+         41 :                    FPACC1MN:       rmb     3
+         44 :                    MANTSGN1:       rmb     1
+         45 :                    FPACC2EX:       rmb     1
+         46 :                    FPACC2MN:       rmb     3
+         49 :                    MANTSGN2:       rmb     1
+         4A :                    ;;; Working space for fmandel.inc
+         4A :                    vCA:    rmb     4
+         4E :                    vCB:    rmb     4
+         52 :                    vA:     rmb     4
+         56 :                    vB:     rmb     4
+         5A :                    vP:     rmb     4
+         5E :                    vQ:     rmb     4
+         62 :                    vY:     rmb     2
+         64 :                    vX:     rmb     2
+         66 :                    vI:     rmb     1
+         67 :
+       2000 :                            org     $2000
+       2000 : =80                rx_queue_size:  equ     128
+       2000 :                    rx_queue:       rmb     rx_queue_size
+       2080 : =80                tx_queue_size:  equ     128
+       2080 :                    tx_queue:       rmb     tx_queue_size
+       2100 :
+       1000 :                            org     $1000
+       1000 : =FFF               stack:  equ     *-1             ; MC68HC11's SP is post-decrement/pre-increment
+       1000 :
+       FFF2 :                            org     VEC_IRQ
+       FFF2 : 02 F1                      fdb     isr_irq
+       FFF4 :
+       FFF6 :                            org     VEC_SWI
+       FFF6 : FF F6                      fdb     VEC_SWI         ; for halt to system
+       FFF8 :
+       FFFE :                            org     VEC_RESET
+       FFFE : 01 00                      fdb     initialize
+      10000 :
+        100 :                            org     $0100
+        100 :                    initialize:
+        100 : 8E 0F FF                   lds     #stack
+        103 : CE 20 00                   ldx     #rx_queue
+        106 : C6 80                      ldab    #rx_queue_size
+        108 : BD 02 A5                   jsr     queue_init
+        10B : CE 20 80                   ldx     #tx_queue
+        10E : C6 80                      ldab    #tx_queue_size
+        110 : BD 02 A5                   jsr     queue_init
+        113 :                            ;; initialize ACIA
+        113 : 86 03                      ldaa    #CDS_RESET_gc   ; master reset
+        115 : B7 DF 00                   staa    ACIA_control
+        118 : 86 94                      ldaa    #RX_INT_TX_NO
+        11A : B7 DF 00                   staa    ACIA_control
+        11D : 0E                         cli                     ; enable IRQ
+        11E :
+        11E :                    loop:
+        11E : BD 01 5F                   jsr     fmandel
+        121 : BD 01 39                   jsr     newline
+        124 : CE 20 80                   ldx     #tx_queue
+        127 : BD 02 EC                   jsr     queue_wait_empty
+        12A : 20 F2                      bra     loop
+        12C :
+        12C :                    ;;; Get character
+        12C :                    ;;; @return A
+        12C :                    ;;; @return CC.C 0 if no character
+        12C :                    ;;; @clobber X
+        12C :                    getchar:
+        12C : 0F                         sei                     ; disable IRQ
+        12D : CE 20 00                   ldx     #rx_queue
+        130 : BD 02 D0                   jsr     queue_remove
+        133 : 0E                         cli                     ; enable IRQ
+        134 : 39                         rts
+        135 :
+        135 :                    ;;; Put character
+        135 :                    ;;; @param A
+        135 :                    putspace:
+        135 : 86 20                      ldaa    #' '
+        137 : 20 06                      bra     putchar
+        139 :                    newline:
+        139 : 86 0D                      ldaa    #$0D
+        13B : 8D 02                      bsr     putchar
+        13D : 86 0A                      ldaa    #$0A
+        13F :                    putchar:
+        13F : 3C                         pshx
+        140 : 36                         psha
+        141 : CE 20 80                   ldx     #tx_queue
+        144 :                    putchar_retry:
+        144 : 0F                         sei                     ; disable IRQ
+        145 : BD 02 B4                   jsr     queue_add
+        148 : 0E                         cli                     ; enable IRQ
+        149 : 24 F9                      bcc     putchar_retry   ; branch if queue is full
+        14B : 86 B4                      ldaa    #RX_INT_TX_INT  ; enable Tx interrupt
+        14D : B7 DF 00                   staa    ACIA_control
+        150 : 32                         pula
+        151 : 38                         pulx
+        152 : 39                         rts
+        153 :
+        153 :                            include "fmandel.inc"
+(1)     153 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     153 :                            cpu     6811
+(1)     153 :
+(1)     153 :                    ;;; samples/arith/fmandel.c in HC11FP's 32-bit floating point. A NUL
+(1)     153 :                    ;;; from the console halts to system.
+(1)     153 : 7C 3B 98 C8        kCA:    fdb     $7C3B,$98C8     ; 0.0458
+(1)     157 : 7D 2A A8 EB        kCB:    fdb     $7D2A,$A8EB     ; 0.08333
+(1)     15B : 83 00 00 00        k4:     fdb     $8300,$0000     ; 4.0
+(1)     15F :
+(1)     15F :                    fmandel:
+(1)     15F : CC FF F4                   ldd     #-12
+(1)     162 : DD 62                      std     vY              ; Y=-12
+(1)     164 :                    loop_y:
+(1)     164 : CC FF CF                   ldd     #-49
+(1)     167 : DD 64                      std     vX              ; X=-49
+(1)     169 :                    loop_x:
+(1)     169 : DC 64                      ldd     vX
+(1)     16B : CE 01 53                   ldx     #kCA
+(1)     16E : 18 CE 00 4A                ldy     #vCA
+(1)     172 : BD 02 7F                   jsr     fp_scale        ; CA=X*0.0458
+(1)     175 : DC 62                      ldd     vY
+(1)     177 : CE 01 57                   ldx     #kCB
+(1)     17A : 18 CE 00 4E                ldy     #vCB
+(1)     17E : BD 02 7F                   jsr     fp_scale        ; CB=Y*0.08333
+(1)     181 : DC 4A                      ldd     vCA
+(1)     183 : DD 52                      std     vA
+(1)     185 : DC 4C                      ldd     vCA+2
+(1)     187 : DD 54                      std     vA+2            ; A=CA
+(1)     189 : DC 4E                      ldd     vCB
+(1)     18B : DD 56                      std     vB
+(1)     18D : DC 50                      ldd     vCB+2
+(1)     18F : DD 58                      std     vB+2            ; B=CB
+(1)     191 : 7F 00 66                   clr     vI              ; I=0
+(1)     194 :                    loop_i:
+(1)     194 : CE 00 52                   ldx     #vA
+(1)     197 : 18 CE 00 52                ldy     #vA
+(1)     19B : BD 02 99                   jsr     fp_mul
+(1)     19E : CE 00 5A                   ldx     #vP
+(1)     1A1 : BD C8 7C                   jsr     PUTFPAC1        ; P=A*A
+(1)     1A4 : CE 00 56                   ldx     #vB
+(1)     1A7 : 18 CE 00 56                ldy     #vB
+(1)     1AB : BD 02 99                   jsr     fp_mul
+(1)     1AE : CE 00 5E                   ldx     #vQ
+(1)     1B1 : BD C8 7C                   jsr     PUTFPAC1        ; Q=B*B
+(1)     1B4 : CE 00 5A                   ldx     #vP
+(1)     1B7 : BD C8 50                   jsr     GETFPAC1
+(1)     1BA : CE 00 5E                   ldx     #vQ
+(1)     1BD : BD C8 66                   jsr     GETFPAC2
+(1)     1C0 : BD C2 FE                   jsr     FLTSUB          ; A*A-B*B
+(1)     1C3 : CE 00 4A                   ldx     #vCA
+(1)     1C6 : BD C8 66                   jsr     GETFPAC2
+(1)     1C9 : BD C2 3C                   jsr     FLTADD
+(1)     1CC : CE 00 5A                   ldx     #vP
+(1)     1CF : BD C8 7C                   jsr     PUTFPAC1        ; P=A*A-B*B+CA
+(1)     1D2 : CE 00 52                   ldx     #vA
+(1)     1D5 : 18 CE 00 56                ldy     #vB
+(1)     1D9 : BD 02 99                   jsr     fp_mul          ; A*B
+(1)     1DC : BD C6 46                   jsr     TFR1TO2
+(1)     1DF : BD C2 3C                   jsr     FLTADD          ; 2*A*B
+(1)     1E2 : CE 00 4E                   ldx     #vCB
+(1)     1E5 : BD C8 66                   jsr     GETFPAC2
+(1)     1E8 : BD C2 3C                   jsr     FLTADD
+(1)     1EB : CE 00 56                   ldx     #vB
+(1)     1EE : BD C8 7C                   jsr     PUTFPAC1        ; B=2*A*B+CB
+(1)     1F1 : DC 5A                      ldd     vP
+(1)     1F3 : DD 52                      std     vA
+(1)     1F5 : DC 5C                      ldd     vP+2
+(1)     1F7 : DD 54                      std     vA+2            ; A=A*A-B*B+CA
+(1)     1F9 : CE 00 52                   ldx     #vA
+(1)     1FC : 18 CE 00 52                ldy     #vA
+(1)     200 : BD 02 99                   jsr     fp_mul
+(1)     203 : CE 00 5A                   ldx     #vP
+(1)     206 : BD C8 7C                   jsr     PUTFPAC1        ; P=A*A
+(1)     209 : CE 00 56                   ldx     #vB
+(1)     20C : 18 CE 00 56                ldy     #vB
+(1)     210 : BD 02 99                   jsr     fp_mul          ; B*B
+(1)     213 : CE 00 5A                   ldx     #vP
+(1)     216 : BD C8 66                   jsr     GETFPAC2
+(1)     219 : BD C2 3C                   jsr     FLTADD          ; A*A+B*B
+(1)     21C : CE 01 5B                   ldx     #k4
+(1)     21F : BD C8 66                   jsr     GETFPAC2
+(1)     222 : BD C5 4D                   jsr     FLTCMP
+(1)     225 : 22 10                      bhi     print_i         ; if 4<A*A+B*B
+(1)     227 : 7C 00 66                   inc     vI              ; I+=1
+(1)     22A : 96 66                      ldaa    vI
+(1)     22C : 81 10                      cmpa    #16
+(1)     22E : 24 03                      bhs     print_space
+(1)     230 : 7E 01 94                   jmp     loop_i          ; if I<16
+(1)     233 :                    print_space:
+(1)     233 : 86 20                      ldaa    #' '
+(1)     235 : 20 08                      bra     print_char
+(1)     237 :                    print_i:
+(1)     237 : CE 02 6F                   ldx     #print_table
+(1)     23A : D6 66                      ldab    vI
+(1)     23C : 3A                         abx
+(1)     23D : A6 00                      ldaa    0,x
+(1)     23F :                    print_char:
+(1)     23F : BD 01 3F                   jsr     putchar
+(1)     242 : BD 01 2C                   jsr     getchar
+(1)     245 : 24 04                      bcc     next_x          ; no char
+(1)     247 : 4D                         tsta
+(1)     248 : 26 01                      bne     next_x          ; not NUL
+(1)     24A : 3F                         swi                     ; halt to system
+(1)     24B :                    next_x:
+(1)     24B : DC 64                      ldd     vX
+(1)     24D : C3 00 01                   addd    #1
+(1)     250 : DD 64                      std     vX              ; X+=1
+(1)     252 : 1A 83 00 1E                cpd     #30
+(1)     256 : 2C 03                      bge     next_y
+(1)     258 : 7E 01 69                   jmp     loop_x          ; if X<30
+(1)     25B :                    next_y:
+(1)     25B : BD 01 39                   jsr     newline
+(1)     25E : DC 62                      ldd     vY
+(1)     260 : C3 00 01                   addd    #1
+(1)     263 : DD 62                      std     vY              ; Y+=1
+(1)     265 : 1A 83 00 0D                cpd     #13
+(1)     269 : 2C 03                      bge     fmandel_end
+(1)     26B : 7E 01 64                   jmp     loop_y          ; if Y<13
+(1)     26E :                    fmandel_end:
+(1)     26E : 39                         rts
+(1)     26F :
+(1)     26F :                    print_table:
+(1)     26F : 30 31 32 33 34 35          fcc     "0123456789ABCDEF"
+        275 : 36 37 38 39 41 42
+        27B : 43 44 45 46
+(1)     27F :
+(1)     27F :                    ;;; Integer times a constant
+(1)     27F :                    ;;; @param D integer
+(1)     27F :                    ;;; @param X constant
+(1)     27F :                    ;;; @param Y result
+(1)     27F :                    fp_scale:
+(1)     27F : DD 42                      std     FPACC1MN+1
+(1)     281 : 7F 00 41                   clr     FPACC1MN
+(1)     284 : 7F 00 40                   clr     FPACC1EX
+(1)     287 : 7F 00 44                   clr     MANTSGN1
+(1)     28A : BD C8 66                   jsr     GETFPAC2        ; FPACC2=constant
+(1)     28D : 18 3C                      pshy
+(1)     28F : BD C5 89                   jsr     SINT2FLT        ; FPACC1=D
+(1)     292 : BD C1 93                   jsr     FLTMUL
+(1)     295 : 38                         pulx
+(1)     296 : 7E C8 7C                   jmp     PUTFPAC1
+(1)     299 :
+(1)     299 :                    ;;; FPACC1 = first * second
+(1)     299 :                    ;;; @param X first operand
+(1)     299 :                    ;;; @param Y second operand
+(1)     299 :                    fp_mul:
+(1)     299 : BD C8 50                   jsr     GETFPAC1
+(1)     29C : 18 8F                      xgdy
+(1)     29E : 8F                         xgdx
+(1)     29F : BD C8 66                   jsr     GETFPAC2
+(1)     2A2 : 7E C1 93                   jmp     FLTMUL
+        2A5 :                            include "../mc6801/queue.inc"
+(1)     2A5 :                    ;;; [queue] queue structure
+(1)     2A5 : =0                 queue_len:      equ     0       ; queue length
+(1)     2A5 : =1                 queue_size:     equ     1       ; buffer size
+(1)     2A5 : =2                 queue_put:      equ     2       ; queue put index
+(1)     2A5 : =3                 queue_get:      equ     3       ; queue get index
+(1)     2A5 : =4                 queue_buf:      equ     4       ; buffer start offset
+(1)     2A5 :
+(1)     2A5 :                    ;;; [queue] Initialize queue
+(1)     2A5 :                    ;;; @param X queue work space pointer
+(1)     2A5 :                    ;;; @param B queue work space size
+(1)     2A5 :                    ;;; @clobber B
+(1)     2A5 :                    queue_init:
+(1)     2A5 : 37                         pshb
+(1)     2A6 : 3C                         pshx
+(1)     2A7 :                    queue_init_loop:
+(1)     2A7 : 6F 00                      clr     0,x
+(1)     2A9 : 08                         inx
+(1)     2AA : 5A                         decb
+(1)     2AB : 26 FA                      bne     queue_init_loop
+(1)     2AD : 38                         pulx
+(1)     2AE : 33                         pulb
+(1)     2AF : C0 04                      subb    #queue_buf
+(1)     2B1 : E7 01                      stab    queue_size,x
+(1)     2B3 : 39                         rts
+(1)     2B4 :
+(1)     2B4 :                    ;;; [queue] Add an element to queue
+(1)     2B4 :                    ;;; @param X queue work space pointer
+(1)     2B4 :                    ;;; @param A an element
+(1)     2B4 :                    ;;; @return CC.C 0 if queue is full
+(1)     2B4 :                    queue_add:
+(1)     2B4 : 37                 	pshb
+(1)     2B5 : E6 00                      ldab    queue_len,x
+(1)     2B7 : E1 01                      cmpb    queue_size,x
+(1)     2B9 : 24 13                      bhs     queue_add_return ; carry is cleared
+(1)     2BB : E6 02                      ldab    queue_put,x     ; 8 bits offset
+(1)     2BD : 3C                         pshx
+(1)     2BE : 3A                         abx                     ; X+=B
+(1)     2BF : A7 04                      staa    queue_buf,x     ; store an element
+(1)     2C1 : 38                         pulx
+(1)     2C2 : 6C 00                      inc     queue_len,x
+(1)     2C4 : 5C                         incb
+(1)     2C5 : E7 02                      stab    queue_put,x
+(1)     2C7 : E1 01                      cmpb    queue_size,x
+(1)     2C9 : 25 03                      blo     queue_add_return ; carry is set
+(1)     2CB : 6F 02                      clr     queue_put,x
+(1)     2CD : 0D                         sec                     ; set carry
+(1)     2CE :                    queue_add_return:
+(1)     2CE : 33                 	pulb
+(1)     2CF : 39                         rts
+(1)     2D0 :
+(1)     2D0 :                    ;;; [queue] Remove an element from queue
+(1)     2D0 :                    ;;; @param X queue work space pointer
+(1)     2D0 :                    ;;; @return A an element
+(1)     2D0 :                    ;;; @return CC.C 0 if queue is empty
+(1)     2D0 :                    queue_remove:
+(1)     2D0 : 6D 00                      tst     queue_len,x
+(1)     2D2 : 26 02                      bne     queue_remove_elem
+(1)     2D4 : 0C                         clc                     ; clear carry
+(1)     2D5 : 39                         rts
+(1)     2D6 :                    queue_remove_elem:
+(1)     2D6 : 37                 	pshb
+(1)     2D7 : E6 03                      ldab    queue_get,x     ; 8 bits offset
+(1)     2D9 : 3C                         pshx
+(1)     2DA : 3A                         abx                     ; X+=B
+(1)     2DB : A6 04                      ldaa    queue_buf,x     ; read an element
+(1)     2DD : 38                         pulx
+(1)     2DE : 6A 00                      dec     queue_len,x
+(1)     2E0 : 5C                         incb
+(1)     2E1 : E7 03                      stab    queue_get,x
+(1)     2E3 : E1 01                      cmpb    queue_size,x
+(1)     2E5 : 25 03                      blo     queue_remove_return ; carry is set
+(1)     2E7 : 6F 03                      clr     queue_get,x
+(1)     2E9 : 0D                         sec                     ; set carry
+(1)     2EA :                    queue_remove_return:
+(1)     2EA : 33                         pulb
+(1)     2EB : 39                         rts
+(1)     2EC :
+(1)     2EC :                    ;;; Local Variables:
+(1)     2EC :                    ;;; mode: asm
+(1)     2EC :                    ;;; End:
+(1)     2EC :                    ;;; vim: set ft=asm et ts=4 sw=4:
+        2EC :                            include "../mc6801/queue_wait.inc"
+(1)     2EC :                    ;;; [queue] Wait until queue is empty
+(1)     2EC :                    ;;; @param X queue work space pointer
+(1)     2EC :                    queue_wait_empty:
+(1)     2EC : 6D 00                      tst     queue_len,x
+(1)     2EE : 26 FC                      bne     queue_wait_empty
+(1)     2F0 : 39                         rts
+(1)     2F1 :
+(1)     2F1 :                    ;;; Local Variables:
+(1)     2F1 :                    ;;; mode: asm
+(1)     2F1 :                    ;;; End:
+(1)     2F1 :                    ;;; vim: set ft=asm et ts=4 sw=4:
+        2F1 :
+        2F1 :                    isr_irq:
+        2F1 : F6 DF 00                   ldab    ACIA_status
+        2F4 : C5 80                      bitb    #IRQF_bm
+        2F6 : 27 1C                      beq     isr_irq_exit
+        2F8 : C5 01                      bitb    #RDRF_bm
+        2FA : 27 09                      beq     isr_irq_send
+        2FC : B6 DF 01                   ldaa    ACIA_data       ; receive character
+        2FF : CE 20 00                   ldx     #rx_queue
+        302 : BD 02 B4                   jsr     queue_add
+        305 :                    isr_irq_send:
+        305 : C5 02                      bitb    #TDRE_bm
+        307 : 27 0B                      beq     isr_irq_exit
+        309 : CE 20 80                   ldx     #tx_queue
+        30C : BD 02 D0                   jsr     queue_remove
+        30F : 24 04                      bcc     isr_irq_send_empty
+        311 : B7 DF 01                   staa    ACIA_data       ; send character
+        314 :                    isr_irq_exit:
+        314 : 3B                         rti
+        315 :                    isr_irq_send_empty:
+        315 : 86 94                      ldaa    #RX_INT_TX_NO
+        317 : B7 DF 00                   staa    ACIA_control    ; disable Tx interrupt
+        31A : 3B                         rti
+        31B :
+        31B :                    ;;; The HC11FP floating-point package where AN974 assembles it
+       C000 :                            org     $C000
+       C000 :                            include "hc11fp.inc"
+(1)    C000 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    C000 :                    ;;; HC11FP, the MC68HC11 floating-point package of Motorola application
+(1)    C000 :                    ;;; note AN974 by Gordon Doughman, 1986, converted to this assembler's
+(1)    C000 :                    ;;; syntax from hc11fp.asm in the 68hc11 archive on mirrors.nic.funet.fi.
+(1)    C000 :                    ;;; Its notice, kept below, reads: "The source code for this floating point
+(1)    C000 :                    ;;; package for the MC68HC11 may be freely distributed under the rules
+(1)    C000 :                    ;;; of public domain. However it is a copyrighted work and as such may
+(1)    C000 :                    ;;; not be sold as a product or be included as part of a product for
+(1)    C000 :                    ;;; sale without the express permission of the author. Any object code
+(1)    C000 :                    ;;; produced by the source code may be included as part of a product
+(1)    C000 :                    ;;; for sale."
+(1)    C000 :                    ;;;
+(1)    C000 :                    ;;; The two ORGs, the FPACC1 and FPACC2 RMBs and the TTLs are kept as
+(1)    C000 :                    ;;; comments in their original text: the includer places the code and
+(1)    C000 :                    ;;; defines FPACC1EX to MANTSGN2, ten bytes in the direct page, before
+(1)    C000 :                    ;;; including this. "*" comments and the comment fields start with ";"
+(1)    C000 :                    ;;; and character constants are closed ('-'). Assembled at C000 with
+(1)    C000 :                    ;;; the accumulators at 0000, every byte matches the AN974 listing but
+(1)    C000 :                    ;;; two the listing misprints: 3E for ADDD 2,X's E3 at C1EA and 73 for
+(1)    C000 :                    ;;; JMP's 7E at C2D6.
+(1)    C000 :                    ;;;
+(1)    C000 :                    ;;; Each routine works on FPACC1 and FPACC2 and returns the result in
+(1)    C000 :                    ;;; FPACC1; GETFPACx and PUTFPACx convert the 4-byte memory format, an
+(1)    C000 :                    ;;; exponent biased by 128 and a sign over a hidden-bit 24-bit mantissa.
+(1)    C000 :                    ;;; Errors return with C set and the code in A.
+(1)    C000 :
+(1)    C000 :                            cpu     6811
+(1)    C000 :
+(1)    C000 :                    ;******************************************************************************
+(1)    C000 :                    ;                                  HC11FP                                     *
+(1)    C000 :                    ;                                                                             *
+(1)    C000 :                    ;                              Copyright 1986                                 *
+(1)    C000 :                    ;                                    by                                       *
+(1)    C000 :                    ;                              Gordon Doughman                                *
+(1)    C000 :                    ;                                                                             *
+(1)    C000 :                    ;       The source code for this floating point package for the MC68HC11      *
+(1)    C000 :                    ;       may be freely distributed under the rules of public domain. However   *
+(1)    C000 :                    ;       it is a copyrighted work and as such may not be sold as a product     *
+(1)    C000 :                    ;       or be included as part of a product for sale without the express      *
+(1)    C000 :                    ;       permission of the author. Any object code produced by the source      *
+(1)    C000 :                    ;       code may be included as part of a product for sale.                   *
+(1)    C000 :                    ;                                                                             *
+(1)    C000 :                    ;       If there are any questions or comments about the floating point       *
+(1)    C000 :                    ;       package please feel free to contact me.                               *
+(1)    C000 :                    ;                                                                             *
+(1)    C000 :                    ;                              Gordon Doughman                                *
+(1)    C000 :                    ;                              Motorola Semiconductor                         *
+(1)    C000 :                    ;                              3490 South Dixie Drive                         *
+(1)    C000 :                    ;                              Dayton, OH  45439                              *
+(1)    C000 :                    ;                              (513) 294-2231                                 *
+(1)    C000 :                    ;                                                                             *
+(1)    C000 :                    ;******************************************************************************
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;         ORG    $0000
+(1)    C000 :                    ;
+(1)    C000 :                    ;FPACC1EX RMB    1            FLOATING POINT ACCUMULATOR #1..
+(1)    C000 :                    ;FPACC1MN RMB    3
+(1)    C000 :                    ;MANTSGN1 RMB    1            MANTISSA SIGN FOR FPACC1 (0=+, FF=-).
+(1)    C000 :                    ;FPACC2EX RMB    1            FLOATING POINT ACCUMULATOR #2.
+(1)    C000 :                    ;FPACC2MN RMB    3
+(1)    C000 :                    ;MANTSGN2 RMB    1            MANTISSA SIGN FOR FPACC2 (0=+, FF=-).
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 : =1                 FLTFMTER: equ   1                ; floating point format error in ASCFLT
+(1)    C000 : =2                 OVFERR: equ     2                ; floating point overflow error
+(1)    C000 : =3                 UNFERR: equ     3                ; floating point underflow error
+(1)    C000 : =4                 DIV0ERR: equ    4                ; division by 0 error
+(1)    C000 : =5                 TOLGSMER: equ   5                ; number too large or small to convert to int.
+(1)    C000 : =6                 NSQRTERR: equ   6                ; tried to take the square root of negative #
+(1)    C000 : =7                 TAN90ERR: equ   7                ; TANgent of 90 degrees attempted
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;         TTL    ASCFLT
+(1)    C000 :                    ;*****************************************************************************
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;                        ASCII TO FLOATING POINT ROUTINE                     *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;       This routine will accept most any ASCII floating point format        *
+(1)    C000 :                    ;       and return a 32-bit floating point number.  The following are        *
+(1)    C000 :                    ;       some examples of legal ASCII floating point numbers.                 *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;       20.095                                                               *
+(1)    C000 :                    ;       0.125                                                                *
+(1)    C000 :                    ;       7.2984E10                                                            *
+(1)    C000 :                    ;       167.824E5                                                            *
+(1)    C000 :                    ;       5.9357E-7                                                            *
+(1)    C000 :                    ;       500                                                                  *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;       The floating point number returned is in "FPACC1".                   *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;       The exponent is biased by 128 to facilitate floating point           *
+(1)    C000 :                    ;       comparisons.  A pointer to the ASCII string is passed to the         *
+(1)    C000 :                    ;       routine in the D-register.                                           *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;                                                                            *
+(1)    C000 :                    ;*****************************************************************************
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;        ORG    $0000
+(1)    C000 :                    ;
+(1)    C000 :                    ;        FPACC1EX RMB    1            FLOATING POINT ACCUMULATOR #1..
+(1)    C000 :                    ;        FPACC1MN RMB    3
+(1)    C000 :                    ;        MANTSGN1 RMB    1            MANTISSA SIGN FOR FPACC1 (0=+, FF=-).
+(1)    C000 :                    ;        FPACC2EX RMB    1            FLOATING POINT ACCUMULATOR #2.
+(1)    C000 :                    ;        FPACC2MN RMB    3
+(1)    C000 :                    ;        MANTSGN2 RMB    1            MANTISSA SIGN FOR FPACC2 (0=+, FF=-).
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;        FLTFMTER EQU    1
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;        LOCAL VARIABLES (ON STACK POINTED TO BY Y)
+(1)    C000 :                    ;
+(1)    C000 : =0                 EXPSIGN: equ    0                ; EXPONENT SIGN (0=+, FF=-).
+(1)    C000 : =1                 PWR10EXP: equ   1                ; POWER 10 EXPONENT.
+(1)    C000 :                    ;
+(1)    C000 :                    ;
+(1)    C000 :                    ;         ORG    $C000        (TEST FOR EVB)
+(1)    C000 :                    ;
+(1)    C000 : =C000              ASCFLT: equ     *
+(1)    C000 : 3C                         pshx                     ; SAVE POINTER TO ASCII STRING.
+(1)    C001 : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2.
+(1)    C004 : CE 00 00                   ldx     #0               ; PUSH ZEROS ON STACK TO INITIALIZE LOCALS.
+(1)    C007 : 3C                         pshx                     ; ALLOCATE 2 BYTES FOR LOCALS.
+(1)    C008 : DF 40                      stx     FPACC1EX         ; CLEAR FPACC1.
+(1)    C00A : DF 42                      stx     FPACC1EX+2
+(1)    C00C : 7F 00 44                   clr     MANTSGN1         ; MAKE THE MANTISSA SIGN POSITIVE INITIALLY.
+(1)    C00F : 18 30                      tsy                      ; POINT TO LOCALS.
+(1)    C011 : CD EE 06                   ldx     6,y              ; GET POINTER TO ASCII STRING.
+(1)    C014 : A6 00              ASCFLT1: ldaa   0,x              ; GET 1ST CHARACTER IN STRING.
+(1)    C016 : BD C1 55                   jsr     NUMERIC          ; IS IT A NUMBER.
+(1)    C019 : 25 28                      bcs     ASCFLT4          ; YES. GO PROCESS IT.
+(1)    C01B :                    ;
+(1)    C01B :                    ;        LEADING MINUS SIGN ENCOUNTERED?
+(1)    C01B :                    ;
+(1)    C01B : 81 2D              ASCFLT2: cmpa   #'-'             ; NO. IS IT A MINUS SIGN?
+(1)    C01D : 26 0B                      bne     ASCFLT3          ; NO. GO CHECK FOR DECIMAL POINT.
+(1)    C01F : 73 00 44                   com     MANTSGN1         ; YES. SET MANTISSA SIGN. LEADING MINUS BEFORE?
+(1)    C022 : 08                         inx                      ; POINT TO NEXT CHARACTER.
+(1)    C023 : A6 00                      ldaa    0,x              ; GET IT.
+(1)    C025 : BD C1 55                   jsr     NUMERIC          ; IS IT A NUMBER?
+(1)    C028 : 25 19                      bcs     ASCFLT4          ; YES. GO PROCESS IT.
+(1)    C02A :                    ;
+(1)    C02A :                    ;        LEADING DECIMAL POINT?
+(1)    C02A :                    ;
+(1)    C02A :
+(1)    C02A : 81 2E              ASCFLT3: cmpa   #'.'             ; IS IT A DECIMAL POINT?
+(1)    C02C : 26 0B                      bne     ASCFLT5          ; NO. FORMAT ERROR.
+(1)    C02E : 08                         inx                      ; YES. POINT TO NEXT CHARACTER.
+(1)    C02F : A6 00                      ldaa    0,x              ; GET IT.
+(1)    C031 : BD C1 55                   jsr     NUMERIC          ; MUST HAVE AT LEAST ONE DIGIT AFTER D.P.
+(1)    C034 : 24 03                      bcc     ASCFLT5          ; GO REPORT ERROR.
+(1)    C036 : 7E C0 C1                   jmp     ASCFLT11         ; GO BUILD FRACTION.
+(1)    C039 :                    ;
+(1)    C039 :                    ;        FLOATING POINT FORMAT ERROR
+(1)    C039 :                    ;
+(1)    C039 : 31                 ASCFLT5: ins                     ; DE-ALLOCATE LOCALS.
+(1)    C03A : 31                         ins
+(1)    C03B : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2.
+(1)    C03E : 38                         pulx                     ; GET POINTER TO TERMINATING CHARACTER IN STRING.
+(1)    C03F : 86 01                      ldaa    #FLTFMTER        ; FORMAT ERROR.
+(1)    C041 : 0D                         sec                      ; SET ERROR FLAG.
+(1)    C042 : 39                         rts                      ; RETURN.
+(1)    C043 :                    ;
+(1)    C043 :                    ;        PRE DECIMAL POINT MANTISSA BUILD
+(1)    C043 :                    ;
+(1)    C043 : A6 00              ASCFLT4: ldaa   0,x
+(1)    C045 : BD C1 55                   jsr     NUMERIC
+(1)    C048 : 24 72                      bcc     ASCFLT10
+(1)    C04A : BD C0 D2                   jsr     ADDNXTD
+(1)    C04D : 08                         inx
+(1)    C04E : 24 F3                      bcc     ASCFLT4
+(1)    C050 :                    ;
+(1)    C050 :                    ;        PRE DECIMAL POINT MANTISSA OVERFLOW
+(1)    C050 :                    ;
+(1)    C050 : 7C 00 40           ASCFLT6: inc    FPACC1EX         ; INC FOR EACH DIGIT ENCOUNTERED PRIOR TO D.P.
+(1)    C053 : A6 00                      ldaa    0,x              ; GET NEXT CHARACTER.
+(1)    C055 : 08                         inx                      ; POINT TO NEXT.
+(1)    C056 : BD C1 55                   jsr     NUMERIC          ; IS IT S DIGIT?
+(1)    C059 : 25 F5                      bcs     ASCFLT6          ; YES. KEEP BUILDING POWER 10 MANTISSA.
+(1)    C05B : 81 2E                      cmpa    #'.'             ; NO. IS IT A DECIMAL POINT?
+(1)    C05D : 26 0A                      bne     ASCFLT7          ; NO. GO CHECK FOR THE EXPONENT.
+(1)    C05F :                    ;
+(1)    C05F :                    ;        ANY FRACTIONAL DIGITS ARE NOT SIGNIFIGANT
+(1)    C05F :                    ;
+(1)    C05F : A6 00              ASCFLT8: ldaa   0,x              ; GET THE NEXT CHARACTER.
+(1)    C061 : BD C1 55                   jsr     NUMERIC          ; IS IT A DIGIT?
+(1)    C064 : 24 03                      bcc     ASCFLT7          ; NO. GO CHECK FOR AN EXPONENT.
+(1)    C066 : 08                         inx                      ; POINT TO THE NEXT CHARACTER.
+(1)    C067 : 20 F6                      bra     ASCFLT8          ; FLUSH REMAINING DIGITS.
+(1)    C069 : 81 45              ASCFLT7: cmpa   #'E'             ; NO. IS IT THE EXPONENT?
+(1)    C06B : 27 03                      beq     ASCFLT13         ; YES. GO PROCESS IT.
+(1)    C06D : 7E C1 17                   jmp     FINISH           ; NO. GO FINISH THE CONVERSION.
+(1)    C070 :                    ;
+(1)    C070 :                    ;        PROCESS THE EXPONENT
+(1)    C070 :                    ;
+(1)    C070 : 08                 ASCFLT13: inx                    ; POINT TO NEXT CHARACTER.
+(1)    C071 : A6 00                      ldaa    0,x              ; GET THE NEXT CHARACTER.
+(1)    C073 : BD C1 55                   jsr     NUMERIC          ; SEE IF IT'S A DIGIT.
+(1)    C076 : 25 15                      bcs     ASCFLT9          ; YES. GET THE EXPONENT.
+(1)    C078 : 81 2D                      cmpa    #'-'             ; NO. IS IT A MINUS SIGN?
+(1)    C07A : 27 06                      beq     ASCFLT15         ; YES. GO FLAG A NEGATIVE EXPONENT.
+(1)    C07C : 81 2B                      cmpa    #'+'             ; NO. IS IT A PLUS SIGN?
+(1)    C07E : 27 05                      beq     ASCFLT16         ; YES. JUST IGNORE IT.
+(1)    C080 : 20 B7                      bra     ASCFLT5          ; NO. FORMAT ERROR.
+(1)    C082 : 18 63 00           ASCFLT15: com   EXPSIGN,y        ; FLAG A NEGATIVE EXPONENT. IS IT 1ST?
+(1)    C085 : 08                 ASCFLT16: inx                    ; POINT TO NEXT CHARACTER.
+(1)    C086 : A6 00                      ldaa    0,x              ; GET NEXT CHARACTER.
+(1)    C088 : BD C1 55                   jsr     NUMERIC          ; IS IT A NUMBER?
+(1)    C08B : 24 AC                      bcc     ASCFLT5          ; NO. FORMAT ERROR.
+(1)    C08D : 80 30              ASCFLT9: suba   #$30             ; MAKE IT BINARY.
+(1)    C08F : 18 A7 01                   staa    PWR10EXP,y       ; BUILD THE POWER 10 EXPONENT.
+(1)    C092 : 08                         inx                      ; POINT TO NEXT CHARACTER.
+(1)    C093 : A6 00                      ldaa    0,x              ; GET IT.
+(1)    C095 : BD C1 55                   jsr     NUMERIC          ; IS IT NUMERIC?
+(1)    C098 : 24 13                      bcc     ASCFLT14         ; NO. GO FINISH UP THE CONVERSION.
+(1)    C09A : 18 E6 01                   ldab    PWR10EXP,y       ; YES. GET PREVIOUS DIGIT.
+(1)    C09D : 58                         lslb                     ; MULT. BY 2.
+(1)    C09E : 58                         lslb                     ; NOW BY 4.
+(1)    C09F : 18 EB 01                   addb    PWR10EXP,y       ; BY 5.
+(1)    C0A2 : 58                         lslb                     ; BY 10.
+(1)    C0A3 : 80 30                      suba    #$30             ; MAKE SECOND DIGIT BINARY.
+(1)    C0A5 : 1B                         aba                      ; ADD IT TO FIRST DIGIT.
+(1)    C0A6 : 18 A7 01                   staa    PWR10EXP,y
+(1)    C0A9 : 81 26                      cmpa    #38              ; IS THE EXPONENT OUT OF RANGE?
+(1)    C0AB : 22 8C                      bhi     ASCFLT5          ; YES. REPORT ERROR.
+(1)    C0AD : 18 A6 01           ASCFLT14: ldaa  PWR10EXP,y       ; GET POWER 10 EXPONENT.
+(1)    C0B0 : 18 6D 00                   tst     EXPSIGN,y        ; WAS IT NEGATIVE?
+(1)    C0B3 : 2A 01                      bpl     ASCFLT12         ; NO. GO ADD IT TO BUILT 10 PWR EXPONENT.
+(1)    C0B5 : 40                         nega
+(1)    C0B6 : 9B 40              ASCFLT12: adda  FPACC1EX         ; FINAL TOTAL PWR 10 EXPONENT.
+(1)    C0B8 : 97 40                      staa    FPACC1EX         ; SAVE RESULT.
+(1)    C0BA : 20 5B                      bra     FINISH           ; GO FINISH UP CONVERSION.
+(1)    C0BC :                    ;
+(1)    C0BC :                    ;        PRE-DECIMAL POINT NON-DIGIT FOUND, IS IT A DECIMAL POINT?
+(1)    C0BC :                    ;
+(1)    C0BC : 81 2E              ASCFLT10: cmpa  #'.'             ; IS IT A DECIMAL POINT?
+(1)    C0BE : 26 A9                      bne     ASCFLT7          ; NO. GO CHECK FOR THE EXPONENT.
+(1)    C0C0 : 08                         inx                      ; YES. POINT TO NEXT CHARACTER.
+(1)    C0C1 :                    ;
+(1)    C0C1 :                    ;        POST DECIMAL POINT PROCESSING
+(1)    C0C1 :                    ;
+(1)    C0C1 : A6 00              ASCFLT11: ldaa  0,x              ; GET NEXT CHARACTER.
+(1)    C0C3 : BD C1 55                   jsr     NUMERIC          ; IS IT NUMERIC?
+(1)    C0C6 : 24 A1                      bcc     ASCFLT7          ; NO. GO CHECK FOR EXPONENT.
+(1)    C0C8 : 8D 08                      bsr     ADDNXTD          ; YES. ADD IN THE DIGIT.
+(1)    C0CA : 08                         inx                      ; POINT TO THE NEXT CHARACTER.
+(1)    C0CB : 25 92                      bcs     ASCFLT8          ; IF OVER FLOW, FLUSH REMAINING DIGITS.
+(1)    C0CD : 7A 00 40                   dec     FPACC1EX         ; ADJUST THE 10 POWER EXPONENT.
+(1)    C0D0 : 20 EF                      bra     ASCFLT11         ; PROCESS ALL FRACTIONAL DIGITS.
+(1)    C0D2 :                    ;
+(1)    C0D2 :                    ;
+(1)    C0D2 :                    ;
+(1)    C0D2 : 96 41              ADDNXTD: ldaa   FPACC1MN         ; GET UPPER 8 BITS.
+(1)    C0D4 : 97 46                      staa    FPACC2MN         ; COPY INTO FPAC2.
+(1)    C0D6 : DC 42                      ldd     FPACC1MN+1       ; GET LOWER 16 BITS OF MANTISSA.
+(1)    C0D8 : DD 47                      std     FPACC2MN+1       ; COPY INTO FPACC2.
+(1)    C0DA : 05                         lsld                     ; MULT. BY 2.
+(1)    C0DB : 79 00 41                   rol     FPACC1MN         ; OVERFLOW?
+(1)    C0DE : 25 2E                      bcs     ADDNXTD1         ; YES. DON'T ADD THE DIGIT IN.
+(1)    C0E0 : 05                         lsld                     ; MULT BY 4.
+(1)    C0E1 : 79 00 41                   rol     FPACC1MN         ; OVERFLOW?
+(1)    C0E4 : 25 28                      bcs     ADDNXTD1         ; YES. DON'T ADD THE DIGIT IN.
+(1)    C0E6 : D3 47                      addd    FPACC2MN+1       ; BY 5.
+(1)    C0E8 : 36                         psha                     ; SAVE A.
+(1)    C0E9 : 96 41                      ldaa    FPACC1MN         ; GET UPPER 8 BITS.
+(1)    C0EB : 89 00                      adca    #0               ; ADDIN POSSABLE CARRY FROM LOWER 16 BITS.
+(1)    C0ED : 9B 46                      adda    FPACC2MN         ; ADD IN UPPER 8 BITS.
+(1)    C0EF : 97 41                      staa    FPACC1MN         ; SAVE IT.
+(1)    C0F1 : 32                         pula                     ; RESTORE A.
+(1)    C0F2 : 25 1A                      bcs     ADDNXTD1         ; OVERFLOW? IF SO DON'T ADD IT IN.
+(1)    C0F4 : 05                         lsld                     ; BY 10.
+(1)    C0F5 : 79 00 41                   rol     FPACC1MN
+(1)    C0F8 : DD 42                      std     FPACC1MN+1       ; SAVE THE LOWER 16 BITS.
+(1)    C0FA : 25 12                      bcs     ADDNXTD1         ; OVERFLOW? IF SO DON'T ADD IT IN.
+(1)    C0FC : E6 00                      ldab    0,x              ; GET CURRENT DIGIT.
+(1)    C0FE : C0 30                      subb    #$30             ; MAKE IT BINARY.
+(1)    C100 : 4F                         clra                     ; 16-BIT.
+(1)    C101 : D3 42                      addd    FPACC1MN+1       ; ADD IT IN TO TOTAL.
+(1)    C103 : DD 42                      std     FPACC1MN+1       ; SAVE THE RESULT.
+(1)    C105 : 96 41                      ldaa    FPACC1MN         ; GET UPPER 8 BITS.
+(1)    C107 : 89 00                      adca    #0               ; ADD IN POSSIBLE CARRY. OVERFLOW?
+(1)    C109 : 25 03                      bcs     ADDNXTD1         ; YES. COPY OLD MANTISSA FROM FPACC2.
+(1)    C10B : 97 41                      staa    FPACC1MN         ; NO. EVERYHING OK.
+(1)    C10D : 39                         rts                      ; RETURN.
+(1)    C10E : DC 47              ADDNXTD1: ldd   FPACC2MN+1       ; RESTORE THE ORIGINAL MANTISSA BECAUSE
+(1)    C110 : DD 42                      std     FPACC1MN+1       ; OF OVERFLOW.
+(1)    C112 : 96 46                      ldaa    FPACC2MN
+(1)    C114 : 97 41                      staa    FPACC1MN
+(1)    C116 : 39                         rts                      ; RETURN.
+(1)    C117 :                    ;
+(1)    C117 :                    ;
+(1)    C117 :                    ;
+(1)    C117 :                    ;        NOW FINISH UP CONVERSION BY MULTIPLYING THE RESULTANT MANTISSA
+(1)    C117 :                    ;        BY 10 FOR EACH POSITIVE POWER OF 10 EXPONENT RECIEVED OR BY .1
+(1)    C117 :                    ;        (DIVIDE BY 10) FOR EACH NEGATIVE POWER OF 10 EXPONENT RECIEVED.
+(1)    C117 :                    ;
+(1)    C117 :                    ;
+(1)    C117 : =C117              FINISH: equ     *
+(1)    C117 : CD EF 06                   stx     6,y              ; SAVE POINTER TO TERMINATING CHARACTER IN STRING.
+(1)    C11A : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1.
+(1)    C11D : BD C1 80                   jsr     CHCK0            ; SEE IF THE NUMBER IS ZERO.
+(1)    C120 : 27 2C                      beq     FINISH3          ; QUIT IF IT IS.
+(1)    C122 : 96 40                      ldaa    FPACC1EX         ; GET THE POWER 10 EXPONENT.
+(1)    C124 : 18 A7 01                   staa    PWR10EXP,y       ; SAVE IT.
+(1)    C127 : 86 98                      ldaa    #$80+24          ; SET UP INITIAL EXPONENT (# OF BITS + BIAS).
+(1)    C129 : 97 40                      staa    FPACC1EX
+(1)    C12B : BD C1 61                   jsr     FPNORM           ; GO NORMALIZE THE MANTISSA.
+(1)    C12E : 18 6D 01                   tst     PWR10EXP,y       ; IS THE POWER 10 EXPONENT POSITIVE OR ZERO?
+(1)    C131 : 27 1B                      beq     FINISH3          ; IT'S ZERO, WE'RE DONE.
+(1)    C133 : 2A 0B                      bpl     FINISH1          ; IT'S POSITIVE MULTIPLY BY 10.
+(1)    C135 : CE C1 8B                   ldx     #CONSTP1         ; NO. GET CONSTANT .1 (DIVIDE BY 10).
+(1)    C138 : BD C8 66                   jsr     GETFPAC2         ; GET CONSTANT INTO FPACC2.
+(1)    C13B : 18 60 01                   neg     PWR10EXP,y       ; MAKE THE POWER 10 EXPONENT POSITIVE.
+(1)    C13E : 20 06                      bra     FINISH2          ; GO DO THE MULTIPLIES.
+(1)    C140 : CE C1 8F           FINISH1: ldx    #CONST10         ; GET CONSTANT '10' TO MULTIPLY BY.
+(1)    C143 : BD C8 66                   jsr     GETFPAC2         ; GET CONSTANT INTO FPACC2.
+(1)    C146 : BD C1 93           FINISH2: jsr    FLTMUL           ; GO MULTIPLY FPACC1 BY FPACC2, RESULT IN FPACC1.
+(1)    C149 : 18 6A 01                   dec     PWR10EXP,y       ; DECREMENT THE POWER 10 EXPONENT.
+(1)    C14C : 26 F8                      bne     FINISH2          ; GO CHECK TO SEE IF WE'RE DONE.
+(1)    C14E : 31                 FINISH3: ins                     ; DE-ALLOCATE LOCALS.
+(1)    C14F : 31                         ins
+(1)    C150 : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2.
+(1)    C153 : 38                         pulx                     ; GET POINTER TO TERMINATING CHARACTER IN STRING.
+(1)    C154 : 39                         rts                      ; RETURN WITH NUMBER IN FPACC1.
+(1)    C155 :                    ;
+(1)    C155 :                    ;
+(1)    C155 : =C155              NUMERIC: equ    *
+(1)    C155 : 81 30                      cmpa    #'0'             ; IS IT LESS THAN AN ASCII 0?
+(1)    C157 : 25 06                      blo     NUMERIC1         ; YES. NOT NUMERIC.
+(1)    C159 : 81 39                      cmpa    #'9'             ; IS IT GREATER THAN AN ASCII 9?
+(1)    C15B : 22 02                      bhi     NUMERIC1         ; YES. NOT NUMERIC.
+(1)    C15D : 0D                         sec                      ; IT WAS NUMERIC. SET THE CARRY.
+(1)    C15E : 39                         rts                      ; RETURN.
+(1)    C15F : 0C                 NUMERIC1: clc                    ; NON-NUMERIC CHARACTER. CLEAR THE CARRY.
+(1)    C160 : 39                         rts                      ; RETURN.
+(1)    C161 :                    ;
+(1)    C161 : =C161              FPNORM: equ     *
+(1)    C161 : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1.
+(1)    C164 : 8D 1A                      bsr     CHCK0            ; CHECK TO SEE IF IT'S 0.
+(1)    C166 : 27 14                      beq     FPNORM3          ; YES. JUST RETURN.
+(1)    C168 : 7D 00 41                   tst     FPACC1MN         ; IS THE NUMBER ALREADY NORMALIZED?
+(1)    C16B : 2B 0F                      bmi     FPNORM3          ; YES. JUST RETURN..
+(1)    C16D : DC 42              FPNORM1: ldd    FPACC1MN+1       ; GET THE LOWER 16 BITS OF THE MANTISSA.
+(1)    C16F : 7A 00 40           FPNORM2: dec    FPACC1EX         ; DECREMENT THE EXPONENT FOR EACH SHIFT.
+(1)    C172 : 27 0A                      beq     FPNORM4          ; EXPONENT WENT TO 0. UNDERFLOW.
+(1)    C174 : 05                         lsld                     ; SHIFT THE LOWER 16 BITS.
+(1)    C175 : 79 00 41                   rol     FPACC1MN         ; ROTATE THE UPPER 8 BITS. NUMBER NORMALIZED?
+(1)    C178 : 2A F5                      bpl     FPNORM2          ; NO. KEEP SHIFTING TO THE LEFT.
+(1)    C17A : DD 42                      std     FPACC1MN+1       ; PUT THE LOWER 16 BITS BACK INTO FPACC1.
+(1)    C17C : 0C                 FPNORM3: clc                     ; SHOW NO ERRORS.
+(1)    C17D : 39                         rts                      ; YES. RETURN.
+(1)    C17E : 0D                 FPNORM4: sec                     ; FLAG ERROR.
+(1)    C17F : 39                         rts                      ; RETURN.
+(1)    C180 :                    ;
+(1)    C180 : =C180              CHCK0:  equ     *                ; CHECKS FOR ZERO IN FPACC POINTED TO BY X.
+(1)    C180 : 37                         pshb                     ; SAVE D.
+(1)    C181 : 36                         psha
+(1)    C182 : EC 00                      ldd     0,x              ; GET FPACC EXPONENT & HIGH 8 BITS.
+(1)    C184 : 26 02                      bne     CHCK01           ; NOT ZERO. RETURN.
+(1)    C186 : EC 02                      ldd     2,x              ; CHECK LOWER 16 BITS.
+(1)    C188 : 32                 CHCK01: pula                     ; RESTORE D.
+(1)    C189 : 33                         pulb
+(1)    C18A : 39                         rts                      ; RETURN WITH CC SET.
+(1)    C18B :                    ;
+(1)    C18B : 7D 4C CC CD        CONSTP1: fcb    $7D,$4C,$CC,$CD  ; 0.1 DECIMAL
+(1)    C18F : 84 20 00 00        CONST10: fcb    $84,$20,$00,$00  ; 10.0 DECIMAL
+(1)    C193 :                    ;
+(1)    C193 :                    ;
+(1)    C193 :                    ;         TTL    FLTMUL
+(1)    C193 :                    ;*****************************************************************************
+(1)    C193 :                    ;                                                                            *
+(1)    C193 :                    ;                      FPMULT: FLOATING POINT MULTIPLY                       *
+(1)    C193 :                    ;                                                                            *
+(1)    C193 :                    ;       THIS FLOATING POINT MULTIPLY ROUTINE MULTIPLIES "FPACC1" BY          *
+(1)    C193 :                    ;       "FPACC2" AND PLACES THE RESULT IN TO FPACC1. FPACC2 REMAINS          *
+(1)    C193 :                    ;       UNCHANGED.                                                           *
+(1)    C193 :                    ;                          WORSE CASE = 2319 CYCLES = 1159 uS @ 2MHz         *
+(1)    C193 :                    ;                                                                            *
+(1)    C193 :                    ;*****************************************************************************
+(1)    C193 :                    ;
+(1)    C193 :                    ;
+(1)    C193 : =C193              FLTMUL: equ     *
+(1)    C193 : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2.
+(1)    C196 : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1
+(1)    C199 : BD C1 80                   jsr     CHCK0            ; CHECK TO SEE IF FPACC1 IS ZERO.
+(1)    C19C : 27 31                      beq     FPMULT3          ; IT IS. ANSWER IS 0.
+(1)    C19E : CE 00 45                   ldx     #FPACC2EX        ; POINT TO FPACC2.
+(1)    C1A1 : BD C1 80                   jsr     CHCK0            ; IS IT 0?
+(1)    C1A4 : 26 08                      bne     FPMULT4          ; NO. CONTINUE.
+(1)    C1A6 : 4F                         clra                     ; CLEAR D.
+(1)    C1A7 : 5F                         clrb
+(1)    C1A8 : DD 40                      std     FPACC1EX         ; MAKE FPACC1 0.
+(1)    C1AA : DD 42                      std     FPACC1MN+1
+(1)    C1AC : 20 21                      bra     FPMULT3          ; RETURN.
+(1)    C1AE : 96 44              FPMULT4: ldaa   MANTSGN1         ; GET FPACC1 EXPONENT.
+(1)    C1B0 : 98 49                      eora    MANTSGN2         ; SET THE SIGN OF THE RESULT.
+(1)    C1B2 : 97 44                      staa    MANTSGN1         ; SAVE THE SIGN OF THE RESULT.
+(1)    C1B4 : 96 40                      ldaa    FPACC1EX         ; GET FPACC1 EXPONENT.
+(1)    C1B6 : 9B 45                      adda    FPACC2EX         ; ADD IT TO FPACC2 EXPONENT.
+(1)    C1B8 : 2A 07                      bpl     FPMULT1          ; IF RESULT IS MINUS AND
+(1)    C1BA : 24 0C                      bcc     FPMULT2          ; THE CARRY IS SET THEN:
+(1)    C1BC : 86 02              FPMULT5: ldaa   #OVFERR          ; OVERFLOW ERROR.
+(1)    C1BE : 0D                         sec                      ; SET ERROR FLAG.
+(1)    C1BF : 20 14                      bra     FPMULT6          ; RETURN.
+(1)    C1C1 : 25 05              FPMULT1: bcs    FPMULT2          ; IF RESULT IS PLUS & THE CARRY IS SET THEN ALL OK.
+(1)    C1C3 : 86 03                      ldaa    #UNFERR          ; ELSE UNDERFLOW ERROR OCCURED.
+(1)    C1C5 : 0D                         sec                      ; FLAG ERROR.
+(1)    C1C6 : 20 0D                      bra     FPMULT6          ; RETURN.
+(1)    C1C8 : 8B 80              FPMULT2: adda   #$80             ; ADD 128 BIAS BACK IN THAT WE LOST.
+(1)    C1CA : 97 40                      staa    FPACC1EX         ; SAVE THE NEW EXPONENT.
+(1)    C1CC : BD C1 D9                   jsr     UMULT            ; GO MULTIPLY THE "INTEGER" MANTISSAS.
+(1)    C1CF : 7D 00 40           FPMULT3: tst    FPACC1EX         ; WAS THERE AN OVERFLOW ERROR FROM ROUNDING?
+(1)    C1D2 : 27 E8                      beq     FPMULT5          ; YES. RETURN ERROR.
+(1)    C1D4 : 0C                         clc                      ; SHOW NO ERRORS.
+(1)    C1D5 : BD C8 43           FPMULT6: jsr    PULFPAC2         ; RESTORE FPACC2.
+(1)    C1D8 : 39                         rts
+(1)    C1D9 :                    ;
+(1)    C1D9 :                    ;
+(1)    C1D9 : =C1D9              UMULT:  equ     *
+(1)    C1D9 : CE 00 00                   ldx     #0
+(1)    C1DC : 3C                         pshx                     ; CREATE PARTIAL PRODUCT REGISTER AND COUNTER.
+(1)    C1DD : 3C                         pshx
+(1)    C1DE : 30                         tsx                      ; POINT TO THE VARIABLES.
+(1)    C1DF : 86 18                      ldaa    #24              ; SET COUNT TO THE NUMBER OF BITS.
+(1)    C1E1 : A7 00                      staa    0,x
+(1)    C1E3 : 96 48              UMULT1: ldaa    FPACC2MN+2       ; GET THE L.S. BYTE OF THE MULTIPLIER.
+(1)    C1E5 : 44                         lsra                     ; PUT L.S. BIT IN CARRY.
+(1)    C1E6 : 24 0C                      bcc     UMULT2           ; IF CARRY CLEAR, DON'T ADD MULTIPLICAND TO P.P.
+(1)    C1E8 : DC 42                      ldd     FPACC1MN+1       ; GET MULTIPLICAND L.S. 16 BITS.
+(1)    C1EA : E3 02                      addd    2,x              ; ADD TO PARTIAL PRODUCT.
+(1)    C1EC : ED 02                      std     2,x              ; SAVE IN P.P.
+(1)    C1EE : 96 41                      ldaa    FPACC1MN         ; GET UPPER 8 BITS OF MULTIPLICAND.
+(1)    C1F0 : A9 01                      adca    1,x              ; ADD IT W/ CARRY TO P.P.
+(1)    C1F2 : A7 01                      staa    1,x              ; SAVE TO PARTIAL PRODUCT.
+(1)    C1F4 : 66 01              UMULT2: ror     1,x              ; ROTATE PARTIAL PRODUCT TO THE RIGHT.
+(1)    C1F6 : 66 02                      ror     2,x
+(1)    C1F8 : 66 03                      ror     3,x
+(1)    C1FA : 76 00 46                   ror     FPACC2MN         ; SHIFT THE MULTIPLIER TO THE RIGHT 1 BIT.
+(1)    C1FD : 76 00 47                   ror     FPACC2MN+1
+(1)    C200 : 76 00 48                   ror     FPACC2MN+2
+(1)    C203 : 6A 00                      dec     0,x              ; DONE YET?
+(1)    C205 : 26 DC                      bne     UMULT1           ; NO. KEEP GOING.
+(1)    C207 : 6D 01                      tst     1,x              ; DOES PARTIAL PRODUCT NEED TO BE NORMALIZED?
+(1)    C209 : 2B 0C                      bmi     UMULT3           ; NO. GET ANSWER & RETURN.
+(1)    C20B : 78 00 46                   lsl     FPACC2MN         ; GET BIT THAT WAS SHIFTED OUT OF P.P REGISTER.
+(1)    C20E : 69 03                      rol     3,x              ; PUT IT BACK INTO THE PARTIAL PRODUCT.
+(1)    C210 : 69 02                      rol     2,x
+(1)    C212 : 69 01                      rol     1,x
+(1)    C214 : 7A 00 40                   dec     FPACC1EX         ; FIX EXPONENT.
+(1)    C217 : 7D 00 46           UMULT3: tst     FPACC2MN         ; DO WE NEED TO ROUND THE PARTIAL PRODUCT?
+(1)    C21A : 2A 18                      bpl     UMULT4           ; NO. JUST RETURN.
+(1)    C21C : EC 02                      ldd     2,x              ; YES. GET THE LEAST SIGNIFIGANT 16 BITS.
+(1)    C21E : C3 00 01                   addd    #1               ; ADD 1.
+(1)    C221 : ED 02                      std     2,x              ; SAVE RESULT.
+(1)    C223 : A6 01                      ldaa    1,x              ; PROPIGATE THROUGH.
+(1)    C225 : 89 00                      adca    #0
+(1)    C227 : A7 01                      staa    1,x
+(1)    C229 : 24 09                      bcc     UMULT4           ; IF CARRY CLEAR ALL IS OK.
+(1)    C22B : 66 01                      ror     1,x              ; IF NOT OVERFLOW. ROTATE CARRY INTO P.P.
+(1)    C22D : 66 02                      ror     2,x
+(1)    C22F : 66 03                      ror     3,x
+(1)    C231 : 7C 00 40                   inc     FPACC1EX         ; UP THE EXPONENT.
+(1)    C234 : 31                 UMULT4: ins                      ; TAKE COUNTER OFF STACK.
+(1)    C235 : 38                         pulx                     ; GET M.S. 16 BITS OF PARTIAL PRODUCT.
+(1)    C236 : DF 41                      stx     FPACC1MN         ; PUT IT IN FPACC1.
+(1)    C238 : 32                         pula                     ; GET L.S. 8 BITS OF PARTIAL PRODUCT.
+(1)    C239 : 97 43                      staa    FPACC1MN+2       ; PUT IT IN FPACC1.
+(1)    C23B : 39                         rts                      ; RETURN.
+(1)    C23C :                    ;
+(1)    C23C :                    ;
+(1)    C23C :                    ;
+(1)    C23C :                    ;         TTL    FLTADD
+(1)    C23C :                    ;*****************************************************************************
+(1)    C23C :                    ;                                                                            *
+(1)    C23C :                    ;                       FLOATING POINT ADDITION                              *
+(1)    C23C :                    ;                                                                            *
+(1)    C23C :                    ;       This subroutine performs floating point addition of the two numbers  *
+(1)    C23C :                    ;       in FPACC1 and FPACC2.  The result of the addition is placed in       *
+(1)    C23C :                    ;       FPACC1 while FPACC2 remains unchanged.  This subroutine performs     *
+(1)    C23C :                    ;       full signed addition so either number may be of the same or opposite *
+(1)    C23C :                    ;       sign.                                                                *
+(1)    C23C :                    ;                          WORSE CASE = 1030 CYCLES = 515 uS @ 2MHz          *
+(1)    C23C :                    ;                                                                            *
+(1)    C23C :                    ;*****************************************************************************
+(1)    C23C :                    ;
+(1)    C23C :                    ;
+(1)    C23C : =C23C              FLTADD: equ     *
+(1)    C23C : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2.
+(1)    C23F : CE 00 45                   ldx     #FPACC2EX        ; POINT TO FPACC2
+(1)    C242 : BD C1 80                   jsr     CHCK0            ; IS IT ZERO?
+(1)    C245 : 26 05                      bne     FLTADD1          ; NO. GO CHECK FOR 0 IN FPACC1.
+(1)    C247 : 0C                 FLTADD6: clc                     ; NO ERRORS.
+(1)    C248 : BD C8 43           FLTADD10: jsr   PULFPAC2         ; RESTORE FPACC2.
+(1)    C24B : 39                         rts                      ; ANSWER IN FPACC1. RETURN.
+(1)    C24C : CE 00 40           FLTADD1: ldx    #FPACC1EX        ; POINT TO FPACC1.
+(1)    C24F : BD C1 80                   jsr     CHCK0            ; IS IT ZERO?
+(1)    C252 : 26 0E                      bne     FLTADD2          ; NO. GO ADD THE NUMBER.
+(1)    C254 : DC 45              FLTADD4: ldd    FPACC2EX         ; ANSWER IS IN FPACC2. MOVE IT INTO FPACC1.
+(1)    C256 : DD 40                      std     FPACC1EX
+(1)    C258 : DC 47                      ldd     FPACC2MN+1       ; MOVE LOWER 16 BITS OF MANTISSA.
+(1)    C25A : DD 42                      std     FPACC1MN+1
+(1)    C25C : 96 49                      ldaa    MANTSGN2         ; MOVE FPACC2 MANTISSA SIGN INTO FPACC1.
+(1)    C25E : 97 44                      staa    MANTSGN1
+(1)    C260 : 20 E5                      bra     FLTADD6          ; RETURN.
+(1)    C262 : 96 40              FLTADD2: ldaa   FPACC1EX         ; GET FPACC1 EXPONENT.
+(1)    C264 : 91 45                      cmpa    FPACC2EX         ; ARE THE EXPONENTS THE SAME?
+(1)    C266 : 27 23                      beq     FLTADD7          ; YES. GO ADD THE MANTISSA'S.
+(1)    C268 : 90 45                      suba    FPACC2EX         ; NO. FPACC1EX-FPACC2EX. IS FPACC1 > FPACC2?
+(1)    C26A : 2A 0F                      bpl     FLTADD3          ; YES. GO CHECK RANGE.
+(1)    C26C : 40                         nega                     ; NO. FPACC1 < FPACC2. MAKE DIFFERENCE POSITIVE.
+(1)    C26D : 81 17                      cmpa    #23              ; ARE THE NUMBERS WITHIN RANGE?
+(1)    C26F : 22 E3                      bhi     FLTADD4          ; NO. FPACC2 IS LARGER. GO MOVE IT INTO FPACC1.
+(1)    C271 : 16                         tab                      ; PUT DIFFERENCE IN B.
+(1)    C272 : DB 40                      addb    FPACC1EX         ; CORRECT FPACC1 EXPONENT.
+(1)    C274 : D7 40                      stab    FPACC1EX         ; SAVE THE RESULT.
+(1)    C276 : CE 00 41                   ldx     #FPACC1MN        ; POINT TO FPACC1 MANTISSA.
+(1)    C279 : 20 07                      bra     FLTADD5          ; GO DENORMALIZE FPACC1 FOR THE ADD.
+(1)    C27B : 81 17              FLTADD3: cmpa   #23              ; FPACC1 > FPACC2. ARE THE NUMBERS WITHIN RANGE?
+(1)    C27D : 22 C8                      bhi     FLTADD6          ; NO. ANSWER ALREADY IN FPACC1. JUST RETURN.
+(1)    C27F : CE 00 46                   ldx     #FPACC2MN        ; POINT TO THE MANTISSA TO DENORMALIZE.
+(1)    C282 : 64 00              FLTADD5: lsr    0,x              ; SHIFT THE FIRST BYTE OF THE MANTISSA.
+(1)    C284 : 66 01                      ror     1,x              ; THE SECOND.
+(1)    C286 : 66 02                      ror     2,x              ; AND THE THIRD.
+(1)    C288 : 4A                         deca                     ; DONE YET?
+(1)    C289 : 26 F7                      bne     FLTADD5          ; NO. KEEP SHIFTING.
+(1)    C28B : 96 44              FLTADD7: ldaa   MANTSGN1         ; GET FPACC1 MANTISSA SIGN.
+(1)    C28D : 91 49                      cmpa    MANTSGN2         ; ARE THE SIGNS THE SAME?
+(1)    C28F : 27 4B                      beq     FLTADD11         ; YES. JUST GO ADD THE TWO MANTISSAS.
+(1)    C291 : 7D 00 44                   tst     MANTSGN1         ; NO. IS FPACC1 THE NEGATIVE NUMBER?
+(1)    C294 : 2A 14                      bpl     FLTADD8          ; NO. GO DO FPACC1-FPACC2.
+(1)    C296 : DE 46                      ldx     FPACC2MN         ; YES. EXCHANGE FPACC1 & FPACC2 BEFORE THE SUB.
+(1)    C298 : 3C                         pshx                     ; SAVE IT.
+(1)    C299 : DE 41                      ldx     FPACC1MN         ; GET PART OF FPACC1.
+(1)    C29B : DF 46                      stx     FPACC2MN         ; PUT IT IN FPACC2.
+(1)    C29D : 38                         pulx                     ; GET SAVED PORTION OF FPACC2
+(1)    C29E : DF 41                      stx     FPACC1MN         ; PUT IT IN FPACC1.
+(1)    C2A0 : DE 48                      ldx     FPACC2MN+2       ; GET LOWER 8 BITS & SIGN OF FPACC2.
+(1)    C2A2 : 3C                         pshx                     ; SAVE IT.
+(1)    C2A3 : DE 43                      ldx     FPACC1MN+2       ; GET LOWER 8 BITS & SIGN OF FPACC1.
+(1)    C2A5 : DF 48                      stx     FPACC2MN+2       ; PUT IT IN FPACC2.
+(1)    C2A7 : 38                         pulx                     ; GET SAVED PART OF FPACC2.
+(1)    C2A8 : DF 43                      stx     FPACC1MN+2       ; PUT IT IN FPACC1.
+(1)    C2AA : DC 42              FLTADD8: ldd    FPACC1MN+1       ; GET LOWER 16 BITS OF FPACC1.
+(1)    C2AC : 93 47                      subd    FPACC2MN+1       ; SUBTRACT LOWER 16 BITS OF FPACC2.
+(1)    C2AE : DD 42                      std     FPACC1MN+1       ; SAVE RESULT.
+(1)    C2B0 : 96 41                      ldaa    FPACC1MN         ; GET HIGH 8 BITS OF FPACC1 MANTISSA.
+(1)    C2B2 : 92 46                      sbca    FPACC2MN         ; SUBTRACT HIGH 8 BITS OF FPACC2.
+(1)    C2B4 : 97 41                      staa    FPACC1MN         ; SAVE THE RESULT. IS THE RESULT NEGATIVE?
+(1)    C2B6 : 24 16                      bcc     FLTADD9          ; NO. GO NORMALIZE THE RESULT.
+(1)    C2B8 : 96 41                      ldaa    FPACC1MN         ; YES. NEGATE THE MANTISSA.
+(1)    C2BA : 43                         coma
+(1)    C2BB : 36                         psha                     ; SAVE THE RESULT.
+(1)    C2BC : DC 42                      ldd     FPACC1MN+1       ; GET LOWER 16 BITS.
+(1)    C2BE : 53                         comb                     ; FORM THE ONE'S COMPLEMENT.
+(1)    C2BF : 43                         coma
+(1)    C2C0 : C3 00 01                   addd    #1               ; FORM THE TWO'S COMPLEMENT.
+(1)    C2C3 : DD 42                      std     FPACC1MN+1       ; SAVE THE RESULT.
+(1)    C2C5 : 32                         pula                     ; GET UPPER 8 BITS BACK.
+(1)    C2C6 : 89 00                      adca    #0               ; ADD IN POSSIBLE CARRY.
+(1)    C2C8 : 97 41                      staa    FPACC1MN         ; SAVE RESULT.
+(1)    C2CA : 86 FF                      ldaa    #$FF             ; SHOW THAT FPACC1 IS NEGATIVE.
+(1)    C2CC : 97 44                      staa    MANTSGN1
+(1)    C2CE : BD C1 61           FLTADD9: jsr    FPNORM           ; GO NORMALIZE THE RESULT.
+(1)    C2D1 : 24 06                      bcc     FLTADD12         ; EVERYTHING'S OK SO RETURN.
+(1)    C2D3 : 86 03                      ldaa    #UNFERR          ; UNDERFLOW OCCURED DURING NORMALIZATION.
+(1)    C2D5 : 0D                         sec                      ; FLAG ERROR.
+(1)    C2D6 : 7E C2 48                   jmp     FLTADD10         ; RETURN.
+(1)    C2D9 : 7E C2 47           FLTADD12: jmp   FLTADD6          ; CAN'T BRANCH THAT FAR FROM HERE.
+(1)    C2DC :                    ;
+(1)    C2DC : DC 42              FLTADD11: ldd   FPACC1MN+1       ; GET LOWER 16 BITS OF FPACC1.
+(1)    C2DE : D3 47                      addd    FPACC2MN+1       ; ADD IT TO THE LOWER 16 BITS OF FPACC2.
+(1)    C2E0 : DD 42                      std     FPACC1MN+1       ; SAVE RESULT IN FPACC1.
+(1)    C2E2 : 96 41                      ldaa    FPACC1MN         ; GET UPPER 8 BITS OF FPACC1.
+(1)    C2E4 : 99 46                      adca    FPACC2MN         ; ADD IT (WITH CARRY) TO UPPER 8 BITS OF FPACC2.
+(1)    C2E6 : 97 41                      staa    FPACC1MN         ; SAVE THE RESULT.
+(1)    C2E8 : 24 EF                      bcc     FLTADD12         ; NO OVERFLOW SO JUST RETURN.
+(1)    C2EA : 76 00 41                   ror     FPACC1MN         ; PUT THE CARRY INTO THE MANTISSA.
+(1)    C2ED : 76 00 42                   ror     FPACC1MN+1       ; PROPIGATE THROUGH MANTISSA.
+(1)    C2F0 : 76 00 43                   ror     FPACC1MN+2
+(1)    C2F3 : 7C 00 40                   inc     FPACC1EX         ; UP THE MANTISSA BY 1.
+(1)    C2F6 : 26 E1                      bne     FLTADD12         ; EVERYTHING'S OK JUST RETURN.
+(1)    C2F8 : 86 02                      ldaa    #OVFERR          ; RESULT WAS TOO LARGE. OVERFLOW.
+(1)    C2FA : 0D                         sec                      ; FLAG ERROR.
+(1)    C2FB : 7E C2 48                   jmp     FLTADD10         ; RETURN.
+(1)    C2FE :                    ;
+(1)    C2FE :                    ;
+(1)    C2FE :                    ;
+(1)    C2FE :                    ;         TTL    FLTSUB
+(1)    C2FE :                    ;*****************************************************************************
+(1)    C2FE :                    ;                                                                            *
+(1)    C2FE :                    ;                     FLOATING POINT SUBTRACT SUBROUTINE                     *
+(1)    C2FE :                    ;                                                                            *
+(1)    C2FE :                    ;       This subroutine performs floating point subtraction ( FPACC1-FPACC2) *
+(1)    C2FE :                    ;       by inverting the sign of FPACC2 and then calling FLTADD since        *
+(1)    C2FE :                    ;       FLTADD performs complete signed addition.  Upon returning from       *
+(1)    C2FE :                    ;       FLTADD the sign of FPACC2 is again inverted to leave it unchanged    *
+(1)    C2FE :                    ;       from its original value.                                             *
+(1)    C2FE :                    ;                                                                            *
+(1)    C2FE :                    ;                          WORSE CASE = 1062 CYCLES = 531 uS @ 2MHz          *
+(1)    C2FE :                    ;                                                                            *
+(1)    C2FE :                    ;*****************************************************************************
+(1)    C2FE :                    ;
+(1)    C2FE :                    ;
+(1)    C2FE : =C2FE              FLTSUB: equ     *
+(1)    C2FE : 8D 03                      bsr     FLTSUB1          ; INVERT SIGN.
+(1)    C300 : BD C2 3C                   jsr     FLTADD           ; GO DO FLOATING POINT ADD.
+(1)    C303 : 96 49              FLTSUB1: ldaa   MANTSGN2         ; GET FPACC2 MANTISSA SIGN.
+(1)    C305 : 88 FF                      eora    #$FF             ; INVERT THE SIGN.
+(1)    C307 : 97 49                      staa    MANTSGN2         ; PUT BACK.
+(1)    C309 : 39                         rts                      ; RETURN.
+(1)    C30A :                    ;
+(1)    C30A :                    ;
+(1)    C30A :                    ;
+(1)    C30A :                    ;         TTL    FLTDIV
+(1)    C30A :                    ;*****************************************************************************
+(1)    C30A :                    ;                                                                            *
+(1)    C30A :                    ;                         FLOATING POINT DIVIDE                              *
+(1)    C30A :                    ;                                                                            *
+(1)    C30A :                    ;        This subroutine performs signed floating point divide. The          *
+(1)    C30A :                    ;        operation performed is FPACC1/FPACC2.  The divisor (FPACC2) is left *
+(1)    C30A :                    ;        unaltered and the answer is placed in FPACC1.  There are several    *
+(1)    C30A :                    ;        error conditions that can be returned by this routine.  They are:   *
+(1)    C30A :                    ;        a) division by zero.  b) overflow.  c) underflow.  As with all      *
+(1)    C30A :                    ;        other routines, an error is indicated by the carry being set and    *
+(1)    C30A :                    ;        the error code being in the A-reg.                                  *
+(1)    C30A :                    ;                                                                            *
+(1)    C30A :                    ;                          WORSE CASE = 2911 CYCLES = 1455 uS @ 2MHz         *
+(1)    C30A :                    ;                                                                            *
+(1)    C30A :                    ;*****************************************************************************
+(1)    C30A :                    ;
+(1)    C30A :                    ;
+(1)    C30A : =C30A              FLTDIV: equ     *
+(1)    C30A : CE 00 45                   ldx     #FPACC2EX        ; POINT TO FPACC2.
+(1)    C30D : BD C1 80                   jsr     CHCK0            ; IS THE DIVISOR 0?
+(1)    C310 : 26 04                      bne     FLTDIV1          ; NO. GO SEE IF THE DIVIDEND IS ZERO.
+(1)    C312 : 86 04                      ldaa    #DIV0ERR         ; YES. RETURN A DIVIDE BY ZERO ERROR.
+(1)    C314 : 0D                         sec                      ; FLAG ERROR.
+(1)    C315 : 39                         rts                      ; RETURN.
+(1)    C316 : CE 00 40           FLTDIV1: ldx    #FPACC1EX        ; POINT TO FPACC1.
+(1)    C319 : BD C1 80                   jsr     CHCK0            ; IS THE DIVIDEND 0?
+(1)    C31C : 26 02                      bne     FLTDIV2          ; NO. GO PERFORM THE DIVIDE.
+(1)    C31E : 0C                         clc                      ; YES. ANSWER IS ZERO. NO ERRORS.
+(1)    C31F : 39                         rts                      ; RETURN.
+(1)    C320 : BD C8 39           FLTDIV2: jsr    PSHFPAC2         ; SAVE FPACC2.
+(1)    C323 : 96 49                      ldaa    MANTSGN2         ; GET FPACC2 MANTISSA SIGN.
+(1)    C325 : 98 44                      eora    MANTSGN1         ; SET THE SIGN OF THE RESULT.
+(1)    C327 : 97 44                      staa    MANTSGN1         ; SAVE THE RESULT.
+(1)    C329 : CE 00 00                   ldx     #0               ; SET UP WORK SPACE ON THE STACK.
+(1)    C32C : 3C                         pshx
+(1)    C32D : 3C                         pshx
+(1)    C32E : 3C                         pshx
+(1)    C32F : 86 18                      ldaa    #24              ; PUT LOOP COUNT ON STACK.
+(1)    C331 : 36                         psha
+(1)    C332 : 30                         tsx                      ; SET UP POINTER TO WORK SPACE.
+(1)    C333 : DC 41                      ldd     FPACC1MN         ; COMPARE FPACC1 & FPACC2 MANTISSAS.
+(1)    C335 : 1A 93 46                   cpd     FPACC2MN         ; ARE THE UPPER 16 BITS THE SAME?
+(1)    C338 : 26 04                      bne     FLTDIV3          ; NO.
+(1)    C33A : 96 43                      ldaa    FPACC1MN+2       ; YES. COMPARE THE LOWER 8 BITS.
+(1)    C33C : 91 48                      cmpa    FPACC2MN+2
+(1)    C33E : 24 10              FLTDIV3: bhs    FLTDIV4          ; IS FPACC2 MANTISSA > FPACC1 MANTISSA? NO.
+(1)    C340 : 7C 00 45                   inc     FPACC2EX         ; ADD 1 TO THE EXPONENT TO KEEP NUMBER THE SAME.
+(1)    C343 :                    ;                            DID OVERFLOW OCCUR?
+(1)    C343 : 26 19                      bne     FLTDIV14         ; NO. GO SHIFT THE MANTISSA RIGHT 1 BIT.
+(1)    C345 : 86 02              FLTDIV8: ldaa   #OVFERR          ; YES. GET ERROR CODE.
+(1)    C347 : 0D                         sec                      ; FLAG ERROR.
+(1)    C348 : 38                 FLTDIV6: pulx                    ; REMOVE WORKSPACE FROM STACK.
+(1)    C349 : 38                         pulx
+(1)    C34A : 38                         pulx
+(1)    C34B : 31                         ins
+(1)    C34C : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2.
+(1)    C34F : 39                         rts                      ; RETURN.
+(1)    C350 : DC 42              FLTDIV4: ldd    FPACC1MN+1       ; DO AN INITIAL SUBTRACT IF DIVIDEND MANTISSA IS
+(1)    C352 : 93 47                      subd    FPACC2MN+1       ; GREATER THAN DIVISOR MANTISSA.
+(1)    C354 : DD 42                      std     FPACC1MN+1
+(1)    C356 : 96 41                      ldaa    FPACC1MN
+(1)    C358 : 92 46                      sbca    FPACC2MN
+(1)    C35A : 97 41                      staa    FPACC1MN
+(1)    C35C : 6A 00                      dec     0,x              ; SUBTRACT 1 FROM THE LOOP COUNT.
+(1)    C35E : 74 00 46           FLTDIV14: lsr   FPACC2MN         ; SHIFT THE DIVISOR TO THE RIGHT 1 BIT.
+(1)    C361 : 76 00 47                   ror     FPACC2MN+1
+(1)    C364 : 76 00 48                   ror     FPACC2MN+2
+(1)    C367 : 96 40                      ldaa    FPACC1EX         ; GET FPACC1 EXPONENT.
+(1)    C369 : D6 45                      ldab    FPACC2EX         ; GET FPACC2 EXPONENT.
+(1)    C36B : 50                         negb                     ; ADD THE TWO'S COMPLEMENT TO SET FLAGS PROPERLY.
+(1)    C36C : 1B                         aba
+(1)    C36D : 2B 06                      bmi     FLTDIV5          ; IF RESULT MINUS CHECK CARRY FOR POSS. OVERFLOW.
+(1)    C36F : 25 06                      bcs     FLTDIV7          ; IF PLUS & CARRY SET ALL IS OK.
+(1)    C371 : 86 03                      ldaa    #UNFERR          ; IF NOT, UNDERFLOW ERROR.
+(1)    C373 : 20 D3                      bra     FLTDIV6          ; RETURN WITH ERROR.
+(1)    C375 : 25 CE              FLTDIV5: bcs    FLTDIV8          ; IF MINUS & CARRY SET OVERFLOW ERROR.
+(1)    C377 : 8B 81              FLTDIV7: adda   #$81             ; ADD BACK BIAS+1 (THE '1' COMPENSATES FOR ALGOR.)
+(1)    C379 : 97 40                      staa    FPACC1EX         ; SAVE RESULT.
+(1)    C37B : DC 41              FLTDIV9: ldd    FPACC1MN         ; SAVE DIVIDEND IN CASE SUBTRACTION DOESN'T GO.
+(1)    C37D : ED 04                      std     4,x
+(1)    C37F : 96 43                      ldaa    FPACC1MN+2
+(1)    C381 : A7 06                      staa    6,x
+(1)    C383 : DC 42                      ldd     FPACC1MN+1       ; GET LOWER 16 BITS FOR SUBTRACTION.
+(1)    C385 : 93 47                      subd    FPACC2MN+1
+(1)    C387 : DD 42                      std     FPACC1MN+1       ; SAVE RESULT.
+(1)    C389 : 96 41                      ldaa    FPACC1MN         ; GET HIGH 8 BITS.
+(1)    C38B : 92 46                      sbca    FPACC2MN
+(1)    C38D : 97 41                      staa    FPACC1MN
+(1)    C38F : 2A 08                      bpl     FLTDIV10         ; SUBTRACTION WENT OK. GO DO SHIFTS.
+(1)    C391 : EC 04                      ldd     4,x              ; RESTORE OLD DIVIDEND.
+(1)    C393 : DD 41                      std     FPACC1MN
+(1)    C395 : A6 06                      ldaa    6,x
+(1)    C397 : 97 43                      staa    FPACC1MN+2
+(1)    C399 : 69 03              FLTDIV10: rol   3,x              ; ROTATE CARRY INTO QUOTIENT.
+(1)    C39B : 69 02                      rol     2,x
+(1)    C39D : 69 01                      rol     1,x
+(1)    C39F : 78 00 43                   lsl     FPACC1MN+2       ; SHIFT DIVIDEND TO LEFT FOR NEXT SUBTRACT.
+(1)    C3A2 : 79 00 42                   rol     FPACC1MN+1
+(1)    C3A5 : 79 00 41                   rol     FPACC1MN
+(1)    C3A8 : 6A 00                      dec     0,x              ; DONE YET?
+(1)    C3AA : 26 CF                      bne     FLTDIV9          ; NO. KEEP GOING.
+(1)    C3AC : 63 01                      com     1,x              ; RESULT MUST BE COMPLEMENTED.
+(1)    C3AE : 63 02                      com     2,x
+(1)    C3B0 : 63 03                      com     3,x
+(1)    C3B2 : DC 42                      ldd     FPACC1MN+1       ; DO 1 MORE SUBTRACT FOR ROUNDING.
+(1)    C3B4 : 93 47                      subd    FPACC2MN+1       ; ( DON'T NEED TO SAVE THE RESULT. )
+(1)    C3B6 : 96 41                      ldaa    FPACC1MN
+(1)    C3B8 : 92 46                      sbca    FPACC2MN         ; ( NO NEED TO SAVE THE RESULT. )
+(1)    C3BA : EC 02                      ldd     2,x              ; GET LOW 16 BITS.
+(1)    C3BC : 24 03                      bcc     FLTDIV11         ; IF IT DIDNT GO RESULT OK AS IS.
+(1)    C3BE : 0C                         clc                      ; CLEAR THE CARRY.
+(1)    C3BF : 20 03                      bra     FLTDIV13         ; GO SAVE THE NUMBER.
+(1)    C3C1 : C3 00 01           FLTDIV11: addd  #1               ; ROUND UP BY 1.
+(1)    C3C4 : DD 42              FLTDIV13: std   FPACC1MN+1       ; PUT IT IN FPACC1.
+(1)    C3C6 : A6 01                      ldaa    1,x              ; GET HIGH 8 BITS.
+(1)    C3C8 : 89 00                      adca    #0
+(1)    C3CA : 97 41                      staa    FPACC1MN         ; SAVE RESULT.
+(1)    C3CC : 24 09                      bcc     FLTDIV12         ; IF CARRY CLEAR ANSWER OK.
+(1)    C3CE : 76 00 41                   ror     FPACC1MN         ; IF NOT OVERFLOW. ROTATE CARRY IN.
+(1)    C3D1 : 76 00 42                   ror     FPACC1MN+1
+(1)    C3D4 : 76 00 43                   ror     FPACC1MN+2
+(1)    C3D7 : 0C                 FLTDIV12: clc                    ; NO ERRORS.
+(1)    C3D8 : 7E C3 48                   jmp     FLTDIV6          ; RETURN.
+(1)    C3DB :                    ;
+(1)    C3DB :                    ;
+(1)    C3DB :                    ;
+(1)    C3DB :                    ;         TTL    FLTASC
+(1)    C3DB :                    ;*****************************************************************************
+(1)    C3DB :                    ;                                                                            *
+(1)    C3DB :                    ;                FLOATING POINT TO ASCII CONVERSION SUBROUTINE               *
+(1)    C3DB :                    ;                                                                            *
+(1)    C3DB :                    ;        This subroutine performs floating point to ASCII conversion of      *
+(1)    C3DB :                    ;        the number in FPACC1.  The ascii string is placed in a buffer       *
+(1)    C3DB :                    ;        pointed to by the X index register.  The buffer must be at least    *
+(1)    C3DB :                    ;        14 bytes long to contain the ASCII conversion.  The resulting       *
+(1)    C3DB :                    ;        ASCII string is terminated by a zero (0) byte.  Upon exit the       *
+(1)    C3DB :                    ;        X Index register will be pointing to the first character of the     *
+(1)    C3DB :                    ;        string.  FPACC1 and FPACC2 will remain unchanged.                   *
+(1)    C3DB :                    ;                                                                            *
+(1)    C3DB :                    ;*****************************************************************************
+(1)    C3DB :                    ;
+(1)    C3DB :                    ;
+(1)    C3DB : =C3DB              FLTASC: equ     *
+(1)    C3DB : 3C                         pshx                     ; SAVE THE POINTER TO THE STRING BUFFER.
+(1)    C3DC : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1.
+(1)    C3DF : BD C1 80                   jsr     CHCK0            ; IS FPACC1 0?
+(1)    C3E2 : 26 07                      bne     FLTASC1          ; NO. GO CONVERT THE NUMBER.
+(1)    C3E4 : 38                         pulx                     ; RESTORE POINTER.
+(1)    C3E5 : CC 30 00                   ldd     #$3000           ; GET ASCII CHARACTER + TERMINATING BYTE.
+(1)    C3E8 : ED 00                      std     0,x              ; PUT IT IN THE BUFFER.
+(1)    C3EA : 39                         rts                      ; RETURN.
+(1)    C3EB : DE 40              FLTASC1: ldx    FPACC1EX         ; SAVE FPACC1.
+(1)    C3ED : 3C                         pshx
+(1)    C3EE : DE 42                      ldx     FPACC1MN+1
+(1)    C3F0 : 3C                         pshx
+(1)    C3F1 : 96 44                      ldaa    MANTSGN1
+(1)    C3F3 : 36                         psha
+(1)    C3F4 : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2.
+(1)    C3F7 : CE 00 00                   ldx     #0
+(1)    C3FA : 3C                         pshx                     ; ALLOCATE LOCALS.
+(1)    C3FB : 3C                         pshx
+(1)    C3FC : 3C                         pshx                     ; SAVE SPACE FOR STRING BUFFER POINTER.
+(1)    C3FD : 18 30                      tsy                      ; POINT TO LOCALS.
+(1)    C3FF : CD EE 0F                   ldx     15,y             ; GET POINTER FROM STACK.
+(1)    C402 : 86 20                      ldaa    #$20             ; PUT A SPACE IN THE BUFFER IF NUMBER NOT NEGATIVE.
+(1)    C404 : 7D 00 44                   tst     MANTSGN1         ; IS IT NEGATIVE?
+(1)    C407 : 27 05                      beq     FLTASC2          ; NO. GO PUT SPACE.
+(1)    C409 : 7F 00 44                   clr     MANTSGN1         ; MAKE NUMBER POSITIVE FOR REST OF CONVERSION.
+(1)    C40C : 86 2D                      ldaa    #'-'             ; YES. PUT MINUS SIGN IN BUFFER.
+(1)    C40E : A7 00              FLTASC2: staa   0,x
+(1)    C410 : 08                         inx                      ; POINT TO NEXT LOCATION.
+(1)    C411 : CD EF 00                   stx     0,y              ; SAVE POINTER.
+(1)    C414 : CE C5 45           FLTASC5: ldx    #N9999999        ; POINT TO CONSTANT 9999999.
+(1)    C417 : BD C8 66                   jsr     GETFPAC2         ; GET INTO FPACC2.
+(1)    C41A : BD C5 4D                   jsr     FLTCMP           ; COMPARE THE NUMBERS. IS FPACC1 > 9999999?
+(1)    C41D : 22 19                      bhi     FLTASC3          ; YES. GO DIVIDE FPACC1 BY 10.
+(1)    C41F : CE C5 41                   ldx     #P9999999        ; POINT TO CONSTANT 999999.9
+(1)    C422 : BD C8 66                   jsr     GETFPAC2         ; MOVE IT INTO FPACC2.
+(1)    C425 : BD C5 4D                   jsr     FLTCMP           ; COMPARE NUMBERS. IS FPACC1 > 999999.9?
+(1)    C428 : 22 16                      bhi     FLTASC4          ; YES. GO CONTINUE THE CONVERSION.
+(1)    C42A : 18 6A 02                   dec     2,y              ; DECREMENT THE MULT./DIV. COUNT.
+(1)    C42D : CE C1 8F                   ldx     #CONST10         ; NO. MULTIPLY BY 10. POINT TO CONSTANT.
+(1)    C430 : BD C8 66           FLTASC6: jsr    GETFPAC2         ; MOVE IT INTO FPACC2.
+(1)    C433 : BD C1 93                   jsr     FLTMUL
+(1)    C436 : 20 DC                      bra     FLTASC5          ; GO DO COMPARE AGAIN.
+(1)    C438 : 18 6C 02           FLTASC3: inc    2,y              ; INCREMENT THE MULT./DIV. COUNT.
+(1)    C43B : CE C1 8B                   ldx     #CONSTP1         ; POINT TO CONSTANT ".1".
+(1)    C43E : 20 F0                      bra     FLTASC6          ; GO DIVIDE FPACC1 BY 10.
+(1)    C440 : CE C5 49           FLTASC4: ldx    #CONSTP5         ; POINT TO CONSTANT OF ".5".
+(1)    C443 : BD C8 66                   jsr     GETFPAC2         ; MOVE IT INTO FPACC2.
+(1)    C446 : BD C2 3C                   jsr     FLTADD           ; ADD .5 TO NUMBER IN FPACC1 TO ROUND IT.
+(1)    C449 : D6 40                      ldab    FPACC1EX         ; GET FPACC1 EXPONENT.
+(1)    C44B : C0 81                      subb    #$81             ; TAKE OUT BIAS +1.
+(1)    C44D : 50                         negb                     ; MAKE IT NEGATIVE.
+(1)    C44E : CB 17                      addb    #23              ; ADD IN THE NUMBER OF MANTISSA BITS -1.
+(1)    C450 : 20 0A                      bra     FLTASC17         ; GO CHECK TO SEE IF WE NEED TO SHIFT AT ALL.
+(1)    C452 : 74 00 41           FLTASC7: lsr    FPACC1MN         ; SHIFT MANTISSA TO THE RIGHT BY THE RESULT (MAKE
+(1)    C455 : 76 00 42                   ror     FPACC1MN+1       ; THE NUMBER AN INTEGER).
+(1)    C458 : 76 00 43                   ror     FPACC1MN+2
+(1)    C45B : 5A                         decb                     ; DONE SHIFTING?
+(1)    C45C : 26 F4              FLTASC17: bne   FLTASC7          ; NO. KEEP GOING.
+(1)    C45E : 86 01                      ldaa    #1               ; GET INITIAL VALUE OF "DIGITS AFTER D.P." COUNT.
+(1)    C460 : 18 A7 03                   staa    3,y              ; INITIALIZE IT.
+(1)    C463 : 18 A6 02                   ldaa    2,y              ; GET DECIMAL EXPONENT.
+(1)    C466 : 8B 08                      adda    #8               ; ADD THE NUMBER OF DECIMAL +1 TO THE EXPONENT.
+(1)    C468 :                    ;                            WAS THE ORIGINAL NUMBER > 9999999?
+(1)    C468 : 2B 0A                      bmi     FLTASC8          ; YES. MUST BE REPRESENTED IN SCIENTIFIC NOTATION.
+(1)    C46A : 81 08                      cmpa    #8               ; WAS THE ORIGINAL NUMBER < 1?
+(1)    C46C : 24 06                      bhs     FLTASC8          ; YES. MUST BE REPRESENTED IN SCIENTIFIC NOTATION.
+(1)    C46E : 4A                         deca                     ; NO. NUMBER CAN BE REPRESENTED IN 7 DIGITS.
+(1)    C46F : 18 A7 03                   staa    3,y              ; MAKE THE DECIMAL EXPONENT THE DIGIT COUNT BEFORE
+(1)    C472 :                    ;                            THE DECIMAL POINT.
+(1)    C472 : 86 02                      ldaa    #2               ; SETUP TO ZERO THE DECIMAL EXPONENT.
+(1)    C474 : 80 02              FLTASC8: suba   #2               ; SUBTRACT 2 FROM THE DECIMAL EXPONENT.
+(1)    C476 : 18 A7 02                   staa    2,y              ; SAVE THE DECIMAL EXPONENT.
+(1)    C479 : 18 6D 03                   tst     3,y              ; DOES THE NUMBER HAVE AN INTEGER PART? (EXP. >0)
+(1)    C47C : 2E 15                      bgt     FLTASC9          ; YES. GO PUT IT OUT.9
+(1)    C47E : 86 2E                      ldaa    #'.'             ; NO. GET DECIMAL POINT.
+(1)    C480 : CD EE 00                   ldx     0,y              ; GET POINTER TO BUFFER.
+(1)    C483 : A7 00                      staa    0,x              ; PUT THE DECIMAL POINT IN THE BUFFER.
+(1)    C485 : 08                         inx                      ; POINT TO NEXT BUFFER LOCATION.
+(1)    C486 : 18 6D 03                   tst     3,y              ; IS THE DIGIT COUNT TILL EXPONENT =0?
+(1)    C489 : 27 05                      beq     FLTASC18         ; NO. NUMBER IS <.1
+(1)    C48B : 86 30                      ldaa    #'0'             ; YES. FORMAT NUMBER AS .0XXXXXXX
+(1)    C48D : A7 00                      staa    0,x              ; PUT THE 0 IN THE BUFFER.
+(1)    C48F : 08                         inx                      ; POINT TO THE NEXT LOCATION.
+(1)    C490 : CD EF 00           FLTASC18: stx   0,y              ; SAVE NEW POINTER VALUE.
+(1)    C493 : CE C5 2C           FLTASC9: ldx    #DECDIG          ; POINT TO THE TABLE OF DECIMAL DIGITS.
+(1)    C496 : 86 07                      ldaa    #7               ; INITIALIZE THE THE NUMBER OF DIGITS COUNT.
+(1)    C498 : 18 A7 05                   staa    5,y
+(1)    C49B : 18 6F 04           FLTASC10: clr   4,y              ; CLEAR THE DECIMAL DIGIT ACCUMULATOR.
+(1)    C49E : DC 42              FLTASC11: ldd   FPACC1MN+1       ; GET LOWER 16 BITS OF MANTISSA.
+(1)    C4A0 : A3 01                      subd    1,x              ; SUBTRACT LOWER 16 BITS OF CONSTANT.
+(1)    C4A2 : DD 42                      std     FPACC1MN+1       ; SAVE RESULT.
+(1)    C4A4 : 96 41                      ldaa    FPACC1MN         ; GET UPPER 8 BITS.
+(1)    C4A6 : A2 00                      sbca    0,x              ; SUBTRACT UPPER 8 BITS.
+(1)    C4A8 : 97 41                      staa    FPACC1MN         ; SAVE RESULT. UNDERFLOW?
+(1)    C4AA : 25 05                      bcs     FLTASC12         ; YES. GO ADD DECIMAL NUMBER BACK IN.
+(1)    C4AC : 18 6C 04                   inc     4,y              ; ADD 1 TO DECIMAL NUMBER.
+(1)    C4AF : 20 ED                      bra     FLTASC11         ; TRY ANOTHER SUBTRACTION.
+(1)    C4B1 : DC 42              FLTASC12: ldd   FPACC1MN+1       ; GET FPACC1 MANTISSA LOW 16 BITS.
+(1)    C4B3 : E3 01                      addd    1,x              ; ADD LOW 16 BITS BACK IN.
+(1)    C4B5 : DD 42                      std     FPACC1MN+1       ; SAVE THE RESULT.
+(1)    C4B7 : 96 41                      ldaa    FPACC1MN         ; GET HIGH 8 BITS.
+(1)    C4B9 : A9 00                      adca    0,x              ; ADD IN HIGH 8 BITS OF CONSTANT.
+(1)    C4BB : 97 41                      staa    FPACC1MN         ; SAVE RESULT.
+(1)    C4BD : 18 A6 04                   ldaa    4,y              ; GET DIGIT.
+(1)    C4C0 : 8B 30                      adda    #$30             ; MAKE IT ASCII.
+(1)    C4C2 : 3C                         pshx                     ; SAVE POINTER TO CONSTANTS.
+(1)    C4C3 : CD EE 00                   ldx     0,y              ; GET POINTER TO BUFFER.
+(1)    C4C6 : A7 00                      staa    0,x              ; PUT DIGIT IN BUFFER.
+(1)    C4C8 : 08                         inx                      ; POINT TO NEXT BUFFER LOCATION.
+(1)    C4C9 : 18 6A 03                   dec     3,y              ; SHOULD WE PUT A DECIMAL POINT IN THE BUFFER YET?
+(1)    C4CC : 26 05                      bne     FLTASC16         ; NO. CONTINUE THE CONVERSION.
+(1)    C4CE : 86 2E                      ldaa    #'.'             ; YES. GET DECIMAL POINT.
+(1)    C4D0 : A7 00                      staa    0,x              ; PUT IT IN THE BUFFER.
+(1)    C4D2 : 08                         inx                      ; POINT TO THE NEXT BUFFER LOCATION.
+(1)    C4D3 : CD EF 00           FLTASC16: stx   0,y              ; SAVE UPDATED POINTER.
+(1)    C4D6 : 38                         pulx                     ; RESTORE POINTER TO CONSTANTS.
+(1)    C4D7 : 08                         inx                      ; POINT TO NEXT CONSTANT.
+(1)    C4D8 : 08                         inx
+(1)    C4D9 : 08                         inx
+(1)    C4DA : 18 6A 05                   dec     5,y              ; DONE YET?
+(1)    C4DD : 26 BC                      bne     FLTASC10         ; NO. CONTINUE CONVERSION OF "MANTISSA".
+(1)    C4DF : CD EE 00                   ldx     0,y              ; YES. POINT TO BUFFER STRING BUFFER.
+(1)    C4E2 : 09                 FLTASC13: dex                    ; POINT TO LAST CHARACTER PUT IN THE BUFFER.
+(1)    C4E3 : A6 00                      ldaa    0,x              ; GET IT.
+(1)    C4E5 : 81 30                      cmpa    #$30             ; WAS IT AN ASCII 0?
+(1)    C4E7 : 27 F9                      beq     FLTASC13         ; YES. REMOVE TRAILING ZEROS.
+(1)    C4E9 : 08                         inx                      ; POINT TO NEXT AVAILABLE LOCATION IN BUFFER.
+(1)    C4EA : 18 E6 02                   ldab    2,y              ; DO WE NEED TO PUT OUT AN EXPONENT?
+(1)    C4ED : 27 2A                      beq     FLTASC15         ; NO. WE'RE DONE.
+(1)    C4EF : 86 45                      ldaa    #'E'             ; YES. PUT AN 'E' IN THE BUFFER.
+(1)    C4F1 : A7 00                      staa    0,x
+(1)    C4F3 : 08                         inx                      ; POINT TO NEXT BUFFER LOCATION.
+(1)    C4F4 : 86 2B                      ldaa    #'+'             ; ASSUME EXPONENT IS POSITIVE.
+(1)    C4F6 : A7 00                      staa    0,x              ; PUT PLUS SIGN IN THE BUFFER.
+(1)    C4F8 : 5D                         tstb                     ; IS IT REALLY MINUS?
+(1)    C4F9 : 2A 05                      bpl     FLTASC14         ; NO. IS'S OK AS IS.
+(1)    C4FB : 50                         negb                     ; YES. MAKE IT POSITIVE.
+(1)    C4FC : 86 2D                      ldaa    #'-'             ; PUT THE MINUS SIGN IN THE BUFFER.
+(1)    C4FE : A7 00                      staa    0,x
+(1)    C500 : 08                 FLTASC14: inx                    ; POINT TO NEXT BUFFER LOCATION.
+(1)    C501 : CD EF 00                   stx     0,y              ; SAVE POINTER TO STRING BUFFER.
+(1)    C504 : 4F                         clra                     ; SET UP FOR DIVIDE.
+(1)    C505 : CE 00 0A                   ldx     #10              ; DIVIDE DECIMAL EXPONENT BY 10.
+(1)    C508 : 02                         idiv
+(1)    C509 : 37                         pshb                     ; SAVE REMAINDER.
+(1)    C50A : 8F                         xgdx                     ; PUT QUOTIENT IN D.
+(1)    C50B : CB 30                      addb    #$30             ; MAKE IT ASCII.
+(1)    C50D : CD EE 00                   ldx     0,y              ; GET POINTER.
+(1)    C510 : E7 00                      stab    0,x              ; PUT NUMBER IN BUFFER.
+(1)    C512 : 08                         inx                      ; POINT TO NEXT LOCATION.
+(1)    C513 : 33                         pulb                     ; GET SECOND DIGIT.
+(1)    C514 : CB 30                      addb    #$30             ; MAKE IT ASCII.
+(1)    C516 : E7 00                      stab    0,x              ; PUT IT IN THE BUFFER.
+(1)    C518 : 08                         inx                      ; POINT TO NEXT LOCATION.
+(1)    C519 : 6F 00              FLTASC15: clr   0,x              ; TERMINATE STRING WITH A ZERO BYTE.
+(1)    C51B : 38                         pulx                     ; CLEAR LOCALS FROM STACK.
+(1)    C51C : 38                         pulx
+(1)    C51D : 38                         pulx
+(1)    C51E : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2.
+(1)    C521 : 32                         pula
+(1)    C522 : 97 44                      staa    MANTSGN1
+(1)    C524 : 38                         pulx                     ; RESTORE FPACC1.
+(1)    C525 : DF 42                      stx     FPACC1MN+1
+(1)    C527 : 38                         pulx
+(1)    C528 : DF 40                      stx     FPACC1EX
+(1)    C52A : 38                         pulx                     ; POINT TO THE START OF THE ASCII STRING.
+(1)    C52B : 39                         rts                      ; RETURN.
+(1)    C52C :                    ;
+(1)    C52C :                    ;
+(1)    C52C : =C52C              DECDIG: equ     *
+(1)    C52C : 0F 42 40                   fcb     $0F,$42,$40      ; DECIMAL 1,000,000
+(1)    C52F : 01 86 A0                   fcb     $01,$86,$A0      ; DECIMAL   100,000
+(1)    C532 : 00 27 10                   fcb     $00,$27,$10      ; DECIMAL    10,000
+(1)    C535 : 00 03 E8                   fcb     $00,$03,$E8      ; DECIMAL     1,000
+(1)    C538 : 00 00 64                   fcb     $00,$00,$64      ; DECIMAL       100
+(1)    C53B : 00 00 0A                   fcb     $00,$00,$0A      ; DECIMAL        10
+(1)    C53E : 00 00 01                   fcb     $00,$00,$01      ; DECIMAL         1
+(1)    C541 :                    ;
+(1)    C541 :                    ;
+(1)    C541 : =C541              P9999999: equ   *                ; CONSTANT 999999.9
+(1)    C541 : 94 74 23 FE                fcb     $94,$74,$23,$FE
+(1)    C545 :                    ;
+(1)    C545 : =C545              N9999999: equ   *                ; CONSTANT 9999999.
+(1)    C545 : 98 18 96 7F                fcb     $98,$18,$96,$7F
+(1)    C549 :                    ;
+(1)    C549 : =C549              CONSTP5: equ    *                ; CONSTANT .5
+(1)    C549 : 80 00 00 00                fcb     $80,$00,$00,$00
+(1)    C54D :                    ;
+(1)    C54D :                    ;
+(1)    C54D : =C54D              FLTCMP: equ     *
+(1)    C54D : 7D 00 44                   tst     MANTSGN1         ; IS FPACC1 NEGATIVE?
+(1)    C550 : 2A 12                      bpl     FLTCMP2          ; NO. CONTINUE WITH COMPARE.
+(1)    C552 : 7D 00 49                   tst     MANTSGN2         ; IS FPACC2 NEGATIVE?
+(1)    C555 : 2A 0D                      bpl     FLTCMP2          ; NO. CONTINUE WITH COMPARE.
+(1)    C557 : DC 45                      ldd     FPACC2EX         ; YES. BOTH ARE NEGATIVE SO COMPARE MUST BE DONE
+(1)    C559 : 1A 93 40                   cpd     FPACC1EX         ; BACKWARDS. ARE THEY EQUAL SO FAR?
+(1)    C55C : 26 05                      bne     FLTCMP1          ; NO. RETURN WITH CONDITION CODES SET.
+(1)    C55E : DC 47                      ldd     FPACC2MN+1       ; YES. COMPARE LOWER 16 BITS OF MANTISSAS.
+(1)    C560 : 1A 93 42                   cpd     FPACC1MN+1
+(1)    C563 : 39                 FLTCMP1: rts                     ; RETURN WITH CONDITION CODES SET.
+(1)    C564 : 96 44              FLTCMP2: ldaa   MANTSGN1         ; GET FPACC1 MANTISSA SIGN.
+(1)    C566 : 91 49                      cmpa    MANTSGN2         ; BOTH POSITIVE?
+(1)    C568 : 26 F9                      bne     FLTCMP1          ; NO. RETURN WITH CONDITION CODES SET.
+(1)    C56A : DC 40                      ldd     FPACC1EX         ; GET FPACC1 EXPONENT & UPPER 8 BITS OF MANTISSA.
+(1)    C56C : 1A 93 45                   cpd     FPACC2EX         ; SAME AS FPACC2?
+(1)    C56F : 26 F2                      bne     FLTCMP1          ; NO. RETURN WITH CONDITION CODES SET.
+(1)    C571 : DC 42                      ldd     FPACC1MN+1       ; GET FPACC1 LOWER 16 BITS OF MANTISSA.
+(1)    C573 : 1A 93 47                   cpd     FPACC2MN+1       ; COMPARE WITH FPACC2 LOWER 16 BITS OF MANTISSA.
+(1)    C576 : 39                         rts                      ; RETURN WITH CONDITION CODES SET.
+(1)    C577 :                    ;
+(1)    C577 :                    ;
+(1)    C577 :                    ;
+(1)    C577 :                    ;         TTL    INT2FLT
+(1)    C577 :                    ;*****************************************************************************
+(1)    C577 :                    ;                                                                            *
+(1)    C577 :                    ;                     UNSIGNED INTEGER TO FLOATING POINT                     *
+(1)    C577 :                    ;                                                                            *
+(1)    C577 :                    ;        This subroutine performs "unsigned" integer to floating point       *
+(1)    C577 :                    ;        conversion of a 16 bit word.  The 16 bit integer must be in the     *
+(1)    C577 :                    ;        lower 16 bits of FPACC1 mantissa.  The resulting floating point     *
+(1)    C577 :                    ;        number is returned in FPACC1.                                       *
+(1)    C577 :                    ;                                                                            *
+(1)    C577 :                    ;*****************************************************************************
+(1)    C577 :                    ;
+(1)    C577 :                    ;
+(1)    C577 : =C577              UINT2FLT: equ   *
+(1)    C577 : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1.
+(1)    C57A : BD C1 80                   jsr     CHCK0            ; IS IT ALREADY 0?
+(1)    C57D : 26 01                      bne     UINTFLT1         ; NO. GO CONVERT.
+(1)    C57F : 39                         rts                      ; YES. JUST RETURN.
+(1)    C580 : 86 98              UINTFLT1: ldaa  #$98             ; GET BIAS + NUMBER OF BITS IN MANTISSA.
+(1)    C582 : 97 40                      staa    FPACC1EX         ; INITIALIZE THE EXPONENT.
+(1)    C584 : BD C1 61                   jsr     FPNORM           ; GO MAKE IT A NORMALIZED FLOATING POINT VALUE.
+(1)    C587 : 0C                         clc                      ; NO ERRORS.
+(1)    C588 : 39                         rts                      ; RETURN.
+(1)    C589 :                    ;
+(1)    C589 :                    ;
+(1)    C589 :                    ;
+(1)    C589 :                    ;*****************************************************************************
+(1)    C589 :                    ;                                                                            *
+(1)    C589 :                    ;                      SIGNED INTEGER TO FLOATING POINT                      *
+(1)    C589 :                    ;                                                                            *
+(1)    C589 :                    ;        This routine works just like the unsigned integer to floating       *
+(1)    C589 :                    ;        point routine except the the 16 bit integer in the FPACC1           *
+(1)    C589 :                    ;        mantissa is considered to be in two's complement format.  This      *
+(1)    C589 :                    ;        will return a floating point number in the range -32768 to +32767.  *
+(1)    C589 :                    ;                                                                            *
+(1)    C589 :                    ;*****************************************************************************
+(1)    C589 :                    ;
+(1)    C589 :                    ;
+(1)    C589 : =C589              SINT2FLT: equ   *
+(1)    C589 : DC 42                      ldd     FPACC1MN+1       ; GET THE LOWER 16 BITS OF FPACC1 MANTISSA.
+(1)    C58B : 36                         psha                     ; SAVE SIGN OF NUMBER.
+(1)    C58C : 2A 07                      bpl     SINTFLT1         ; IF POSITIVE JUST GO CONVERT.
+(1)    C58E : 43                         coma                     ; MAKE POSITIVE.
+(1)    C58F : 53                         comb
+(1)    C590 : C3 00 01                   addd    #1               ; TWO'S COMPLEMENT.
+(1)    C593 : DD 42                      std     FPACC1MN+1       ; PUT IT BACK IN FPACC1 MANTISSA.
+(1)    C595 : 8D E0              SINTFLT1: bsr   UINT2FLT         ; GO CONVERT.
+(1)    C597 : 32                         pula                     ; GET SIGN OF ORIGINAL INTEGER.
+(1)    C598 : C6 FF                      ldab    #$FF             ; GET "MINUS SIGN".
+(1)    C59A : 4D                         tsta                     ; WAS THE NUMBER NEGATIVE?
+(1)    C59B : 2A 02                      bpl     SINTFLT2         ; NO. RETURN.
+(1)    C59D : D7 44                      stab    MANTSGN1         ; YES. SET FPACC1 SIGN BYTE.
+(1)    C59F : 0C                 SINTFLT2: clc                    ; NO ERRORS.
+(1)    C5A0 : 39                         rts                      ; RETURN.
+(1)    C5A1 :                    ;
+(1)    C5A1 :                    ;
+(1)    C5A1 :                    ;
+(1)    C5A1 :                    ;         TTL    FLT2INT
+(1)    C5A1 :                    ;*****************************************************************************
+(1)    C5A1 :                    ;                                                                            *
+(1)    C5A1 :                    ;                   FLOATING POINT TO INTEGER CONVERSION                     *
+(1)    C5A1 :                    ;                                                                            *
+(1)    C5A1 :                    ;        This subroutine will perform "unsigned" floating point to integer   *
+(1)    C5A1 :                    ;        conversion.  The floating point number if positive, will be         *
+(1)    C5A1 :                    ;        converted to an unsigned 16 bit integer ( 0 <= X <= 65535 ).  If    *
+(1)    C5A1 :                    ;        the number is negative it will be converted to a twos complement    *
+(1)    C5A1 :                    ;        16 bit integer.  This type of conversion will allow 16 bit          *
+(1)    C5A1 :                    ;        addresses to be represented as positive numbers when in floating    *
+(1)    C5A1 :                    ;        point format.  Any fractional number part is disguarded             *
+(1)    C5A1 :                    ;                                                                            *
+(1)    C5A1 :                    ;*****************************************************************************
+(1)    C5A1 :                    ;
+(1)    C5A1 :                    ;
+(1)    C5A1 : =C5A1              FLT2INT: equ    *
+(1)    C5A1 : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1.
+(1)    C5A4 : BD C1 80                   jsr     CHCK0            ; IS IT 0?
+(1)    C5A7 : 27 41                      beq     FLT2INT3         ; YES. JUST RETURN.
+(1)    C5A9 : D6 40                      ldab    FPACC1EX         ; GET FPACC1 EXPONENT.
+(1)    C5AB : C1 81                      cmpb    #$81             ; IS THERE AN INTEGER PART?
+(1)    C5AD : 25 34                      blo     FLT2INT2         ; NO. GO PUT A 0 IN FPACC1.
+(1)    C5AF : 7D 00 44                   tst     MANTSGN1         ; IS THE NUMBER NEGATIVE?
+(1)    C5B2 : 2B 16                      bmi     FLT2INT1         ; YES. GO CONVERT NEGATIVE NUMBER.
+(1)    C5B4 : C1 90                      cmpb    #$90             ; IS THE NUMBER TOO LARGE TO BE MADE AN INTEGER?
+(1)    C5B6 : 22 27                      bhi     FLT2INT4         ; YES. RETURN WITH AN ERROR.
+(1)    C5B8 : C0 98                      subb    #$98             ; SUBTRACT THE BIAS PLUS THE NUMBER OF BITS.
+(1)    C5BA : 74 00 41           FLT2INT5: lsr   FPACC1MN         ; MAKE THE NUMBER AN INTEGER.
+(1)    C5BD : 76 00 42                   ror     FPACC1MN+1
+(1)    C5C0 : 76 00 43                   ror     FPACC1MN+2
+(1)    C5C3 : 5C                         incb                     ; DONE SHIFTING?
+(1)    C5C4 : 26 F4                      bne     FLT2INT5         ; NO. KEEP GOING.
+(1)    C5C6 : 7F 00 40                   clr     FPACC1EX         ; ZERO THE EXPONENT (ALSO CLEARS THE CARRY).
+(1)    C5C9 : 39                         rts
+(1)    C5CA : C1 8F              FLT2INT1: cmpb  #$8F             ; IS THE NUMBER TOO SMALL TO BE MADE AN INTEGER?
+(1)    C5CC : 22 11                      bhi     FLT2INT4         ; YES. RETURN ERROR.
+(1)    C5CE : C0 98                      subb    #$98             ; SUBTRACT BIAS PLUS NUMBER OF BITS.
+(1)    C5D0 : 8D E8                      bsr     FLT2INT5         ; GO DO SHIFT.
+(1)    C5D2 : DC 42                      ldd     FPACC1MN+1       ; GET RESULTING INTEGER.
+(1)    C5D4 : 43                         coma                     ; MAKE IT NEGATIVE.
+(1)    C5D5 : 53                         comb
+(1)    C5D6 : C3 00 01                   addd    #1               ; TWO'S COMPLEMENT.
+(1)    C5D9 : DD 42                      std     FPACC1MN+1       ; SAVE RESULT.
+(1)    C5DB : 7F 00 44                   clr     MANTSGN1         ; CLEAR MANTISSA SIGN. (ALSO CLEARS THE CARRY)
+(1)    C5DE : 39                         rts                      ; RETURN.
+(1)    C5DF : 86 05              FLT2INT4: ldaa  #TOLGSMER        ; NUMBER TOO LARGE OR TOO SMALL TO CONVERT TO INT.
+(1)    C5E1 : 0D                         sec                      ; FLAG ERROR.
+(1)    C5E2 : 39                         rts                      ; RETURN.
+(1)    C5E3 : CC 00 00           FLT2INT2: ldd   #0
+(1)    C5E6 : DD 40                      std     FPACC1EX         ; ZERO FPACC1.
+(1)    C5E8 : DD 42                      std     FPACC1MN+1       ; (ALSO CLEARS THE CARRY)
+(1)    C5EA : 39                 FLT2INT3: rts                    ; RETURN.
+(1)    C5EB :                    ;
+(1)    C5EB :                    ;
+(1)    C5EB :                    ;
+(1)    C5EB :                    ;         TTL    FLTSQR
+(1)    C5EB :                    ;*****************************************************************************
+(1)    C5EB :                    ;                                                                            *
+(1)    C5EB :                    ;                         SQUARE ROOT SUBROUTINE                             *
+(1)    C5EB :                    ;                                                                            *
+(1)    C5EB :                    ;        This routine is used to calculate the square root of the floating   *
+(1)    C5EB :                    ;        point number in FPACC1.  If the number in FPACC1 is negative an     *
+(1)    C5EB :                    ;        error is returned.                                                  *
+(1)    C5EB :                    ;                                                                            *
+(1)    C5EB :                    ;                          WORSE CASE = 16354 CYCLES = 8177 uS @ 2MHz        *
+(1)    C5EB :                    ;                                                                            *
+(1)    C5EB :                    ;*****************************************************************************
+(1)    C5EB :                    ;
+(1)    C5EB :                    ;
+(1)    C5EB : =C5EB              FLTSQR: equ     *
+(1)    C5EB : CE 00 40                   ldx     #FPACC1EX        ; POINT TO FPACC1.
+(1)    C5EE : BD C1 80                   jsr     CHCK0            ; IS IT ZERO?
+(1)    C5F1 : 26 01                      bne     FLTSQR1          ; NO. CHECK FOR NEGATIVE.
+(1)    C5F3 : 39                         rts                      ; YES. RETURN.
+(1)    C5F4 : 7D 00 44           FLTSQR1: tst    MANTSGN1         ; IS THE NUMBER NEGATIVE?
+(1)    C5F7 : 2A 04                      bpl     FLTSQR2          ; NO. GO TAKE ITS SQUARE ROOT.
+(1)    C5F9 : 86 06                      ldaa    #NSQRTERR        ; YES. ERROR.
+(1)    C5FB : 0D                         sec                      ; FLAG ERROR.
+(1)    C5FC : 39                         rts                      ; RETURN.
+(1)    C5FD : BD C8 39           FLTSQR2: jsr    PSHFPAC2         ; SAVE FPACC2.
+(1)    C600 : 86 04                      ldaa    #4               ; GET ITERATION LOOP COUNT.
+(1)    C602 : 36                         psha                     ; SAVE IT ON THE STACK.
+(1)    C603 : DE 42                      ldx     FPACC1MN+1       ; SAVE INITIAL NUMBER.
+(1)    C605 : 3C                         pshx
+(1)    C606 : DE 40                      ldx     FPACC1EX
+(1)    C608 : 3C                         pshx
+(1)    C609 : 18 30                      tsy                      ; POINT TO IT.
+(1)    C60B : 8D 39                      bsr     TFR1TO2          ; TRANSFER FPACC1 TO FPACC2.
+(1)    C60D : 96 45                      ldaa    FPACC2EX         ; GET FPACC1 EXPONENT.
+(1)    C60F : 80 80                      suba    #$80             ; REMOVE BIAS FROM EXPONENT.
+(1)    C611 : 4C                         inca                     ; COMPENSATE FOR ODD EXPONENTS (GIVES CLOSER GUESS)
+(1)    C612 : 2A 03                      bpl     FLTSQR3          ; IF NUMBER >1 DIVIDE EXPONENT BY 2 & ADD BIAS.
+(1)    C614 : 44                         lsra                     ; IF <1 JUST DIVIDE IT BY 2.
+(1)    C615 : 20 03                      bra     FLTSQR4          ; GO CALCULATE THE SQUARE ROOT.
+(1)    C617 : 44                 FLTSQR3: lsra                    ; DIVIDE EXPONENT BY 2.
+(1)    C618 : 8B 80                      adda    #$80             ; ADD BIAS BACK IN.
+(1)    C61A : 97 45              FLTSQR4: staa   FPACC2EX         ; SAVE EXPONENT/2.
+(1)    C61C : BD C3 0A           FLTSQR5: jsr    FLTDIV           ; DIVIDE THE ORIGINAL NUMBER BY THE GUESS.
+(1)    C61F : BD C2 3C                   jsr     FLTADD           ; ADD THE "GUESS" TO THE QUOTIENT.
+(1)    C622 : 7A 00 40                   dec     FPACC1EX         ; DIVIDE THE RESULT BY 2 TO PRODUCE A NEW GUESS.
+(1)    C625 : 8D 1F                      bsr     TFR1TO2          ; PUT THE NEW GUESS INTO FPACC2.
+(1)    C627 : 18 EC 00                   ldd     0,y              ; GET THE ORIGINAL NUMBER.
+(1)    C62A : DD 40                      std     FPACC1EX         ; PUT IT BACK IN FPACC1.
+(1)    C62C : 18 EC 02                   ldd     2,y              ; GET MANTISSA LOWER 16 BITS.
+(1)    C62F : DD 42                      std     FPACC1MN+1
+(1)    C631 : 18 6A 04                   dec     4,y              ; BEEN THROUGH THE LOOP 4 TIMES?
+(1)    C634 : 26 E6                      bne     FLTSQR5          ; NO. KEEP GOING.
+(1)    C636 : DC 45                      ldd     FPACC2EX         ; THE FINAL GUESS IS THE ANSWER.
+(1)    C638 : DD 40                      std     FPACC1EX         ; PUT IT IN FPACC1.
+(1)    C63A : DC 47                      ldd     FPACC2MN+1
+(1)    C63C : DD 42                      std     FPACC1MN+1
+(1)    C63E : 38                         pulx                     ; GET RID OF ORIGINAL NUMBER.
+(1)    C63F : 38                         pulx
+(1)    C640 : 31                         ins                      ; GET RID OF LOOP COUNT VARIABLE.
+(1)    C641 : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2.
+(1)    C644 : 0C                         clc                      ; NO ERRORS.
+(1)    C645 : 39                         rts
+(1)    C646 :                    ;
+(1)    C646 :                    ;
+(1)    C646 : =C646              TFR1TO2: equ    *
+(1)    C646 : DC 40                      ldd     FPACC1EX         ; GET FPACC1 EXPONENT & HIGH 8 BIT OF MANTISSA.
+(1)    C648 : DD 45                      std     FPACC2EX         ; PUT IT IN FPACC2.
+(1)    C64A : DC 42                      ldd     FPACC1MN+1       ; GET FPACC1 LOW 16 BITS OF MANTISSA.
+(1)    C64C : DD 47                      std     FPACC2MN+1       ; PUT IT IN FPACC2.
+(1)    C64E : 96 44                      ldaa    MANTSGN1         ; TRANSFER THE SIGN.
+(1)    C650 : 97 49                      staa    MANTSGN2
+(1)    C652 : 39                         rts                      ; RETURN.
+(1)    C653 :                    ;
+(1)    C653 :                    ;
+(1)    C653 :                    ;
+(1)    C653 :                    ;         TTL    FLTSIN
+(1)    C653 :                    ;*****************************************************************************
+(1)    C653 :                    ;                                                                            *
+(1)    C653 :                    ;                        FLOATING POINT SINE                                 *
+(1)    C653 :                    ;                                                                            *
+(1)    C653 :                    ;*****************************************************************************
+(1)    C653 :                    ;
+(1)    C653 :                    ;
+(1)    C653 : =C653              FLTSIN: equ     *
+(1)    C653 : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2 ON THE STACK.
+(1)    C656 : BD C7 59                   jsr     ANGRED           ; GO REDUCE THE ANGLE TO BETWEEN +/-PI.
+(1)    C659 : 37                         pshb                     ; SAVE THE QUAD COUNT.
+(1)    C65A : 36                         psha                     ; SAVE THE SINE/COSINE FLAG.
+(1)    C65B : BD C8 13                   jsr     DEG2RAD          ; CONVERT DEGREES TO RADIANS.
+(1)    C65E : 32                         pula                     ; RESTORE THE SINE/COSINE FLAG.
+(1)    C65F : BD C6 8F           FLTSIN1: jsr    SINCOS           ; GO GET THE SINE OF THE ANGLE.
+(1)    C662 : 32                         pula                     ; RESTORE THE QUAD COUNT.
+(1)    C663 : 81 02                      cmpa    #2               ; WAS THE ANGLE IN QUADS 1 OR 2?
+(1)    C665 : 23 03                      bls     FLTSIN2          ; YES. SIGN OF THE ANSWER IS OK.
+(1)    C667 : 73 00 44                   com     MANTSGN1         ; NO. SINE IN QUADS 3 & 4 IS NEGATIVE.
+(1)    C66A : 0C                 FLTSIN2: clc                     ; SHOW NO ERRORS.
+(1)    C66B : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2
+(1)    C66E : 39                         rts                      ; RETURN.
+(1)    C66F :                    ;
+(1)    C66F :                    ;
+(1)    C66F :                    ;
+(1)    C66F :                    ;        TTL    FLTCOS
+(1)    C66F :                    ;*****************************************************************************
+(1)    C66F :                    ;                                                                            *
+(1)    C66F :                    ;                        FLOATING POINT COSINE                               *
+(1)    C66F :                    ;                                                                            *
+(1)    C66F :                    ;*****************************************************************************
+(1)    C66F :                    ;
+(1)    C66F :                    ;
+(1)    C66F : =C66F              FLTCOS: equ     *
+(1)    C66F : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2 ON THE STACK.
+(1)    C672 : BD C7 59                   jsr     ANGRED           ; GO REDUCE THE ANGLE TO BETWEEN +/-PI.
+(1)    C675 : 37                         pshb                     ; SAVE THE QUAD COUNT.
+(1)    C676 : 36                         psha                     ; SAVE THE SINE/COSINE FLAG.
+(1)    C677 : BD C8 13                   jsr     DEG2RAD          ; CONVERT TO RADIANS.
+(1)    C67A : 32                         pula                     ; RESTORE THE SINE/COSINE FLAG.
+(1)    C67B : 88 01                      eora    #$01             ; COMPLIMENT 90'S COPMLIMENT FLAG FOR COSINE.
+(1)    C67D : BD C6 8F                   jsr     SINCOS           ; GO GET THE COSINE OF THE ANGLE.
+(1)    C680 : 32                         pula                     ; RESTORE THE QUAD COUNT.
+(1)    C681 : 81 01                      cmpa    #1               ; WAS THE ORIGINAL ANGLE IN QUAD 1?
+(1)    C683 : 27 07                      beq     FLTCOS1          ; YES. SIGN IS OK.
+(1)    C685 : 81 04                      cmpa    #4               ; WAS IT IN QUAD 4?
+(1)    C687 : 27 03                      beq     FLTCOS1          ; YES. SIGN IS OK.
+(1)    C689 : 73 00 44                   com     MANTSGN1         ; NO. COSINE IS NEGATIVE IN QUADS 2 & 3.
+(1)    C68C : 7E C6 6A           FLTCOS1: jmp    FLTSIN2          ; FLAG NO ERRORS, RESTORE FPACC2, & RETURN.
+(1)    C68F :                    ;
+(1)    C68F :                    ;
+(1)    C68F :                    ;
+(1)    C68F :                    ;         TTL    SINCOS
+(1)    C68F :                    ;*****************************************************************************
+(1)    C68F :                    ;                                                                            *
+(1)    C68F :                    ;                  FLOATING POINT SINE AND COSINE SUBROUTINE                 *
+(1)    C68F :                    ;                                                                            *
+(1)    C68F :                    ;*****************************************************************************
+(1)    C68F :                    ;
+(1)    C68F :                    ;
+(1)    C68F : =C68F              SINCOS: equ     *
+(1)    C68F : 36                         psha                     ; SAVE SINE/COSINE FLAG ON STACK.
+(1)    C690 : DE 42                      ldx     FPACC1MN+1       ; SAVE THE VALUE OF THE ANGLE.
+(1)    C692 : 3C                         pshx
+(1)    C693 : DE 40                      ldx     FPACC1EX
+(1)    C695 : 3C                         pshx
+(1)    C696 : 96 44                      ldaa    MANTSGN1
+(1)    C698 : 36                         psha
+(1)    C699 : CE C7 C3                   ldx     #SINFACT         ; POINT TO THE FACTORIAL TABLE.
+(1)    C69C : 3C                         pshx                     ; SAVE POINTER TO THE SINE FACTORIAL TABLE.
+(1)    C69D : 3C                         pshx                     ; JUST ALLOCATE ANOTHER LOCAL (VALUE NOT IMPORTANT)
+(1)    C69E : 86 04                      ldaa    #$4              ; GET INITIAL LOOP COUNT.
+(1)    C6A0 : 36                         psha                     ; SAVE AS LOCAL ON STACK
+(1)    C6A1 : 18 30                      tsy                      ; POINT TO LOCALS.
+(1)    C6A3 : BD C6 46                   jsr     TFR1TO2          ; TRANSFER FPACC1 TO FPACC2.
+(1)    C6A6 : BD C1 93                   jsr     FLTMUL           ; GET X^2 IN FPACC1.
+(1)    C6A9 : 18 6D 0A                   tst     10,y             ; ARE WE DOING THE SINE?
+(1)    C6AC : 27 0B                      beq     SINCOS7          ; YES. GO DO IT.
+(1)    C6AE : CE C7 D3                   ldx     #COSFACT         ; NO. GET POINTER TO COSINE FACTORIAL TABLE.
+(1)    C6B1 : CD EF 01                   stx     1,y              ; SAVE IT.
+(1)    C6B4 : BD C6 46                   jsr     TFR1TO2          ; COPY X^2 INTO FPACC2.
+(1)    C6B7 : 20 06                      bra     SINCOS4          ; GENERATE EVEN POWERS OF "X" FOR COSINE.
+(1)    C6B9 : BD C7 AA           SINCOS7: jsr    EXG1AND2         ; PUT X^2 IN FPACC2 & X IN FPACC1.
+(1)    C6BC : BD C1 93           SINCOS1: jsr    FLTMUL           ; CREATE X^3,5,7,9 OR X^2,4,6,8.
+(1)    C6BF : DE 42              SINCOS4: ldx    FPACC1MN+1       ; SAVE EACH ONE ON THE STACK.
+(1)    C6C1 : 3C                         pshx
+(1)    C6C2 : DE 40                      ldx     FPACC1EX
+(1)    C6C4 : 3C                         pshx
+(1)    C6C5 : 96 44                      ldaa    MANTSGN1
+(1)    C6C7 : 36                         psha                     ; SAVE THE MANTISSA SIGN.
+(1)    C6C8 : 18 6A 00                   dec     0,y              ; HAVE WE GENERATED ALL THE POWERS YET?
+(1)    C6CB : 26 EF                      bne     SINCOS1          ; NO. GO DO SOME MORE.
+(1)    C6CD : 86 04                      ldaa    #$4              ; SET UP LOOP COUNT.
+(1)    C6CF : 18 A7 00                   staa    0,y
+(1)    C6D2 : 30                         tsx                      ; POINT TO POWERS ON THE STACK.
+(1)    C6D3 : CD EF 03           SINCOS2: stx    3,y              ; SAVE THE POINTER.
+(1)    C6D6 : CD EE 01                   ldx     1,y              ; GET THE POINTER TO THE FACTORIAL CONSTANTS.
+(1)    C6D9 : BD C8 66                   jsr     GETFPAC2         ; PUT THE NUMBER IN FPACC2.
+(1)    C6DC : 08                         inx                      ; POINT TO THE NEXT CONSTANT.
+(1)    C6DD : 08                         inx
+(1)    C6DE : 08                         inx
+(1)    C6DF : 08                         inx
+(1)    C6E0 : CD EF 01                   stx     1,y              ; SAVE THE POINTER.
+(1)    C6E3 : CD EE 03                   ldx     3,y              ; GET POINTER TO POWERS.
+(1)    C6E6 : A6 00                      ldaa    0,x              ; GET NUMBER SIGN.
+(1)    C6E8 : 97 44                      staa    MANTSGN1         ; PUT IN FPACC1 MANTISSA SIGN.
+(1)    C6EA : EC 01                      ldd     1,x              ; GET LOWER 16-BITS OF THE MANTISSA.
+(1)    C6EC : DD 40                      std     FPACC1EX         ; PUT IN FPACC1 MANTISSA.
+(1)    C6EE : EC 03                      ldd     3,x              ; GET HIGH 8 BITS OF THE MANTISSA & EXPONENT.
+(1)    C6F0 : DD 42                      std     FPACC1MN+1       ; PUT IT IN FPACC1 EXPONENT & MANTISSA.
+(1)    C6F2 : BD C1 93                   jsr     FLTMUL           ; MULTIPLY THE TWO.
+(1)    C6F5 : CD EE 03                   ldx     3,y              ; GET POINTER TO POWERS BACK.
+(1)    C6F8 : DC 42                      ldd     FPACC1MN+1       ; SAVE RESULT WHERE THE POWER OF X WAS.
+(1)    C6FA : ED 03                      std     3,x
+(1)    C6FC : DC 40                      ldd     FPACC1EX
+(1)    C6FE : ED 01                      std     1,x
+(1)    C700 : 96 44                      ldaa    MANTSGN1         ; SAVE SIGN.
+(1)    C702 : A7 00                      staa    0,x
+(1)    C704 : 08                         inx                      ; POINT TO THE NEXT POWER.
+(1)    C705 : 08                         inx
+(1)    C706 : 08                         inx
+(1)    C707 : 08                         inx
+(1)    C708 : 08                         inx
+(1)    C709 : 18 6A 00                   dec     0,y              ; DONE?
+(1)    C70C : 26 C5                      bne     SINCOS2          ; NO. GO DO ANOTHER MULTIPLICATION.
+(1)    C70E : 86 03                      ldaa    #$3              ; GET LOOP COUNT.
+(1)    C710 : 18 A7 00                   staa    0,y              ; SAVE IT.
+(1)    C713 : CD EE 03           SINCOS3: ldx    3,y              ; POINT TO RESULTS ON THE STACK.
+(1)    C716 : 09                         dex                      ; POINT TO PREVIOUS RESULT.
+(1)    C717 : 09                         dex
+(1)    C718 : 09                         dex
+(1)    C719 : 09                         dex
+(1)    C71A : 09                         dex
+(1)    C71B : CD EF 03                   stx     3,y              ; SAVE THE NEW POINTER.
+(1)    C71E : A6 00                      ldaa    0,x              ; GET NUMBERS SIGN.
+(1)    C720 : 97 49                      staa    MANTSGN2         ; PUT IT IN FPACC2.
+(1)    C722 : EC 01                      ldd     1,x              ; GET LOW 16 BITS OF THE MANTISSA.
+(1)    C724 : DD 45                      std     FPACC2EX         ; PUT IN FPACC2.
+(1)    C726 : EC 03                      ldd     3,x              ; GET HIGH 8 BIT & EXPONENT.
+(1)    C728 : DD 47                      std     FPACC2MN+1       ; PUT IN FPACC2.
+(1)    C72A : BD C2 3C                   jsr     FLTADD           ; GO ADD THE TWO NUMBERS.
+(1)    C72D : 18 6A 00                   dec     0,y              ; DONE?
+(1)    C730 : 26 E1                      bne     SINCOS3          ; NO. GO ADD THE NEXT TERM IN.
+(1)    C732 : 18 6D 0A                   tst     10,y             ; ARE WE DOING THE SINE?
+(1)    C735 : 27 08                      beq     SINCOS5          ; YES. GO PUT THE ORIGINAL ANGLE INTO FPACC2.
+(1)    C737 : CE C7 E3                   ldx     #ONE             ; NO. FOR COSINE PUT THE CONSTANT 1 INTO FPACC2.
+(1)    C73A : BD C8 66                   jsr     GETFPAC2
+(1)    C73D : 20 0F                      bra     SINCOS6          ; GO ADD IT TO THE SUM OF THE TERMS.
+(1)    C73F : 18 A6 05           SINCOS5: ldaa   5,y              ; GET THE VALUE OF THE ORIGINAL ANGLE.
+(1)    C742 : 97 49                      staa    MANTSGN2         ; PUT IT IN FPACC2.
+(1)    C744 : 18 EC 06                   ldd     6,y
+(1)    C747 : DD 45                      std     FPACC2EX
+(1)    C749 : 18 EC 08                   ldd     8,y
+(1)    C74C : DD 47                      std     FPACC2MN+1
+(1)    C74E : BD C2 3C           SINCOS6: jsr    FLTADD           ; GO ADD IT TO THE SUM OF THE TERMS.
+(1)    C751 : 30                         tsx                      ; NOW CLEAN UP THE STACK.
+(1)    C752 : 8F                         xgdx                     ; PUT STACK IN D.
+(1)    C753 : C3 00 1F                   addd    #31              ; CLEAR ALL THE TERMS & TEMPS OFF THE STACK.
+(1)    C756 : 8F                         xgdx
+(1)    C757 : 35                         txs                      ; UPDATE THE STACK POINTER.
+(1)    C758 : 39                         rts                      ; RETURN.
+(1)    C759 :                    ;
+(1)    C759 :                    ;
+(1)    C759 : =C759              ANGRED: equ     *
+(1)    C759 : 4F                         clra                     ; INITIALIZE THE 45'S COMPLIMENT FLAG.
+(1)    C75A : 36                         psha                     ; PUT IT ON THE STACK.
+(1)    C75B : 4C                         inca                     ; INITIALIZE THE QUAD COUNT TO 1.
+(1)    C75C : 36                         psha                     ; PUT IT ON THE STACK.
+(1)    C75D : 18 30                      tsy                      ; POINT TO IT.
+(1)    C75F : CE C7 EB                   ldx     #THREE60         ; POINT TO THE CONSTANT 360.
+(1)    C762 : BD C8 66                   jsr     GETFPAC2         ; GET IT INTO FPACC.
+(1)    C765 : 7D 00 44                   tst     MANTSGN1         ; IS THE INPUT ANGLE NEGATIVE:
+(1)    C768 : 2A 03                      bpl     ANGRED1          ; NO. SKIP THE ADD.
+(1)    C76A : BD C2 3C                   jsr     FLTADD           ; YES. MAKE THE ANGLE POSITIVE BY ADDING 360 DEG.
+(1)    C76D : 7A 00 45           ANGRED1: dec    FPACC2EX         ; MAKE THE CONSTANT IN FPACC2 90 DEGREES.
+(1)    C770 : 7A 00 45                   dec     FPACC2EX
+(1)    C773 : BD C5 4D           ANGRED2: jsr    FLTCMP           ; IS THE ANGLE LESS THAN 90 DEGREES ALREADY?
+(1)    C776 : 23 08                      bls     ANGRED3          ; YES. RETURN WITH QUAD COUNT.
+(1)    C778 : BD C2 FE                   jsr     FLTSUB           ; NO. REDUCE ANGLE BY 90 DEGREES.
+(1)    C77B : 18 6C 00                   inc     0,y              ; INCREMENT THE QUAD COUNT.
+(1)    C77E : 20 F3                      bra     ANGRED2          ; GO SEE IF IT'S LESS THAN 90 NOW.
+(1)    C780 : 18 A6 00           ANGRED3: ldaa   0,y              ; GET THE QUAD COUNT.
+(1)    C783 : 81 01                      cmpa    #1               ; WAS THE ORIGINAL ANGLE IN QUAD 1?
+(1)    C785 : 27 0B                      beq     ANGRED4          ; YES. COMPUTE TRIG FUNCTION AS IS.
+(1)    C787 : 81 03                      cmpa    #3               ; NO. WAS THE ORIGINAL ANGLE IN QUAD 3?
+(1)    C789 : 27 07                      beq     ANGRED4          ; YES. COMPUTE THE TRIG FUNCTION AS IF IN QUAD 1.
+(1)    C78B : 86 FF                      ldaa    #$FF             ; NO. MUST COMPUTE THE TRIG FUNCTION OF THE 90'S
+(1)    C78D : 97 44                      staa    MANTSGN1         ; COMPLIMENT ANGLE.
+(1)    C78F : BD C2 3C                   jsr     FLTADD           ; ADD 90 DEGREES TO THE NEGATED ANGLE.
+(1)    C792 : 7A 00 45           ANGRED4: dec    FPACC2EX         ; MAKE THE ANGLE IN FPACC2 45 DEGREES.
+(1)    C795 : BD C5 4D                   jsr     FLTCMP           ; IS THE ANGLE < 45 DEGREES?
+(1)    C798 : 23 0D                      bls     ANGRED5          ; YES. IT'S OK AS IT IS.
+(1)    C79A : 7C 00 45                   inc     FPACC2EX         ; NO. MUST GET THE 90'S COMPLIMENT.
+(1)    C79D : 86 FF                      ldaa    #$FF             ; MAKE FPACC1 NEGATIVE.
+(1)    C79F : 97 44                      staa    MANTSGN1
+(1)    C7A1 : BD C2 3C                   jsr     FLTADD           ; GET THE 90'S COMPLIMENT.
+(1)    C7A4 : 18 6C 01                   inc     1,y              ; SET THE FLAG.
+(1)    C7A7 : 33                 ANGRED5: pulb                    ; GET THE QUAD COUNT.
+(1)    C7A8 : 32                         pula                     ; GET THE COMPLIMENT FLAG.
+(1)    C7A9 : 39                         rts                      ; RETURN WITH THE QUAD COUNT & COMPLIMENT FLAG.
+(1)    C7AA :                    ;
+(1)    C7AA :                    ;
+(1)    C7AA : =C7AA              EXG1AND2: equ   *
+(1)    C7AA : DC 40                      ldd     FPACC1EX
+(1)    C7AC : DE 45                      ldx     FPACC2EX
+(1)    C7AE : DD 45                      std     FPACC2EX
+(1)    C7B0 : DF 40                      stx     FPACC1EX
+(1)    C7B2 : DC 42                      ldd     FPACC1MN+1
+(1)    C7B4 : DE 47                      ldx     FPACC2MN+1
+(1)    C7B6 : DD 47                      std     FPACC2MN+1
+(1)    C7B8 : DF 42                      stx     FPACC1MN+1
+(1)    C7BA : 96 44                      ldaa    MANTSGN1
+(1)    C7BC : D6 49                      ldab    MANTSGN2
+(1)    C7BE : 97 49                      staa    MANTSGN2
+(1)    C7C0 : D7 44                      stab    MANTSGN1
+(1)    C7C2 : 39                         rts                      ; RETURN.
+(1)    C7C3 :                    ;
+(1)    C7C3 :                    ;
+(1)    C7C3 : =C7C3              SINFACT: equ    *
+(1)    C7C3 : 6E 38 EF 1D                fcb     $6E,$38,$EF,$1D  ; +(1/9!)
+(1)    C7C7 : 74 D0 0D 01                fcb     $74,$D0,$0D,$01  ; -(1/7!)
+(1)    C7CB : 7A 08 88 89                fcb     $7A,$08,$88,$89  ; +(1/5!)
+(1)    C7CF : 7E AA AA AB                fcb     $7E,$AA,$AA,$AB  ; -(1/3!)
+(1)    C7D3 :                    ;
+(1)    C7D3 :                    ;
+(1)    C7D3 : =C7D3              COSFACT: equ    *
+(1)    C7D3 : 71 50 0D 01                fcb     $71,$50,$0D,$01  ; +(1/8!)
+(1)    C7D7 : 77 B6 0B 61                fcb     $77,$B6,$0B,$61  ; -(1/6!)
+(1)    C7DB : 7C 2A AA AB                fcb     $7C,$2A,$AA,$AB  ; +(1/4!)
+(1)    C7DF : 80 80 00 00                fcb     $80,$80,$00,$00  ; -(1/2!)
+(1)    C7E3 :                    ;
+(1)    C7E3 :                    ;
+(1)    C7E3 : 81 00 00 00        ONE:    fcb     $81,$00,$00,$00  ; 1.0
+(1)    C7E7 : 82 49 0F DB        PI:     fcb     $82,$49,$0F,$DB  ; 3.1415927
+(1)    C7EB : 89 34 00 00        THREE60: fcb    $89,$34,$00,$00  ; 360.0
+(1)    C7EF :                    ;
+(1)    C7EF :                    ;
+(1)    C7EF :                    ;
+(1)    C7EF :                    ;         TTL    FLTTAN
+(1)    C7EF :                    ;*****************************************************************************
+(1)    C7EF :                    ;                                                                            *
+(1)    C7EF :                    ;                        FLOATING POINT TANGENT                              *
+(1)    C7EF :                    ;                                                                            *
+(1)    C7EF :                    ;*****************************************************************************
+(1)    C7EF :                    ;
+(1)    C7EF :                    ;
+(1)    C7EF : =C7EF              FLTTAN: equ     *
+(1)    C7EF : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2 ON THE STACK.
+(1)    C7F2 : BD C6 46                   jsr     TFR1TO2          ; PUT A COPY OF THE ANGLE IN FPACC2.
+(1)    C7F5 : BD C6 6F                   jsr     FLTCOS           ; GET COSINE OF THE ANGLE.
+(1)    C7F8 : BD C7 AA                   jsr     EXG1AND2         ; PUT RESULT IN FPACC2 & PUT ANGLE IN FPACC1.
+(1)    C7FB : BD C6 53                   jsr     FLTSIN           ; GET SIN OF THE ANGLE.
+(1)    C7FE : BD C3 0A                   jsr     FLTDIV           ; GET TANGENT OF ANGLE BY DOING SIN/COS.
+(1)    C801 : 24 08                      bcc     FLTTAN1          ; IF CARRY CLEAR, ANSWER OK.
+(1)    C803 : CE C8 0F                   ldx     #MAXNUM          ; TANGENT OF 90 WAS ATTEMPTED. PUT LARGEST
+(1)    C806 : BD C8 50                   jsr     GETFPAC1         ; NUMBER IN FPACC1.
+(1)    C809 : 86 07                      ldaa    #TAN90ERR        ; GET ERROR CODE IN A.
+(1)    C80B : BD C8 43           FLTTAN1: jsr    PULFPAC2         ; RESTORE FPACC2.
+(1)    C80E : 39                         rts                      ; RETURN.
+(1)    C80F :                    ;
+(1)    C80F :                    ;
+(1)    C80F : =C80F              MAXNUM: equ     *
+(1)    C80F : FE 7F FF FF                fcb     $FE,$7F,$FF,$FF  ; LARGEST POSITIVE NUMBER WE CAN HAVE.
+(1)    C813 :                    ;
+(1)    C813 :                    ;
+(1)    C813 :                    ;
+(1)    C813 :                    ;         TTL    TRIGUTIL
+(1)    C813 :                    ;*****************************************************************************
+(1)    C813 :                    ;                                                                            *
+(1)    C813 :                    ;                              TRIG UTILITIES                                *
+(1)    C813 :                    ;                                                                            *
+(1)    C813 :                    ;        The routines "DEG2RAD" and "RAD2DEG" are used to convert angles     *
+(1)    C813 :                    ;        from degrees-to-radians and radians-to-degrees respectively. The    *
+(1)    C813 :                    ;        routine "GETPI" will place the value of PI into FPACC1. This        *
+(1)    C813 :                    ;        routine should be used if the value of PI is needed in calculations *
+(1)    C813 :                    ;        since it is accurate to the full 24-bits of the mantissa.           *
+(1)    C813 :                    ;                                                                            *
+(1)    C813 :                    ;*****************************************************************************
+(1)    C813 :                    ;
+(1)    C813 :                    ;
+(1)    C813 : =C813              DEG2RAD: equ    *
+(1)    C813 : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2.
+(1)    C816 : CE C8 31                   ldx     #PIOV180         ; POINT TO CONVERSION CONSTANT PI/180.
+(1)    C819 : BD C8 66           DEG2RAD1: jsr   GETFPAC2         ; PUT IT INTO FPACC2.
+(1)    C81C : BD C1 93                   jsr     FLTMUL           ; CONVERT DEGREES TO RADIANS.
+(1)    C81F : BD C8 43                   jsr     PULFPAC2         ; RESTORE FPACC2.
+(1)    C822 : 39                         rts                      ; RETURN. (NOTE! DON'T REPLACE THE "JSR/RTS" WITH
+(1)    C823 :                    ;                            A "JMP" IT WILL NOT WORK.)
+(1)    C823 :                    ;
+(1)    C823 :                    ;
+(1)    C823 : =C823              RAD2DEG: equ    *
+(1)    C823 : BD C8 39                   jsr     PSHFPAC2         ; SAVE FPACC2.
+(1)    C826 : CE C8 35                   ldx     #C180OVPI        ; POINT TO CONVERSION CONSTANT 180/PI.
+(1)    C829 : 20 EE                      bra     DEG2RAD1         ; GO DO CONVERSION & RETURN.
+(1)    C82B :                    ;
+(1)    C82B :                    ;
+(1)    C82B : =C82B              GETPI:  equ     *
+(1)    C82B : CE C7 E7                   ldx     #PI              ; POINT TO CONSTANT "PI".
+(1)    C82E : 7E C8 50                   jmp     GETFPAC1         ; PUT IT IN FPACC1 AND RETURN.
+(1)    C831 :                    ;
+(1)    C831 :                    ;
+(1)    C831 : =C831              PIOV180: equ    *
+(1)    C831 : 7B 0E FA 35                fcb     $7B,$0E,$FA,$35
+(1)    C835 :                    ;
+(1)    C835 : =C835              C180OVPI: equ   *
+(1)    C835 : 86 65 2E E1                fcb     $86,$65,$2E,$E1
+(1)    C839 :                    ;
+(1)    C839 :                    ;
+(1)    C839 :                    ;
+(1)    C839 :                    ;         TTL    PSHPULFPAC2
+(1)    C839 :                    ;*****************************************************************************
+(1)    C839 :                    ;                                                                            *
+(1)    C839 :                    ;        The following two subroutines, PSHFPAC2 & PULPFAC2, push FPACC2     *
+(1)    C839 :                    ;        onto and pull FPACC2 off of the hardware stack respectively.        *
+(1)    C839 :                    ;        The number is stored in the "memory format".                        *
+(1)    C839 :                    ;                                                                            *
+(1)    C839 :                    ;*****************************************************************************
+(1)    C839 :                    ;
+(1)    C839 :                    ;
+(1)    C839 : =C839              PSHFPAC2: equ   *
+(1)    C839 : 38                         pulx                     ; GET THE RETURN ADDRESS OFF OF THE STACK.
+(1)    C83A : 3C                         pshx                     ; ALLOCATE FOUR BYTES OF STACK SPACE.
+(1)    C83B : 3C                         pshx
+(1)    C83C : 8F                         xgdx                     ; PUT THE RETURN ADDRESS IN D.
+(1)    C83D : 30                         tsx                      ; POINT TO THE STORAGE AREA.
+(1)    C83E : 37                         pshb                     ; PUT THE RETURN ADDRESS BACK ON THE STACK.
+(1)    C83F : 36                         psha
+(1)    C840 : 7E C8 8C                   jmp     PUTFPAC2         ; GO PUT FPACC2 ON THE STACK & RETURN.
+(1)    C843 :                    ;
+(1)    C843 :                    ;
+(1)    C843 : =C843              PULFPAC2: equ   *
+(1)    C843 : 30                         tsx                      ; POINT TO THE RETURN ADDRESS.
+(1)    C844 : 08                         inx                      ; POINT TO THE SAVED NUMBER.
+(1)    C845 : 08                         inx
+(1)    C846 : BD C8 66                   jsr     GETFPAC2         ; RESTORE FPACC2.
+(1)    C849 : 38                         pulx                     ; GET THE RETURN ADDRESS OFF THE STACK.
+(1)    C84A : 31                         ins                      ; REMOVE THE NUMBER FROM THE STACK.
+(1)    C84B : 31                         ins
+(1)    C84C : 31                         ins
+(1)    C84D : 31                         ins
+(1)    C84E : 6E 00                      jmp     0,x              ; RETURN.
+(1)    C850 :                    ;
+(1)    C850 :                    ;
+(1)    C850 :                    ;
+(1)    C850 :                    ;         TTL    GETFPAC
+(1)    C850 :                    ;*****************************************************************************
+(1)    C850 :                    ;                                                                            *
+(1)    C850 :                    ;                           GETFPACx SUBROUTINE                              *
+(1)    C850 :                    ;                                                                            *
+(1)    C850 :                    ;       The GETFPAC1 and GETFPAC2 subroutines get a floating point number    *
+(1)    C850 :                    ;       stored in memory and put it into either FPACC1 or FPACC2 in a format *
+(1)    C850 :                    ;       that is expected by all the floating point math routines. These      *
+(1)    C850 :                    ;       routines may easily be replaced to convert any binary floating point *
+(1)    C850 :                    ;       format (i.e. IEEE format) to the format required by the math         *
+(1)    C850 :                    ;       routines.  The "memory" format converted by these routines is shown  *
+(1)    C850 :                    ;       below:                                                               *
+(1)    C850 :                    ;                                                                            *
+(1)    C850 :                    ;       31_______24 23 22_____________________0                              *
+(1)    C850 :                    ;        exponent   s         mantissa                                       *
+(1)    C850 :                    ;                                                                            *
+(1)    C850 :                    ;       The exponent is biased by 128 to facilitate floating point           *
+(1)    C850 :                    ;       comparisons.  The sign bit is 0 for positive numbers and 1           *
+(1)    C850 :                    ;       for negative numbers.  The mantissa is stored in hidden bit          *
+(1)    C850 :                    ;       normalized format so that 24 bits of precision can be obtained.      *
+(1)    C850 :                    ;       Since a normalized floating point number always has its most         *
+(1)    C850 :                    ;       significant bit set, we can use the 24th bit to hold the mantissa    *
+(1)    C850 :                    ;       sign.  This allows us to get 24 bits of precision in the mantissa    *
+(1)    C850 :                    ;       and store the entire number in just 4 bytes.  The format required by *
+(1)    C850 :                    ;       the math routines uses a seperate byte for the sign, therfore each   *
+(1)    C850 :                    ;       floating point accumulator requires five bytes.                      *
+(1)    C850 :                    ;                                                                            *
+(1)    C850 :                    ;*****************************************************************************
+(1)    C850 :                    ;
+(1)    C850 :                    ;
+(1)    C850 : =C850              GETFPAC1: equ   *
+(1)    C850 : EC 00                      ldd     0,x              ; GET THE EXPONENT & HIGH BYTE OF THE MANTISSA,
+(1)    C852 : 27 0B                      beq     GETFP12          ; IF NUMBER IS ZERO, SKIP SETTING THE MS BIT.
+(1)    C854 : 7F 00 44                   clr     MANTSGN1         ; SET UP FOR POSITIVE NUMBER.
+(1)    C857 : 5D                         tstb                     ; IS NUMBER NEGATIVE?
+(1)    C858 : 2A 03                      bpl     GETFP11          ; NO. LEAVE SIGN ALONE.
+(1)    C85A : 73 00 44                   com     MANTSGN1         ; YES. SET SIGN TO NEGATIVE.
+(1)    C85D : CA 80              GETFP11: orab   #$80             ; RESTORE MOST SIGNIFICANT BIT IN MANTISSA.
+(1)    C85F : DD 40              GETFP12: std    FPACC1EX         ; PUT IN FPACC1.
+(1)    C861 : EC 02                      ldd     2,x              ; GET LOW 16-BITS OF THE MANTISSA.
+(1)    C863 : DD 42                      std     FPACC1MN+1       ; PUT IN FPACC1.
+(1)    C865 : 39                         rts                      ; RETURN.
+(1)    C866 :                    ;
+(1)    C866 :                    ;
+(1)    C866 : =C866              GETFPAC2: equ   *
+(1)    C866 : EC 00                      ldd     0,x              ; GET THE EXPONENT & HIGH BYTE OF THE MANTISSA,
+(1)    C868 : 27 0B                      beq     GETFP22          ; IF NUMBER IS 0, SKIP SETTING THE MS BIT.
+(1)    C86A : 7F 00 49                   clr     MANTSGN2         ; SET UP FOR POSITIVE NUMBER.
+(1)    C86D : 5D                         tstb                     ; IS NUMBER NEGATIVE?
+(1)    C86E : 2A 03                      bpl     GETFP21          ; NO. LEAVE SIGN ALONE.
+(1)    C870 : 73 00 49                   com     MANTSGN2         ; YES. SET SIGN TO NEGATIVE.
+(1)    C873 : CA 80              GETFP21: orab   #$80             ; RESTORE MOST SIGNIFICANT BIT IN MANTISSA.
+(1)    C875 : DD 45              GETFP22: std    FPACC2EX         ; PUT IN FPACC1.
+(1)    C877 : EC 02                      ldd     2,x              ; GET LOW 16-BITS OF THE MANTISSA.
+(1)    C879 : DD 47                      std     FPACC2MN+1       ; PUT IN FPACC1.
+(1)    C87B : 39                         rts                      ; RETURN.
+(1)    C87C :                    ;
+(1)    C87C :                    ;
+(1)    C87C :                    ;
+(1)    C87C :                    ;         TTL    PUTFPAC
+(1)    C87C :                    ;*****************************************************************************
+(1)    C87C :                    ;                                                                            *
+(1)    C87C :                    ;                        PUTFPACx SUBROUTINE                                 *
+(1)    C87C :                    ;                                                                            *
+(1)    C87C :                    ;       These two subroutines perform to opposite function of GETFPAC1 and   *
+(1)    C87C :                    ;       GETFPAC2. Again, these routines are used to convert from the         *
+(1)    C87C :                    ;       internal format used by the floating point package to a "memory"     *
+(1)    C87C :                    ;       format. See the GETFPAC1 and GETFPAC2, documentation for a           *
+(1)    C87C :                    ;       description of the "memory" format.                                  *
+(1)    C87C :                    ;                                                                            *
+(1)    C87C :                    ;*****************************************************************************
+(1)    C87C :                    ;
+(1)    C87C :                    ;
+(1)    C87C : =C87C              PUTFPAC1: equ   *
+(1)    C87C : DC 40                      ldd     FPACC1EX         ; GET FPACC1 EXPONENT & UPPER 8 BITS OF MANT.
+(1)    C87E : 7D 00 44                   tst     MANTSGN1         ; IS THE NUMBER NEGATIVE?
+(1)    C881 : 2B 02                      bmi     PUTFP11          ; YES.  LEAVE THE M.S. BIT SET.
+(1)    C883 : C4 7F                      andb    #$7F             ; NO.  CLEAR THE M.S. BIT.
+(1)    C885 : ED 00              PUTFP11: std    0,x              ; SAVE IT IN MEMORY
+(1)    C887 : DC 42                      ldd     FPACC1MN+1       ; GET L.S. 16 BITS OF THE MANTISSA.
+(1)    C889 : ED 02                      std     2,x
+(1)    C88B : 39                         rts
+(1)    C88C :                    ;
+(1)    C88C :                    ;
+(1)    C88C : =C88C              PUTFPAC2: equ   *
+(1)    C88C : DC 45                      ldd     FPACC2EX         ; GET FPACC1 EXPONENT & UPPER 8 BITS OF MANT.
+(1)    C88E : 7D 00 49                   tst     MANTSGN2         ; IS THE NUMBER NEGATIVE?
+(1)    C891 : 2B 02                      bmi     PUTFP21          ; YES.  LEAVE THE M.S. BIT SET.
+(1)    C893 : C4 7F                      andb    #$7F             ; NO.  CLEAR THE M.S. BIT.
+(1)    C895 : ED 00              PUTFP21: std    0,x              ; SAVE IT IN MEMORY
+(1)    C897 : DC 47                      ldd     FPACC2MN+1       ; GET L.S. 16 BITS OF THE MANTISSA.
+(1)    C899 : ED 02                      std     2,x
+(1)    C89B : 39                         rts
