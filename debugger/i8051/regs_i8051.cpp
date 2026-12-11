@@ -16,7 +16,21 @@ RegsI8051::RegsI8051(PinsI8051 *pins)
     : _pins(pins), _buffer1(line1), _buffer2(line2) {}
 
 const char *RegsI8051::cpuName() const {
+    if (_is8052)
+        return _pins->isCmos() ? "P80C52" : "P8052";
     return _pins->isCmos() ? "P80C51" : "P8051";
+}
+
+// Timer 2's RCAP2L keeps what is written only on an 8052; the 8051 has
+// no SFR there.
+void RegsI8051::probe8052() {
+    raw_write_internal(RCAP2L, 0x5A);
+    const auto lo = raw_read_internal(RCAP2L);
+    raw_write_internal(RCAP2L, 0xA5);
+    const auto hi = raw_read_internal(RCAP2L);
+    raw_write_internal(RCAP2L, 0);  // its reset value
+    write_internal(ACC, _a);        // the reads went through A
+    _is8052 = lo == 0x5A && hi == 0xA5;
 }
 
 void RegsI8051::print() const {

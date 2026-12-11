@@ -18,6 +18,7 @@ struct RegsI8051 final : Regs {
     void print() const override;
     void save() override;
     void restore() override;
+    void probe8052();
 
     uint32_t nextIp() const override { return _pc; }
     void helpRegisters() const override;
@@ -38,6 +39,8 @@ private:
     static constexpr uint8_t DPH = 0x83;
     static constexpr uint8_t IE = 0xA8;
     static constexpr uint8_t IE_EA = 0x80;
+    static constexpr uint8_t RCAP2L = 0xCA;
+    bool _is8052 = false;
     uint16_t _pc;
     uint16_t _dptr;
     uint8_t _sp;
