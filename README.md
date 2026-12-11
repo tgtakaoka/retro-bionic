@@ -101,7 +101,7 @@ All 62 targets, grouped by vendor and architecture:
 <tr><td>Z8000</td><td>Z8001, Z8002</td></tr>
 <tr><td>Z8</td><td>Z86C91, Z88C00</td></tr>
 <tr><td rowspan="5">Intel</td><td>MCS-48</td><td>P8039 <em>MSM80C39</em></td></tr>
-<tr><td>MCS-51</td><td>P8051 <em>P80C51</em></td></tr>
+<tr><td>MCS-51</td><td>P8051 <em>P80C51, P80C52</em></td></tr>
 <tr><td>MCS-80/85</td><td>P8080, P8085, <em>V30, V20</em> (8080 emulation)</td></tr>
 <tr><td>x86</td><td>P8086 <em>P8088, V30, V20</em>, D8087</td></tr>
 <tr><td>MCS-96</td><td>P8095BH, N8097BH, S80C196KC, S80296SA</td></tr>

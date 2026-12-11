@@ -275,6 +275,7 @@ void PinsI8051::resetCpu() {
     negate_reset();
     Cycles::reset();
     _regs->save();
+    static_cast<RegsI8051 *>(_regs)->probe8052();
 }
 
 // ALE-high oscillator periods taken for idle mode.
