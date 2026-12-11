@@ -30,10 +30,10 @@ A few directories carry real vintage software as well:
 [`samples/mc6809/ASSIST09.S19`](../samples/mc6809/ASSIST09.S19),
 [`samples/mc6809/BASIC9.S19`](../samples/mc6809/BASIC9.S19) and
 [`samples/mc6809/mc6839.inc`](../samples/mc6809/mc6839.inc), Motorola's MC6839
-floating-point ROM converted from its public-domain sources, which `fmandel` calls;
+floating-point ROM converted from its public-domain sources, which `fmandel_mc6839` calls;
 [`samples/hd6309/mc6839_hd6309.inc`](../samples/hd6309/mc6839_hd6309.inc) is it rewritten
-with HD6309 instructions, MULD and DIVQ among them. `make` splits each `fmandel` image in
-two: `fmandel.s19`, the program, and `mc6839.s19` or `mc6839_hd6309.s19`, the ROM at 4000,
+with HD6309 instructions, MULD and DIVQ among them. `make` splits each `fmandel_mc6839`
+image in two: `fmandel_mc6839.s19`, the program, and `mc6839.s19` or `mc6839_hd6309.s19`, the ROM at 4000,
 to load like the chip it came in, after the program;
 [`samples/mc68hc11/hc11fp.inc`](../samples/mc68hc11/hc11fp.inc) is HC11FP, the
 floating-point package of Motorola's application note AN974, converted from its
@@ -47,7 +47,7 @@ the MC6809 with a few of the original's bugs fixed, and
 HD6309 instructions, UMULT's multiply as MULDs;
 [`samples/mc6809/hc11fp_mc6839.inc`](../samples/mc6809/hc11fp_mc6839.inc) puts either behind
 the MC6839's interface, IEEE single precision included, so `hc11fp.s19` loads at 4000 in place
-of the MC6839 and the same `fmandel.s19` draws its frame with it;
+of the MC6839 and the same `fmandel_mc6839.s19` draws its frame with it;
 [`samples/z8/z8fp.inc`](../samples/z8/z8fp.inc) is the Z8 floating point library of
 Zilog's technical notes TN0001-TN0004, converted from their source archives with three
 fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) and
