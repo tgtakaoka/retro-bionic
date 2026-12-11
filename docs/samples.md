@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), or Intel's 8087 emulator E8087 (8086 with no 8087), or Intel's FPAL (8080, 8085, Z80, Z180 and Z280) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), or Intel's 8087 emulator E8087 (8086 with no 8087), or Intel's FPAL (8080, 8085, Z80, Z180, Z280 and Z380) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -69,7 +69,7 @@ The 8080's `fmandel` calls Intel's 8080/8085 Floating-Point Arithmetic Library, 
 in the repository: `make fmandel` downloads FPAL.LIB and converts it with
 [`fpal-conv.py`](../debugger/i8080/tools/fpal-conv.py) into `samples/i8080/fpal.inc`, and
 makes `fpal.hex`, the library at 4000H, which goes on the SD card for `L` to load like a
-ROM, beside `fmandel.hex`; `samples/z180` and `samples/z280` run the same
+ROM, beside `fmandel.hex`; `samples/z180`, `samples/z280` and `samples/z380` run the same
 `fmandel.inc` in harnesses of their own.
 
 A few boards boot an operating system from disk images on the SD card: see
