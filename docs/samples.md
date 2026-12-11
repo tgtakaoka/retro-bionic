@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), or Intel's 8087 emulator E8087 (8086 with no 8087) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), or Intel's 8087 emulator E8087 (8086 with no 8087) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -41,6 +41,13 @@ freely distributed source for the MC68HC11 `fmandel`, which the MC68HC12
 assembles unchanged;
 [`samples/mc68hc16/hc11fp_mc68hc16.inc`](../samples/mc68hc16/hc11fp_mc68hc16.inc) is
 it ported to the CPU16, whose JSR stacks the CCR with the return address;
+[`samples/mc6809/hc11fp_mc6809.inc`](../samples/mc6809/hc11fp_mc6809.inc) is it ported to
+the MC6809 with a few of the original's bugs fixed, and
+[`samples/hd6309/hc11fp_hd6309.inc`](../samples/hd6309/hc11fp_hd6309.inc) that port with
+HD6309 instructions, UMULT's multiply as MULDs;
+[`samples/mc6809/hc11fp_mc6839.inc`](../samples/mc6809/hc11fp_mc6839.inc) puts either behind
+the MC6839's interface, IEEE single precision included, so `hc11fp.s19` loads at 4000 in place
+of the MC6839 and the same `fmandel.s19` draws its frame with it;
 [`samples/z8/z8fp.inc`](../samples/z8/z8fp.inc) is the Z8 floating point library of
 Zilog's technical notes TN0001-TN0004, converted from their source archives with three
 fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) and
