@@ -1,14 +1,14 @@
 ASM=asm
 
 .PHONY: clean distclean cpm8000 pcpm8000 cpm8000-dsk pcpm8000-dsk \
-	pcpm8000-build fmandel
+	pcpm8000-build fmandel_z8070
 
 # The samples, and CP/M-8000's BIOSes and cold boots; the systems and
 # their disks are `make cpm8000` and `make pcpm8000`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	echo_nonseg.hex echoir_nonseg.hex echoitr_nonseg.hex arith_nonseg.hex \
 	mandelbrot_nonseg.hex cpm8000.lst cpm8000bios.hex pcpm8000bios.hex \
-	fmandel.hex z8070_fpe.ihx cpm8001.hex pcpm8001.hex fmandel_ffp.hex \
+	fmandel_z8070.hex z8070_fpe.ihx cpm8001.hex pcpm8001.hex fmandel_ffp.hex \
 	ffp.hex
 
 %.hex:	%.asm
@@ -138,13 +138,13 @@ pcpm8001a.dsk: $(CPM8000)/.fetched $(SYS12)
 pcpm8001b.dsk: $(CPM8000B)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000B)
 
-# samples/arith/fmandel.c in Z8070 instructions, fmandel.hex, segmented,
+# samples/arith/fmandel.c in Z8070 instructions, fmandel_z8070.hex, segmented,
 # runs on Zilog's emulator as for the Z8002: z8070_fpe.hex, which L
 # loads off the SD card, is z8070_fpe.asm, the trap shim, assembled to
 # z8070_fpe.ihx and linked with FPE.O at <<0>>5000H, fixed by
-# ../z8002/fpefix.hex. `make fmandel` makes both, fetching DRI's files
-# once.
-fmandel: fmandel.hex z8070_fpe.hex
+# ../z8002/fpefix.hex. `make fmandel_z8070` makes both, fetching DRI's
+# files once.
+fmandel_z8070: fmandel_z8070.hex z8070_fpe.hex
 
 z8070_fpe.ihx: z8070_fpe.asm fpe.inc z8001.inc ../z8002/fpesys.inc
 	$(ASM) -l z8070_fpe.lst -o $@ $<

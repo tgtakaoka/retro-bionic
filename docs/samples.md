@@ -65,9 +65,10 @@ downloads
 its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
 converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
 `samples/mc68000/mc68343.inc`, and makes `mc68343.s19`, the firmware to load like the ROMs it
-came in, beside `fmandel_mc68343.s19`. The Z8002 and Z8001 `fmandel`s trap into Zilog's Z8070
-emulator, `FPE.O` of CP/M-8000, which is not in the repository either: `make fmandel` links it
-with its trap shim into `z8070_fpe.hex`, loaded the same way beside `fmandel.hex`.
+came in, beside `fmandel_mc68343.s19`. The Z8002 and Z8001 `fmandel_z8070`s trap into Zilog's
+Z8070 emulator, `FPE.O` of CP/M-8000, which is not in the repository either: `make
+fmandel_z8070` links it with its trap shim into `z8070_fpe.hex`, loaded the same way beside
+`fmandel_z8070.hex`.
 `samples/i8086/fmandel_e8087` runs the 8087 `fmandel` on an 8086 with no 8087, on Intel's
 8087 emulator E8087, which is not in the repository either: `make e8087` downloads it with
 [`e8087-fetch.py`](../debugger/i8086/tools/e8087-fetch.py), locates it at 4000H as
