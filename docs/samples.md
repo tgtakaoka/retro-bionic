@@ -79,9 +79,9 @@ makes `fpal.hex`, the library at 4000H, which goes on the SD card for `L` to loa
 ROM, beside `fmandel_fpal.hex`; `samples/z180`, `samples/z280` and `samples/z380` run the same
 `fmandel.inc` in harnesses of their own. [`conv86.py`](../scripts/conv86.py)
 translates `fpal.inc` to the 8086 as Intel's CONV86 did, and `make fpal` in `samples/i8086`
-makes from it `fpal.hex` at 4000H for `fmandel_fpal`. The 8096's `fmandel` calls Intel's 8096
-Floating-Point Arithmetic Library FPAL96, which is not in the repository either: `make
-fmandel` downloads it and links it at 4000H as `fpal96.hex` with
+makes from it `fpal.hex` at 4000H for `fmandel_fpal`. The 8096's `fmandel_fpal96` calls Intel's
+8096 Floating-Point Arithmetic Library FPAL96, which is not in the repository either: `make
+fmandel_fpal96` downloads it and links it at 4000H as `fpal96.hex` with
 [`fpal96-link.py`](../debugger/i8096/tools/fpal96-link.py). The 8051's `fmandel_fplib51` runs P-code on
 GmEsoft's FPLIB-51, GPL-3.0 and not in the repository: `make fmandel_fplib51` downloads it and converts
 it to `fplib51.hex` at 4000H with [`fplib51-convert.py`](../debugger/i8051/tools/fplib51-convert.py),
