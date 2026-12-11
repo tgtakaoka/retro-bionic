@@ -37,7 +37,7 @@ two: `fmandel.s19`, the program, and `mc6839.s19` or `mc6839_hd6309.s19`, the RO
 to load like the chip it came in, after the program;
 [`samples/mc68hc11/hc11fp.inc`](../samples/mc68hc11/hc11fp.inc) is HC11FP, the
 floating-point package of Motorola's application note AN974, converted from its
-freely distributed source for the MC68HC11 `fmandel`, which the MC68HC12
+freely distributed source for the MC68HC11 `fmandel_hc11fp`, which the MC68HC12
 assembles unchanged;
 [`samples/mc68hc16/hc11fp_mc68hc16.inc`](../samples/mc68hc16/hc11fp_mc68hc16.inc) is
 it ported to the CPU16, whose JSR stacks the CCR with the return address;
