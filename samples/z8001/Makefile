@@ -8,7 +8,7 @@ ASM=asm
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	echo_nonseg.hex echoir_nonseg.hex echoitr_nonseg.hex arith_nonseg.hex \
 	mandelbrot_nonseg.hex cpm8000.lst cpm8000bios.hex pcpm8000bios.hex \
-	fmandel.ihx cpm8001.hex pcpm8001.hex
+	fmandel.hex z8070_fpe.ihx cpm8001.hex pcpm8001.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -137,21 +137,22 @@ pcpm8001a.dsk: $(CPM8000)/.fetched $(SYS12)
 pcpm8001b.dsk: $(CPM8000B)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000B)
 
-# samples/arith/fmandel.c in Z8070 instructions for L fmandel.hex, as
-# for the Z8002: fmandel.asm, segmented, assembled to fmandel.ihx,
-# linked with Zilog's emulator, FPE.O, at <<0>>5000H, fixed by
-# ../z8002/fpefix.hex. `make fmandel` makes it, fetching DRI's files
+# samples/arith/fmandel.c in Z8070 instructions, fmandel.hex, segmented,
+# runs on Zilog's emulator as for the Z8002: z8070_fpe.hex, which L
+# loads off the SD card, is z8070_fpe.asm, the trap shim, assembled to
+# z8070_fpe.ihx and linked with FPE.O at <<0>>5000H, fixed by
+# ../z8002/fpefix.hex. `make fmandel` makes both, fetching DRI's files
 # once.
-fmandel: fmandel.hex
+fmandel: fmandel.hex z8070_fpe.hex
 
-fmandel.ihx: fmandel.asm ../z8002/fmandel8070.inc fpe.inc z8001.inc \
-	../z8002/usart.inc ../z8002/io.inc ../z8002/queue_wait.inc \
-	../z8002/fpesys.inc
-	$(ASM) -l fmandel.lst -o $@ $<
+z8070_fpe.ihx: z8070_fpe.asm fpe.inc z8001.inc ../z8002/fpesys.inc
+	$(ASM) -l z8070_fpe.lst -o $@ $<
 
-fmandel.hex: fmandel.ihx ../z8002/fpefix.hex $(CPM8000)/.fetched $(LINK)
-	$(LINK) --symbols fmandel.lst --org 0x5000 --patch ../z8002/fpefix.hex \
-	    --overlay fmandel.ihx -o $@ $(CPM8000)/FPE.O
+z8070_fpe.hex: z8070_fpe.ihx ../z8002/fpefix.hex \
+	$(CPM8000)/.fetched $(LINK)
+	$(LINK) --symbols z8070_fpe.lst --org 0x5000 \
+	    --patch ../z8002/fpefix.hex \
+	    --overlay z8070_fpe.ihx -o $@ $(CPM8000)/FPE.O
 
 clean:
 	-rm -f *.lst *.hex *.ihx
@@ -160,7 +161,8 @@ clean:
 # disks, the build tree, DRI's files the fetch downloaded and the
 # objects the board built.
 distclean:
-	-rm -f bld8001.hex fmandel.hex fmandel.ihx *.dsk imandel.inc fmandel.inc
+	-rm -f bld8001.hex z8070_fpe.hex z8070_fpe.ihx \
+	    *.dsk imandel.inc fmandel.inc
 	-rm -rf bld8001 $(CPM8000) $(CPM8012)
 
 include ../deps.mk

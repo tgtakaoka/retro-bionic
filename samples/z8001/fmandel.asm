@@ -1,14 +1,14 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
 ;;; samples/arith/fmandel.c in Z8070 instructions, which Zilog's
-;;; emulator, FPE.O of CP/M-8000, runs: `make fmandel` links it in at
-;;; <<0>>5000H into fmandel.hex.
+;;; emulator, FPE.O of CP/M-8000, runs: z8070_fpe.hex, which `make
+;;; fmandel` links in segment 0, and L loads off the SD card.
         cpu     z8001
         include "z8001.inc"
         fpu     on
         include "../z8002/usart.inc"
-        include "../z8002/fpesys.inc"
 DATA:           equ     SEGDATA
 FPE_STACK:      equ     00001000H ; RR14: segment 0, with FPE
+FPE_ENTRY:      equ     0100H     ; z8070_fpe.hex: the shim, below FPE.O
 
         org     ORG_RESET
         word    0
@@ -18,7 +18,7 @@ FPE_STACK:      equ     00001000H ; RR14: segment 0, with FPE
         org     PSA_EPA
         word    0
         word    FCW_SEG|FCW_SN  ; FPE runs with interrupts disabled
-        word    0, fpe_trap
+        word    0, FPE_ENTRY
 
         org     PSA_SC
         word    0
@@ -33,10 +33,6 @@ FPE_STACK:      equ     00001000H ; RR14: segment 0, with FPE
         org     PSA_VI+4+2*TX_ID
         word    CODE_SEG, isr_tx-CODE
 
-        org     0100H
-        include "fpe.inc"
-
-        cpu     z8001
         org     CODE+0100H
 init:
         ldl     sp, #FPE_STACK

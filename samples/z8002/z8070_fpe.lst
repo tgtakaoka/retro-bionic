@@ -1,0 +1,105 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; fmandel's floating point: fpe.inc's trap shim, which `make fmandel`
+          0 :                    ;;; links with Zilog's emulator, FPE.O, at 5000H into z8070_fpe.hex, for
+          0 :                    ;;; L to load off the SD card. fmandel.asm's FPE_ENTRY is its address.
+          0 :                            include "z8002.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Z8002
+(1)       0 :                            cpu     z8002
+(1)       0 :
+(1)       0 :                    ;;; Reset reads the FCW at 0002H and the PC at 0004H, the reset entry of
+(1)       0 :                    ;;; a Program Status Area at 0000H.
+(1)       0 : =0                 ORG_RESET:      equ     0000H
+(1)       0 :                    ;;; Program Status Area offsets: an FCW, then a PC.
+(1)       0 : =4                 PSA_EPA:        equ     04H     ; extended instruction trap
+(1)       0 : =8                 PSA_PRIV:       equ     08H     ; privileged instruction trap
+(1)       0 : =C                 PSA_SC:         equ     0CH     ; system call
+(1)       0 : =14                PSA_NMI:        equ     14H     ; non-maskable interrupt
+(1)       0 : =18                PSA_NVI:        equ     18H     ; non-vectored interrupt
+(1)       0 : =1C                PSA_VI:         equ     1CH     ; vectored interrupt: the FCW, then a PC
+(1)       0 :                                                    ; for each identifier from 1EH, the one
+(1)       0 :                                                    ; for identifier n at PSA_VI+2+2*n
+(1)       0 :                    ;;; Flag and Control Word
+(1)       0 : =4000              FCW_SN:         equ     4000H   ; system mode
+(1)       0 : =2000              FCW_EPA:        equ     2000H   ; extended processor architecture
+(1)       0 : =1000              FCW_VIE:        equ     1000H   ; vectored interrupt enable
+(1)       0 : =800               FCW_NVIE:       equ     0800H   ; non-vectored interrupt enable
+(1)       0 :
+(1)       0 :                    ;;; The data area: queues and variables.
+(1)       0 : =4000              DATA:           equ     4000H
+(1)       0 :
+(1)       0 :                    ;;; SC #SC_EXIT hands control back to the debugger, as a breakpoint does.
+(1)       0 : =FF                SC_EXIT:        equ     0FFH
+          0 :                            include "fpesys.inc"
+(1)       0 :                    ;;; Made by xout-link.py from cpm8000.fetch/FPE.O: the
+(1)       0 :                    ;;; symbols of the system linked at 5000H, ending at 638CH.
+(1)       0 : =59EA              fp_epu:	equ	059EAH
+(1)       0 : =5B90              fpepu553:	equ	05B90H
+          0 :
+       6400 :                            org     6400H           ; past FPE.O
+       6400 :                            include "fpe.inc"
+(1)    6400 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    6400 :                    ;;; Zilog's Z8070 emulator, FPE.O of CP/M-8000, on the bare Z8002: the
+(1)    6400 :                    ;;; extended instruction trap builds the frame FPE takes at fp_epu, the
+(1)    6400 :                    ;;; Olivetti M20's, below what the CPU pushed, and what FPE needs of the
+(1)    6400 :                    ;;; system follows. One address space: the program's addresses are
+(1)    6400 :                    ;;; FPE's.
+(1)    6400 :
+(1)    6400 :                    ;;; The frame: R0-R13, the normal R14 and R15, the trap's identifier
+(1)    6400 :                    ;;; (the instruction's first word), the FCW, the PC's segment and the PC.
+(1)    6400 : =0                 FPE_R0:         equ     0
+(1)    6400 : =1C                FPE_NR14:       equ     28
+(1)    6400 : =1E                FPE_NR15:       equ     30
+(1)    6400 : =20                FPE_ID:         equ     32
+(1)    6400 : =22                FPE_FCW:        equ     34
+(1)    6400 : =24                FPE_PCSEG:      equ     36
+(1)    6400 : =26                FPE_PC:         equ     38
+(1)    6400 : =4                 FPE_CO:         equ     4       ; FPE's stack above the frame: a word and the call
+(1)    6400 :
+(1)    6400 :                    fpe_trap:
+(1)    6400 : 030F 0022                  sub     r15, #FPE_ID+2  ; the CPU's identifier, FCW and PC at FPE_ID+2
+(1)    6404 : 1CF9 000D                  ldm     @r15, r0, #14
+(1)    6408 : 6FFE 001C                  ld      FPE_NR14(r15), r14
+(1)    640C : 7D07                       ldctl   r0, nsp
+(1)    640E : 6FF0 001E                  ld      FPE_NR15(r15), r0
+(1)    6412 : 61F0 0022                  ld      r0, FPE_ID+2(r15)
+(1)    6416 : 6FF0 0020                  ld      FPE_ID(r15), r0
+(1)    641A : 61F0 0024                  ld      r0, FPE_FCW+2(r15)
+(1)    641E : 6FF0 0022                  ld      FPE_FCW(r15), r0
+(1)    6422 : 4DF8 0024                  clr     FPE_PCSEG(r15)
+(1)    6426 : 0DF9 0000                  push    @r15, #0
+(1)    642A : 5F00 59EA                  call    fp_epu          ; runs the instruction, the PC past it
+(1)    642E : A9F1                       inc     r15, #2
+(1)    6430 : 61F0 0022                  ld      r0, FPE_FCW(r15)
+(1)    6434 : 6FF0 0024                  ld      FPE_FCW+2(r15), r0      ; the flags a comparison set
+(1)    6438 : 1CF1 000D                  ldm     r0, @r15, #14
+(1)    643C : 61FE 001C                  ld      r14, FPE_NR14(r15)
+(1)    6440 : 010F 0022                  add     r15, #FPE_ID+2
+(1)    6444 : 7B00                       iret
+(1)    6446 :
+(1)    6446 :                    ;;; Where the frame keeps R0, the identifier, the FCW and the PC's
+(1)    6446 :                    ;;; segment, as offsets from FPE's stack.
+(1)    6446 : 0004               stareg:         word    FPE_R0+FPE_CO
+(1)    6448 : 0024               staevnt:        word    FPE_ID+FPE_CO
+(1)    644A : 0026               stafcw:         word    FPE_FCW+FPE_CO
+(1)    644C : 0028               stapcsg:        word    FPE_PCSEG+FPE_CO
+(1)    644E :
+(1)    644E :                    ;;; R3=the instruction word at R7, the trapped program's PC.
+(1)    644E :                    gettext:
+(1)    644E : 2173                       ld      r3, @r7
+(1)    6450 : 8CA8                       clrb    rl2
+(1)    6452 : 9E08                       ret
+(1)    6454 :
+(1)    6454 :                    ;;; R3 bytes from the program's R7 to FPE's R5, and back.
+(1)    6454 :                    getmem:
+(1)    6454 :                    putmem:
+(1)    6454 : 8D34                       test    r3
+(1)    6456 : 9E06                       ret     z
+(1)    6458 : 93F3                       push    @r15, r3
+(1)    645A : 93F5                       push    @r15, r5
+(1)    645C : 93F7                       push    @r15, r7
+(1)    645E : BA71 0350                  ldirb   @r5, @r7, r3
+(1)    6462 : 97F7                       pop     r7, @r15
+(1)    6464 : 97F5                       pop     r5, @r15
+(1)    6466 : 97F3                       pop     r3, @r15
+(1)    6468 : 9E08                       ret
