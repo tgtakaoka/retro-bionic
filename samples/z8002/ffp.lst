@@ -1,0 +1,460 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "z8002.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Z8002
+(1)       0 :                            cpu     z8002
+(1)       0 :
+(1)       0 :                    ;;; Reset reads the FCW at 0002H and the PC at 0004H, the reset entry of
+(1)       0 :                    ;;; a Program Status Area at 0000H.
+(1)       0 : =0                 ORG_RESET:      equ     0000H
+(1)       0 :                    ;;; Program Status Area offsets: an FCW, then a PC.
+(1)       0 : =4                 PSA_EPA:        equ     04H     ; extended instruction trap
+(1)       0 : =8                 PSA_PRIV:       equ     08H     ; privileged instruction trap
+(1)       0 : =C                 PSA_SC:         equ     0CH     ; system call
+(1)       0 : =14                PSA_NMI:        equ     14H     ; non-maskable interrupt
+(1)       0 : =18                PSA_NVI:        equ     18H     ; non-vectored interrupt
+(1)       0 : =1C                PSA_VI:         equ     1CH     ; vectored interrupt: the FCW, then a PC
+(1)       0 :                                                    ; for each identifier from 1EH, the one
+(1)       0 :                                                    ; for identifier n at PSA_VI+2+2*n
+(1)       0 :                    ;;; Flag and Control Word
+(1)       0 : =4000              FCW_SN:         equ     4000H   ; system mode
+(1)       0 : =2000              FCW_EPA:        equ     2000H   ; extended processor architecture
+(1)       0 : =1000              FCW_VIE:        equ     1000H   ; vectored interrupt enable
+(1)       0 : =800               FCW_NVIE:       equ     0800H   ; non-vectored interrupt enable
+(1)       0 :
+(1)       0 :                    ;;; The data area: queues and variables.
+(1)       0 : =4000              DATA:           equ     4000H
+(1)       0 :
+(1)       0 :                    ;;; SC #SC_EXIT hands control back to the debugger, as a breakpoint does.
+(1)       0 : =FF                SC_EXIT:        equ     0FFH
+          0 :                            include "ffp_entry.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; The entry points of our own fast floating point, ffp.asm, through its
+(1)       0 :                    ;;; jump table at FFP. Each takes A in RR0, B in RR2, returns in RR0 and
+(1)       0 :                    ;;; may change R0-R7; FCMP changes only the flags.
+(1)       0 : =5000              FFP:    equ     5000H
+(1)       0 : =5000              FADD:   equ     FFP+0*4         ; RR0=RR0+RR2
+(1)       0 : =5004              FSUB:   equ     FFP+1*4         ; RR0=RR0-RR2
+(1)       0 : =5008              FMUL:   equ     FFP+2*4         ; RR0=RR0*RR2
+(1)       0 : =500C              FDIV:   equ     FFP+3*4         ; RR0=RR0/RR2
+(1)       0 : =5010              FCMP:   equ     FFP+4*4         ; flags=RR0 compared with RR2
+(1)       0 : =5014              FLTI:   equ     FFP+5*4         ; RR0=float(R1)
+(1)       0 : =5018              FLTL:   equ     FFP+6*4         ; RR0=float(RR0)
+(1)       0 : =501C              FIXI:   equ     FFP+7*4         ; R1=int(RR0)
+(1)       0 : =5020              FIXL:   equ     FFP+8*4         ; RR0=long(RR0)
+          0 :
+          0 :                    ;;; ffp.inc as firmware, entered through a jump table at FFP in
+          0 :                    ;;; ffp_entry.inc's order. fmandel_ffp loads it off the SD card as
+          0 :                    ;;; z8002/ffp.hex.
+       5000 :                            org     FFP
+       5000 : 5E08 5028                  jp      ffp_fadd
+       5004 : 5E08 5024                  jp      ffp_fsub
+       5008 : 5E08 50AE                  jp      ffp_fmul
+       500C : 5E08 5166                  jp      ffp_fdiv
+       5010 : 5E08 51C4                  jp      ffp_fcmp
+       5014 : 5E08 5224                  jp      ffp_flti
+       5018 : 5E08 5226                  jp      ffp_fltl
+       501C : 5E08 5274                  jp      ffp_fixi
+       5020 : 5E08 52B0                  jp      ffp_fixl
+       5024 :
+       5024 :                            include "ffp.inc"
+(1)    5024 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    5024 :
+(1)    5024 :                    ;;; Our own fast single-precision floating point, in the spirit of
+(1)    5024 :                    ;;; Motorola's MC68343 Fast Floating Point: IEEE single layout, but
+(1)    5024 :                    ;;; truncated results, no rounding modes, no infinities, NaNs or flags.
+(1)    5024 :                    ;;;
+(1)    5024 :                    ;;; A biased exponent of 0 is zero, whatever the mantissa. Results never
+(1)    5024 :                    ;;; have the exponent 0FFH, and operands with it are out of range: a zero
+(1)    5024 :                    ;;; result is +0, an underflow +0, and an overflow the largest finite
+(1)    5024 :                    ;;; number of its sign. FMUL drops the product of the operands' low
+(1)    5024 :                    ;;; mantissa bits, as FFP does.
+(1)    5024 :                    ;;;
+(1)    5024 :                    ;;; A and the result are in RR0, B in RR2; R0-R7 are scratch, except in
+(1)    5024 :                    ;;; FCMP, which keeps every register. The code only jumps relative, so
+(1)    5024 :                    ;;; the same routines run segmented on the Z8001 (ffp_entry.inc).
+(1)    5024 :
+(1)    5024 :                    ;;; FSUB: RR0=RR0-RR2
+(1)    5024 :                    ffp_fsub:
+(1)    5024 : 0902 8000                  xor     r2, #8000H
+(1)    5028 :                    ;;; FADD: RR0=RR0+RR2
+(1)    5028 :                    ffp_fadd:
+(1)    5028 : 9404                       ldl     rr4, rr0
+(1)    502A : 9644                       addl    rr4, rr4        ; RH4=exponent of A
+(1)    502C : 9426                       ldl     rr6, rr2
+(1)    502E : 9666                       addl    rr6, rr6        ; RH6=exponent of B
+(1)    5030 : 9064                       cpl     rr4, rr6
+(1)    5032 : EF03                       jr      uge, fadd_ordered ; |A|>=|B|
+(1)    5034 : AD20                       ex      r0, r2
+(1)    5036 : AD31                       ex      r1, r3
+(1)    5038 : AC64                       exb     rh4, rh6
+(1)    503A :                    fadd_ordered:
+(1)    503A : 8C64                       testb   rh6
+(1)    503C : E633                       jr      z, fadd_b_zero
+(1)    503E : A04E                       ldb     rl6, rh4
+(1)    5040 : 826E                       subb    rl6, rh6        ; RL6=exponent difference
+(1)    5042 : 0A0E 1919                  cpb     rl6, #25
+(1)    5046 : EF30                       jr      uge, fadd_return ; B is below A's last bit
+(1)    5048 : C600                       ldb     rh6, #0
+(1)    504A : 8D62                       neg     r6              ; R6=-difference, the shift count
+(1)    504C : A107                       ld      r7, r0          ; bit 15: the sign of the result
+(1)    504E : A105                       ld      r5, r0
+(1)    5050 : 8925                       xor     r5, r2          ; bit 15: the signs differ
+(1)    5052 :                    ;;; The mantissas, left aligned with the hidden bit
+(1)    5052 : A080                       ldb     rh0, rl0
+(1)    5054 : A407                       setb    rh0, #7
+(1)    5056 : A018                       ldb     rl0, rh1
+(1)    5058 : A091                       ldb     rh1, rl1
+(1)    505A : C900                       ldb     rl1, #0
+(1)    505C : A0A2                       ldb     rh2, rl2
+(1)    505E : A427                       setb    rh2, #7
+(1)    5060 : A03A                       ldb     rl2, rh3
+(1)    5062 : A0B3                       ldb     rh3, rl3
+(1)    5064 : CB00                       ldb     rl3, #0
+(1)    5066 : B327 0600                  sdll    rr2, r6         ; B aligned to A
+(1)    506A : A75F                       bit     r5, #15
+(1)    506C : EE09                       jr      nz, fadd_sub
+(1)    506E : 9620                       addl    rr0, rr2
+(1)    5070 : EF0E                       jr      nc, fadd_pack
+(1)    5072 : B30C                       rrc     r0, #1          ; the carry back in
+(1)    5074 : B31C                       rrc     r1, #1
+(1)    5076 : 0A04 FEFE                  cpb     rh4, #0FEH
+(1)    507A : EF17                       jr      uge, fadd_over
+(1)    507C : A840                       incb    rh4, #1
+(1)    507E : E807                       jr      fadd_pack
+(1)    5080 :                    fadd_sub:
+(1)    5080 : 9220                       subl    rr0, rr2
+(1)    5082 : E614                       jr      z, fadd_zero
+(1)    5084 : E504                       jr      mi, fadd_pack
+(1)    5086 :                    fadd_norm:
+(1)    5086 : AA40                       decb    rh4, #1
+(1)    5088 : E611                       jr      z, fadd_zero
+(1)    508A : 9600                       addl    rr0, rr0
+(1)    508C : EDFC                       jr      pl, fadd_norm
+(1)    508E :                    ;;; RR0=mantissa from bit 31, RH4=exponent, bit 15 of R7=sign
+(1)    508E :                    fadd_pack:
+(1)    508E : A019                       ldb     rl1, rh1
+(1)    5090 : A081                       ldb     rh1, rl0
+(1)    5092 : A046                       ldb     rh6, rh4
+(1)    5094 : CE00                       ldb     rl6, #0
+(1)    5096 : B370                       rl      r7, #1          ; C=sign
+(1)    5098 : B36C                       rrc     r6, #1          ; R6=sign|exponent<<7
+(1)    509A : A008                       ldb     rl0, rh0
+(1)    509C : A287                       resb    rl0, #7
+(1)    509E : 84E8                       orb     rl0, rl6
+(1)    50A0 : A060                       ldb     rh0, rh6
+(1)    50A2 : 9E08                       ret
+(1)    50A4 :                    fadd_b_zero:
+(1)    50A4 : 8C44                       testb   rh4
+(1)    50A6 : E602                       jr      z, fadd_zero    ; both are zero
+(1)    50A8 :                    fadd_return:
+(1)    50A8 : 9E08                       ret
+(1)    50AA :                    fadd_over:
+(1)    50AA : E853                       jr      ffp_clamp
+(1)    50AC :                    fadd_zero:
+(1)    50AC : E85A                       jr      ffp_zero
+(1)    50AE :
+(1)    50AE :                    ;;; FMUL: RR0=RR0*RR2
+(1)    50AE :                    ;;; Each mantissa is H, its top 15 bits, and L, the low 9 bits shifted
+(1)    50AE :                    ;;; up 6, so MULT's signed products are those of positive numbers.
+(1)    50AE :                    ffp_fmul:
+(1)    50AE : A106                       ld      r6, r0
+(1)    50B0 : 0706 7F80                  and     r6, #7F80H      ; R6=exponent of A<<7
+(1)    50B4 : E656                       jr      z, ffp_zero
+(1)    50B6 : 9020                       cpl     rr0, rr2
+(1)    50B8 : E636                       jr      eq, fmul_square
+(1)    50BA : A127                       ld      r7, r2
+(1)    50BC : 0707 7F80                  and     r7, #7F80H
+(1)    50C0 : E650                       jr      z, ffp_zero
+(1)    50C2 : 8176                       add     r6, r7
+(1)    50C4 : 0306 3F80                  sub     r6, #127*128    ; (exponent-1)<<7 if H1*H2>=2^29
+(1)    50C8 : A107                       ld      r7, r0
+(1)    50CA : 8927                       xor     r7, r2          ; bit 15: the sign of the result
+(1)    50CC : A084                       ldb     rh4, rl0
+(1)    50CE : A447                       setb    rh4, #7
+(1)    50D0 : A01C                       ldb     rl4, rh1
+(1)    50D2 : A095                       ldb     rh5, rl1
+(1)    50D4 : CD00                       ldb     rl5, #0
+(1)    50D6 : B344                       rr      r4, #1
+(1)    50D8 : A34F                       res     r4, #15         ; R4=H1
+(1)    50DA : B35E                       rrc     r5, #2          ; R5=L1
+(1)    50DC : A0A0                       ldb     rh0, rl2
+(1)    50DE : A407                       setb    rh0, #7
+(1)    50E0 : A038                       ldb     rl0, rh3
+(1)    50E2 : A0B1                       ldb     rh1, rl3
+(1)    50E4 : C900                       ldb     rl1, #0
+(1)    50E6 : B304                       rr      r0, #1
+(1)    50E8 : A30F                       res     r0, #15         ; R0=H2
+(1)    50EA : B31E                       rrc     r1, #2          ; R1=L2
+(1)    50EC : A113                       ld      r3, r1
+(1)    50EE : 9942                       mult    rr2, r4         ; RR2=L2*H1
+(1)    50F0 : A141                       ld      r1, r4
+(1)    50F2 : 9904                       mult    rr4, r0         ; RR4=L1*H2
+(1)    50F4 : 9642                       addl    rr2, rr4
+(1)    50F6 : A105                       ld      r5, r0
+(1)    50F8 : 9914                       mult    rr4, r1         ; RR4=H1*H2
+(1)    50FA :                    fmul_add:
+(1)    50FA : 9622                       addl    rr2, rr2        ; R2=(L2*H1+L1*H2)>>15
+(1)    50FC : 8125                       add     r5, r2
+(1)    50FE : EF01                       jr      nc, fmul_sum
+(1)    5100 : A940                       inc     r4, #1
+(1)    5102 :                    fmul_sum:
+(1)    5102 : 9644                       addl    rr4, rr4
+(1)    5104 : 9644                       addl    rr4, rr4
+(1)    5106 : E503                       jr      mi, fmul_norm   ; the product from bit 31
+(1)    5108 : 9644                       addl    rr4, rr4
+(1)    510A : 0306 0080                  sub     r6, #80H
+(1)    510E :                    fmul_norm:
+(1)    510E : 0B06 7E80                  cp      r6, #253*128
+(1)    5112 : EB1C                       jr      ugt, fmul_range
+(1)    5114 : A059                       ldb     rl1, rh5
+(1)    5116 : A0C1                       ldb     rh1, rl4
+(1)    5118 : A048                       ldb     rl0, rh4
+(1)    511A : C000                       ldb     rh0, #0
+(1)    511C : 8160                       add     r0, r6          ; the hidden bit makes the exponent
+(1)    511E : 0707 8000                  and     r7, #8000H
+(1)    5122 : 8570                       or      r0, r7
+(1)    5124 : 9E08                       ret
+(1)    5126 :                    ;;; A squared: H*H and 2*L*H
+(1)    5126 :                    fmul_square:
+(1)    5126 : 8166                       add     r6, r6
+(1)    5128 : 0306 3F80                  sub     r6, #127*128    ; (exponent-1)<<7 if H*H>=2^29
+(1)    512C : BD70                       ldk     r7, #0          ; positive
+(1)    512E : A084                       ldb     rh4, rl0
+(1)    5130 : A447                       setb    rh4, #7
+(1)    5132 : A01C                       ldb     rl4, rh1
+(1)    5134 : A095                       ldb     rh5, rl1
+(1)    5136 : CD00                       ldb     rl5, #0
+(1)    5138 : B344                       rr      r4, #1
+(1)    513A : A34F                       res     r4, #15         ; R4=H
+(1)    513C : B35E                       rrc     r5, #2          ; R5=L
+(1)    513E : A153                       ld      r3, r5
+(1)    5140 : 9942                       mult    rr2, r4         ; RR2=L*H
+(1)    5142 : A141                       ld      r1, r4
+(1)    5144 : 9940                       mult    rr0, r4         ; RR0=H*H
+(1)    5146 : 9404                       ldl     rr4, rr0
+(1)    5148 : 9622                       addl    rr2, rr2
+(1)    514A : E8D7                       jr      fmul_add
+(1)    514C :                    fmul_range:
+(1)    514C : 0B06 C000                  cp      r6, #0C000H
+(1)    5150 : EF08                       jr      uge, ffp_zero   ; underflow
+(1)    5152 :                    ;;; The largest number of the sign in bit 15 of R7
+(1)    5152 :                    ffp_clamp:
+(1)    5152 : 2100 7F7F                  ld      r0, #7F7FH
+(1)    5156 : 2101 FFFF                  ld      r1, #0FFFFH
+(1)    515A : 8D74                       test    r7
+(1)    515C : 9E0D                       ret     pl
+(1)    515E : A50F                       set     r0, #15
+(1)    5160 : 9E08                       ret
+(1)    5162 :
+(1)    5162 :                    ffp_zero:
+(1)    5162 : 9200                       subl    rr0, rr0
+(1)    5164 : 9E08                       ret
+(1)    5166 :
+(1)    5166 :                    ;;; FDIV: RR0=RR0/RR2; a zero RR2 gives the largest number of the sign
+(1)    5166 :                    ;;; The quotient of the 24-bit mantissas, the dividend shifted up 24.
+(1)    5166 :                    ffp_fdiv:
+(1)    5166 : A107                       ld      r7, r0
+(1)    5168 : 8927                       xor     r7, r2          ; bit 15: the sign of the result
+(1)    516A : A125                       ld      r5, r2
+(1)    516C : 0705 7F80                  and     r5, #7F80H
+(1)    5170 : E6F0                       jr      z, ffp_clamp    ; division by zero
+(1)    5172 : A106                       ld      r6, r0
+(1)    5174 : 0706 7F80                  and     r6, #7F80H
+(1)    5178 : E6F4                       jr      z, ffp_zero
+(1)    517A : 8356                       sub     r6, r5
+(1)    517C : 0106 3F00                  add     r6, #126*128    ; (exponent-1)<<7 if the quotient>=2^24
+(1)    5180 : C200                       ldb     rh2, #0
+(1)    5182 : A4A7                       setb    rl2, #7         ; RR2=B's mantissa
+(1)    5184 : A085                       ldb     rh5, rl0
+(1)    5186 : A457                       setb    rh5, #7
+(1)    5188 : A01D                       ldb     rl5, rh1
+(1)    518A : A160                       ld      r0, r6
+(1)    518C : A096                       ldb     rh6, rl1
+(1)    518E : CE00                       ldb     rl6, #0
+(1)    5190 : A171                       ld      r1, r7
+(1)    5192 : BD70                       ldk     r7, #0
+(1)    5194 : BD40                       ldk     r4, #0          ; RQ4=A's mantissa<<24
+(1)    5196 : 9A24                       divl    rq4, rr2        ; RR6=quotient
+(1)    5198 : 0B06 0100                  cp      r6, #100H
+(1)    519C : EF03                       jr      uge, fdiv_shift
+(1)    519E : 0300 0080                  sub     r0, #80H
+(1)    51A2 : E802                       jr      fdiv_norm
+(1)    51A4 :                    fdiv_shift:
+(1)    51A4 : B365 FFFF                  srll    rr6, #1
+(1)    51A8 :                    fdiv_norm:
+(1)    51A8 : 0B00 7E80                  cp      r0, #253*128
+(1)    51AC : EB06                       jr      ugt, fdiv_range
+(1)    51AE : 8160                       add     r0, r6          ; the hidden bit makes the exponent
+(1)    51B0 : 0701 8000                  and     r1, #8000H
+(1)    51B4 : 8510                       or      r0, r1
+(1)    51B6 : A171                       ld      r1, r7
+(1)    51B8 : 9E08                       ret
+(1)    51BA :                    fdiv_range:
+(1)    51BA : A117                       ld      r7, r1
+(1)    51BC : 0B00 BF00                  cp      r0, #0BF00H
+(1)    51C0 : E7C8                       jr      ult, ffp_clamp
+(1)    51C2 : E8CF                       jr      ffp_zero
+(1)    51C4 :
+(1)    51C4 :                    ;;; FCMP: compare RR0 with RR2, the flags as CPL of two longs leaves
+(1)    51C4 :                    ;;; them; keeps every register
+(1)    51C4 :                    ffp_fcmp:
+(1)    51C4 : 8D04                       test    r0
+(1)    51C6 : E50A                       jr      mi, fcmp_slow
+(1)    51C8 : 8D24                       test    r2
+(1)    51CA : E508                       jr      mi, fcmp_slow
+(1)    51CC : 0B00 0080                  cp      r0, #80H
+(1)    51D0 : E705                       jr      ult, fcmp_slow  ; A is zero
+(1)    51D2 : 0B02 0080                  cp      r2, #80H
+(1)    51D6 : E702                       jr      ult, fcmp_slow  ; B is zero
+(1)    51D8 : 9020                       cpl     rr0, rr2        ; both positive
+(1)    51DA : 9E08                       ret
+(1)    51DC :                    ;;; Both as longs that compare in order: zero, or a negative's magnitude
+(1)    51DC :                    ;;; negated.
+(1)    51DC :                    fcmp_slow:
+(1)    51DC : 91F4                       pushl   @sp, rr4
+(1)    51DE : 91F6                       pushl   @sp, rr6
+(1)    51E0 : 9404                       ldl     rr4, rr0
+(1)    51E2 : A106                       ld      r6, r0
+(1)    51E4 : 0706 7F80                  and     r6, #7F80H
+(1)    51E8 : EE02                       jr      nz, fcmp_a_nonzero
+(1)    51EA : 9244                       subl    rr4, rr4
+(1)    51EC : E808                       jr      fcmp_b
+(1)    51EE :                    fcmp_a_nonzero:
+(1)    51EE : 8D44                       test    r4
+(1)    51F0 : ED06                       jr      pl, fcmp_b
+(1)    51F2 : A34F                       res     r4, #15
+(1)    51F4 : 8D40                       com     r4
+(1)    51F6 : 8D50                       com     r5
+(1)    51F8 : 1604 0000 0001             addl    rr4, #1
+(1)    51FE :                    fcmp_b:
+(1)    51FE : A126                       ld      r6, r2
+(1)    5200 : 0706 7F80                  and     r6, #7F80H
+(1)    5204 : EE02                       jr      nz, fcmp_b_nonzero
+(1)    5206 : 9266                       subl    rr6, rr6
+(1)    5208 : E809                       jr      fcmp_compare
+(1)    520A :                    fcmp_b_nonzero:
+(1)    520A : 9426                       ldl     rr6, rr2
+(1)    520C : 8D64                       test    r6
+(1)    520E : ED06                       jr      pl, fcmp_compare
+(1)    5210 : A36F                       res     r6, #15
+(1)    5212 : 8D60                       com     r6
+(1)    5214 : 8D70                       com     r7
+(1)    5216 : 1606 0000 0001             addl    rr6, #1
+(1)    521C :                    fcmp_compare:
+(1)    521C : 9064                       cpl     rr4, rr6
+(1)    521E : 95F6                       popl    rr6, @sp
+(1)    5220 : 95F4                       popl    rr4, @sp
+(1)    5222 : 9E08                       ret
+(1)    5224 :
+(1)    5224 :                    ;;; FLTI: RR0=float(R1)
+(1)    5224 :                    ffp_flti:
+(1)    5224 : B10A                       exts    rr0
+(1)    5226 :                    ;;; FLTL: RR0=float(RR0), truncated
+(1)    5226 :                    ffp_fltl:
+(1)    5226 : A107                       ld      r7, r0          ; bit 15: the sign
+(1)    5228 : 9C08                       testl   rr0
+(1)    522A : 9E06                       ret     z
+(1)    522C : ED05                       jr      pl, fltl_positive
+(1)    522E : 8D00                       com     r0
+(1)    5230 : 8D10                       com     r1
+(1)    5232 : 1600 0000 0001             addl    rr0, #1
+(1)    5238 :                    fltl_positive:
+(1)    5238 : C69E                       ldb     rh6, #127+31    ; the exponent if bit 31 is the top one
+(1)    523A : 8D04                       test    r0
+(1)    523C : EE04                       jr      nz, fltl_byte
+(1)    523E : A110                       ld      r0, r1
+(1)    5240 : 8D18                       clr     r1
+(1)    5242 : 0206 1010                  subb    rh6, #16
+(1)    5246 :                    fltl_byte:
+(1)    5246 : 8C04                       testb   rh0
+(1)    5248 : EE06                       jr      nz, fltl_bit
+(1)    524A : A080                       ldb     rh0, rl0
+(1)    524C : A018                       ldb     rl0, rh1
+(1)    524E : A091                       ldb     rh1, rl1
+(1)    5250 : C900                       ldb     rl1, #0
+(1)    5252 : 0206 0808                  subb    rh6, #8
+(1)    5256 :                    fltl_bit:
+(1)    5256 : 8D04                       test    r0
+(1)    5258 : E503                       jr      mi, fltl_pack
+(1)    525A : 9600                       addl    rr0, rr0
+(1)    525C : AA60                       decb    rh6, #1
+(1)    525E : E8FB                       jr      fltl_bit
+(1)    5260 :                    fltl_pack:
+(1)    5260 : A019                       ldb     rl1, rh1        ; the mantissa truncated
+(1)    5262 : A081                       ldb     rh1, rl0
+(1)    5264 : CE00                       ldb     rl6, #0
+(1)    5266 : B370                       rl      r7, #1          ; C=sign
+(1)    5268 : B36C                       rrc     r6, #1          ; R6=sign|exponent<<7
+(1)    526A : A008                       ldb     rl0, rh0
+(1)    526C : A287                       resb    rl0, #7
+(1)    526E : 84E8                       orb     rl0, rl6
+(1)    5270 : A060                       ldb     rh0, rh6
+(1)    5272 : 9E08                       ret
+(1)    5274 :
+(1)    5274 :                    ;;; FIXI: R1=int(RR0), truncated toward zero; out of range gives 7FFFH
+(1)    5274 :                    ;;; or 8000H
+(1)    5274 :                    ffp_fixi:
+(1)    5274 : A107                       ld      r7, r0          ; bit 15: the sign
+(1)    5276 : A106                       ld      r6, r0
+(1)    5278 : 8166                       add     r6, r6          ; RH6=exponent
+(1)    527A : 0A06 7F7F                  cpb     rh6, #127
+(1)    527E : E710                       jr      ult, fixi_zero  ; below 1
+(1)    5280 : 0A06 8E8E                  cpb     rh6, #127+15
+(1)    5284 : EF0F                       jr      uge, fixi_clamp
+(1)    5286 : A019                       ldb     rl1, rh1
+(1)    5288 : A081                       ldb     rh1, rl0
+(1)    528A : A417                       setb    rh1, #7         ; R1=the mantissa's top 16 bits
+(1)    528C : A06E                       ldb     rl6, rh6
+(1)    528E : 020E 8E8E                  subb    rl6, #127+15
+(1)    5292 : C6FF                       ldb     rh6, #0FFH      ; R6=exponent-142, the shift count
+(1)    5294 : B313 0600                  sdl     r1, r6
+(1)    5298 : 8D74                       test    r7
+(1)    529A : 9E0D                       ret     pl
+(1)    529C : 8D12                       neg     r1
+(1)    529E : 9E08                       ret
+(1)    52A0 :                    fixi_zero:
+(1)    52A0 : 8D18                       clr     r1
+(1)    52A2 : 9E08                       ret
+(1)    52A4 :                    fixi_clamp:
+(1)    52A4 : 2101 7FFF                  ld      r1, #7FFFH
+(1)    52A8 : 8D74                       test    r7
+(1)    52AA : 9E0D                       ret     pl
+(1)    52AC : A910                       inc     r1, #1
+(1)    52AE : 9E08                       ret
+(1)    52B0 :
+(1)    52B0 :                    ;;; FIXL: RR0=int(RR0), truncated toward zero; out of range gives
+(1)    52B0 :                    ;;; 7FFFFFFFH or 80000000H
+(1)    52B0 :                    ffp_fixl:
+(1)    52B0 : A107                       ld      r7, r0          ; bit 15: the sign
+(1)    52B2 : A106                       ld      r6, r0
+(1)    52B4 : 8166                       add     r6, r6          ; RH6=exponent
+(1)    52B6 : 0A06 7F7F                  cpb     rh6, #127
+(1)    52BA : E716                       jr      ult, fixl_zero  ; below 1
+(1)    52BC : 0A06 9E9E                  cpb     rh6, #127+31
+(1)    52C0 : EF15                       jr      uge, fixl_clamp
+(1)    52C2 : A080                       ldb     rh0, rl0
+(1)    52C4 : A407                       setb    rh0, #7
+(1)    52C6 : A018                       ldb     rl0, rh1
+(1)    52C8 : A091                       ldb     rh1, rl1
+(1)    52CA : C900                       ldb     rl1, #0         ; RR0=the mantissa from bit 31
+(1)    52CC : A06E                       ldb     rl6, rh6
+(1)    52CE : 020E 9E9E                  subb    rl6, #127+31
+(1)    52D2 : C6FF                       ldb     rh6, #0FFH      ; R6=exponent-158, the shift count
+(1)    52D4 : B307 0600                  sdll    rr0, r6
+(1)    52D8 : 8D74                       test    r7
+(1)    52DA : 9E0D                       ret     pl
+(1)    52DC : 8D00                       com     r0
+(1)    52DE : 8D10                       com     r1
+(1)    52E0 : 1600 0000 0001             addl    rr0, #1
+(1)    52E6 : 9E08                       ret
+(1)    52E8 :                    fixl_zero:
+(1)    52E8 : 9200                       subl    rr0, rr0
+(1)    52EA : 9E08                       ret
+(1)    52EC :                    fixl_clamp:
+(1)    52EC : 2100 7FFF                  ld      r0, #7FFFH
+(1)    52F0 : 2101 FFFF                  ld      r1, #0FFFFH
+(1)    52F4 : 8D74                       test    r7
+(1)    52F6 : 9E0D                       ret     pl
+(1)    52F8 : 1600 0000 0001             addl    rr0, #1
+(1)    52FE : 9E08                       ret

@@ -7,7 +7,7 @@ ASM=asm
 # their disks are `make cpm8000` and `make pcpm8000`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	cpm8000.lst cpm8000bios.hex cpm8000glue.hex pcpm8000bios.hex fpefix.hex \
-	fmandel.hex z8070_fpe.ihx cpm8002.hex pcpm8002.hex
+	fmandel.hex z8070_fpe.ihx cpm8002.hex pcpm8002.hex fmandel_ffp.hex ffp.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
