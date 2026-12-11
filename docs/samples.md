@@ -32,7 +32,9 @@ A few directories carry real vintage software as well:
 [`samples/mc6809/mc6839.inc`](../samples/mc6809/mc6839.inc), Motorola's MC6839
 floating-point ROM converted from its public-domain sources, which `fmandel` calls;
 [`samples/hd6309/mc6839_hd6309.inc`](../samples/hd6309/mc6839_hd6309.inc) is it rewritten
-with HD6309 instructions, MULD and DIVQ among them;
+with HD6309 instructions, MULD and DIVQ among them. `make` splits each `fmandel` image in
+two: `fmandel.s19`, the program, and `mc6839.s19` or `mc6839_hd6309.s19`, the ROM at 4000,
+to load like the chip it came in, after the program;
 [`samples/mc68hc11/hc11fp.inc`](../samples/mc68hc11/hc11fp.inc) is HC11FP, the
 floating-point package of Motorola's application note AN974, converted from its
 freely distributed source for the MC68HC11 `fmandel`, which the MC68HC12
