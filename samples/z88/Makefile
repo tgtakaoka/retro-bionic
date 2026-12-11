@@ -2,7 +2,7 @@ ASM=asm
 
 .PHONY: clean
 
-all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
+all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex fmandel.hex z8fp.hex \
      uart.hex uartir.hex uartitr.hex
 
 %.hex:	%.asm

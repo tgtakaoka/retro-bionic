@@ -1,0 +1,735 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "z88.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Z88
+(1)       0 :                            cpu     z88
+(1)       0 :                            option  "reg-alias", "disable"
+(1)       0 :                            option  "optimize-index", "enable"
+(1)       0 :                    ;;;
+(1)       0 : =D5                FLAGS:  equ     %D5                  ; R/W: Flags register
+(1)       0 : =80                F_CARRY:        equ     %(2)10000000 ; set to 1 if carry
+(1)       0 : =40                F_ZERO:         equ     %(2)01000000 ; set to 1 if zero
+(1)       0 : =20                F_SIGN:         equ     %(2)00100000 ; set to 1 if negative
+(1)       0 : =10                F_OVERFLOW:     equ     %(2)00010000 ; set to 1 if overflow
+(1)       0 : =8                 F_DECIMAL_ADJ:  equ     %(2)00001000 ; decimal adjust
+(1)       0 : =4                 F_HALF_CARRY:   equ     %(2)00000100 ; set to 1 if carry from bit-3
+(1)       0 : =2                 F_FAST_INTR:    equ     %(2)00000010 ; fast interrupt status
+(1)       0 : =1                 F_BANK:         equ     %(2)00000001 ; bank address
+(1)       0 :                    ;;;
+(1)       0 : =D6                RP0:    equ     %D6             ; R/W: Register Pointer 0
+(1)       0 : =D7                RP1:    equ     %D7             ; R/W: Register Pointer 1
+(1)       0 : =D8                SPH:    equ     %D8             ; R/W: Stack Pointer High
+(1)       0 : =D9                SPL:    equ     %D9             ; R/W: Stack Pointer Low
+(1)       0 : =DA                IPH:    equ     %DA             ; R/W: Instruction Pointer High
+(1)       0 : =DB                IPL:    equ     %DB             ; R/W: Instruction Pointer Low
+(1)       0 :                    ;;; Interrupt
+(1)       0 : =DC                IRQ:    equ     %DC             ; R/W: Interrupt Request
+(1)       0 : =1                 IRQ_IRQ0:       equ     IMR_IRQ0
+(1)       0 : =2                 IRQ_IRQ1:       equ     IMR_IRQ1
+(1)       0 : =4                 IRQ_IRQ2:       equ     IMR_IRQ2
+(1)       0 : =8                 IRQ_IRQ3:       equ     IMR_IRQ3
+(1)       0 : =10                IRQ_IRQ4:       equ     IMR_IRQ4
+(1)       0 : =20                IRQ_IRQ5:       equ     IMR_IRQ5
+(1)       0 : =40                IRQ_IRQ6:       equ     IMR_IRQ6
+(1)       0 : =80                IRQ_IRQ7:       equ     IMR_IRQ7
+(1)       0 : =DD                IMR:    equ     %DD             ; R/W: Interrupt Mask
+(1)       0 : =1                 IMR_IRQ0:       equ     (1 SHL 0)
+(1)       0 : =2                 IMR_IRQ1:       equ     (1 SHL 1)
+(1)       0 : =4                 IMR_IRQ2:       equ     (1 SHL 2)
+(1)       0 : =8                 IMR_IRQ3:       equ     (1 SHL 3)
+(1)       0 : =10                IMR_IRQ4:       equ     (1 SHL 4)
+(1)       0 : =20                IMR_IRQ5:       equ     (1 SHL 5)
+(1)       0 : =40                IMR_IRQ6:       equ     (1 SHL 6)
+(1)       0 : =80                IMR_IRQ7:       equ     (1 SHL 7)
+(1)       0 : =DE                SYM:    equ     %DE                  ; R/W: System Mode
+(1)       0 : =1                 SYM_INTR:       equ     %(2)00000001 ; Global interrupt enable
+(1)       0 : =2                 SYM_FAST:       equ     %(2)00000010 ; Fast interrupt enable
+(1)       0 : =7                 SYM_FAST_gm:    equ     %(2)111      ; Fast interrupt select mask
+(1)       0 : =2                 SYM_FAST_gp:    equ     2            ; Fast interrupt select position
+(1)       0 :                    ;;; Interrupt vectors
+(1)       0 : =0                 VEC_RESERVE0:   equ     %0000   ; Reserved
+(1)       0 : =2                 VEC_RESERVE1:   equ     %0002   ; Reserved
+(1)       0 : =4                 VEC_IRQ3_P32:   equ     %0004   ; IRQ3: P32 external
+(1)       0 : =6                 VEC_IRQ3_P22:   equ     %0006   ; IRQ3: P22 external
+(1)       0 : =8                 VEC_IRQ0_P23:   equ     %0008   ; IRQ0: P23 external
+(1)       0 : =A                 VEC_IRQ0_P33:   equ     %000A   ; IRQ0: P33 external
+(1)       0 : =C                 VEC_IRQ2:       equ     %000C   ; IRQ2: Counter 0 zero/P26,P27 external
+(1)       0 : =E                 VEC_IRQ5:       equ     %000E   ; IRQ5: Counter 1 zero/P36,P37 external
+(1)       0 : =10                VEC_UART_ERROR: equ     %0010   ; IRQ6: UART overrun/framing/parity error
+(1)       0 : =12                VEC_UART_BREAK: equ     %0012   ; IRQ6: UART break/control char/wake-up
+(1)       0 : =14                VEC_UART_RECV:  equ     %0014   ; IRQ6: UART receive/P30 external
+(1)       0 : =16                VEC_IRQ6_P20:   equ     %0016   ; IRQ6: P20 external
+(1)       0 : =18                VEC_IRQ1_P21:   equ     %0018   ; IRQ1: UART zero count/P21 external
+(1)       0 : =1A                VEC_UART_TRNS:  equ     %001A   ; IRQ1: UART transmit/P31 external
+(1)       0 : =1C                VEC_IRQ4:       equ     %001C   ; IRQ4: P24/P25 external
+(1)       0 : =1E                VEC_IRQ7:       equ     %001E   ; IRQ7: P34/P35 external
+(1)       0 :                    ;;; Reset origin
+(1)       0 : =20                ORG_RESET:      equ     %0020   ; RESET
+(1)       0 :                    ;;; I/O Ports
+(1)       0 : =D0                PORT0:  equ     %D0                  ; Port 0
+(1)       0 : =D1                PORT1:  equ     %D1                  ; Port 1
+(1)       0 : =D2                PORT2:  equ     %D2                  ; Port 2
+(1)       0 : =D3                PORT3:  equ     %D3                  ; Port 3
+(1)       0 : =D4                PORT4:  equ     %D4                  ; Port 4
+(1)       0 : =F0                P0M:    equ     %F0                  ; W/O: Port 0 mode
+(1)       0 : =FF                P0M_ADRH:       equ     %(2)11111111  ; Port 0 is A15-A8
+(1)       0 : =F1                PM:     equ     %F1                   ; W/O: Port mode
+(1)       0 : =20                PM_P1BUS:       equ     %(2)00100000  ; Port 1 is AD7-AD0
+(1)       0 : =8                 PM_DM:          equ     %(2)00001000  ; P35: 1=#DM, 0=I/O
+(1)       0 : =F4                H0C:    equ     %F4                   ; W/O: Handshake 0 Control
+(1)       0 : =F5                H1C:    equ     %F5                   ; W/O: Handshake 1 Control
+(1)       0 : =F6                P4D:    equ     %F6             ; W/O: Port 4 direction: 1=in, 0=out
+(1)       0 : =F7                P4OD:   equ     %F7 ; W/O: Port 4 open-drain: 1=open-drain, 0=push-pull
+(1)       0 : =F8                P2AM:   equ     %F8 ; W/O: Port 2/3 A mode; P31,P30,P21,P20
+(1)       0 : =F9                P2BM:   equ     %F9 ; W/O: Port 2/3 B mode; P33,P32,P23,P22
+(1)       0 : =FA                P2CM:   equ     %FA ; W/O: Port 2/3 C mode; P35,P34,P25,P24
+(1)       0 : =FB                P2DM:   equ     %FB ; W/O: Port 2/3 D mode; P37,P36,P27,P26
+(1)       0 : =0                 P2M_IN_gm:      equ     %(2)00     ; input
+(1)       0 : =1                 P2M_INTR_gm:    equ     %(2)01     ; input, interrupt enabled
+(1)       0 : =2                 P2M_OUTPP_gm:   equ     %(2)10     ; output, push-pull
+(1)       0 : =3                 P2M_OUTOD_gm:   equ     %(2)11     ; output, open-drain
+(1)       0 : =FC                P2AIP:  equ     %FC ; W/O: Port 2/3 A interrupt pending; P33,P32,P23,P22,P31,P30,P21,P20
+(1)       0 : =FD                P2BIP:  equ     %FD ; W/O: Port 2/3 B interrupt pending; P37,P36,P27,P26,P35,P34,P25,P24
+(1)       0 : =FE                EMT:    equ     %FE ; W/O: External Memory Timing
+(1)       0 : =2                 EMT_STACK_DM:   equ     %(2)00000010 ; Stack is on data memory
+(1)       0 : =FF                IPR:    equ     %FF             ; W/O: Interrupt Priority Register
+(1)       0 : =2                 IPR_BCA:        equ     %(2)00000010 ; B > C > A
+(1)       0 : =10                IPR_ABC:        equ     %(2)00010000 ; A > B > C
+(1)       0 : =12                IPR_BAC:        equ     %(2)00010010 ; B > A > C
+(1)       0 : =80                IPR_CAB:        equ     %(2)10000000 ; C > A > B
+(1)       0 : =82                IPR_CBA:        equ     %(2)10000010 ; C > B > A
+(1)       0 : =90                IPR_ACB:        equ     %(2)10010000 ; A > C > B
+(1)       0 : =1                 IPR_A10:        equ     %(2)00000001 ; Group A: IRQ1 > IRQ0
+(1)       0 : =0                 IPR_B234:       equ     %(2)00000000 ; Group B: IRQ2 > IRQ3 > IRQ4
+(1)       0 : =8                 IPR_B243:       equ     %(2)00001000 ; Group B: IRQ2 > IRQ4 > IRQ3
+(1)       0 : =4                 IPR_B342:       equ     %(2)00000100 ; Group B: IRQ3 > IRQ4 > IRQ2
+(1)       0 : =C                 IPR_B432:       equ     %(2)00001100 ; Group B: IRQ4 > IRQ3 > IRQ2
+(1)       0 : =0                 IPR_C567:       equ     %(2)00000000 ; Group C: IRQ5 > IRQ6 > IRQ7
+(1)       0 : =40                IPR_C576:       equ     %(2)01000000 ; Group C: IRQ5 > IRQ7 > IRQ6
+(1)       0 : =20                IPR_C675:       equ     %(2)00100000 ; Group C: IRQ6 > IRQ7 > IRQ5
+(1)       0 : =60                IPR_C765:       equ     %(2)01100000 ; Group C: IRQ7 > IRQ6 > IRQ5
+(1)       0 :                    ;;; UART
+(1)       0 : =EB                UTC:    equ     %EB                  ; UART Transmit Control
+(1)       0 : =1                 UTC_TDMAENB:    equ     %(2)00000001 ; Transmit DMA enable
+(1)       0 : =2                 UTC_TBE:        equ     %(2)00000010 ; Transmit buffer empty
+(1)       0 : =4                 UTC_ZC:         equ     %(2)00000100 ; Zero count
+(1)       0 : =8                 UTC_TENB:       equ     %(2)00001000 ; Transmit enable
+(1)       0 : =10                UTC_WUENB:      equ     %(2)00010000 ; Wake-up enable
+(1)       0 : =20                UTC_STPBT2:     equ     %(2)00100000 ; 2 stop bits, 0=1 stop bit
+(1)       0 : =40                UTC_SENBRK:     equ     %(2)01000000 ; Send break
+(1)       0 : =80                UTC_TXDTSEL:    equ     %(2)10000000 ; Transmit data select, 1=P31 is TXD
+(1)       0 : =EC                URC:    equ     %EC                  ; UART Receive Control
+(1)       0 : =1                 URC_RCA:        equ     %(2)00000001 ; Receive character available
+(1)       0 : =2                 URC_RENB:       equ     %(2)00000010 ; Receive enable
+(1)       0 : =4                 URC_PERR:       equ     %(2)00000100 ; Parity error
+(1)       0 : =8                 URC_OVERR:      equ     %(2)00001000 ; Overrun error
+(1)       0 : =10                URC_FERR:       equ     %(2)00010000 ; Framing error
+(1)       0 : =20                URC_BRKD:       equ     %(2)00100000 ; Break detect
+(1)       0 : =40                URC_CCD:        equ     %(2)01000000 ; Control Character detect
+(1)       0 : =80                URC_WUD:        equ     %(2)10000000 ; Wake-up detect
+(1)       0 : =ED                UIE:    equ     %ED                  ; UART Interrupt Enable
+(1)       0 : =1                 UIE_RCAIE:      equ     %(2)00000001 ; Receive character available interrupt enable
+(1)       0 : =2                 UIE_RDMAENB:    equ     %(2)00000010 ; Receive DMA enable
+(1)       0 : =4                 UIE_TIE:        equ     %(2)00000100 ; Transmit interrupt enable
+(1)       0 : =8                 UIE_ZCIE:       equ     %(2)00001000 ; Zero count interrupt enable
+(1)       0 : =10                UIE_REIE:       equ     %(2)00010000 ; Receive error interrupt enable
+(1)       0 : =20                UIE_BRKIE:      equ     %(2)00100000 ; Break interrupt enable
+(1)       0 : =40                UIE_CCIE:       equ     %(2)01000000 ; Control Character interrupt enable
+(1)       0 : =80                UIE_WUIE:       equ     %(2)10000000 ; Wake-up interrupt enable
+(1)       0 : =EF                UIO:    equ     %EF                  ; UART Data
+(1)       0 : =FA                UMA:    equ     %FA                  ; BANK1: UART Mode A
+(1)       0 : =4                 UMA_EVNPAR:     equ     %(2)00000100 ; Even parity
+(1)       0 : =8                 UMA_PARENB:     equ     %(2)00001000 ; Parity enable
+(1)       0 : =20                UMA_BCP7:       equ     %(2)00100000 ; 7 bits per Character
+(1)       0 : =30                UMA_BCP8:       equ     %(2)00110000 ; 8 bits per Character
+(1)       0 : =0                 UMA_CR1:        equ     %(2)00000000 ; Clock rate x1
+(1)       0 : =40                UMA_CR16:       equ     %(2)01000000 ; Clock rate x16
+(1)       0 : =80                UMA_CR32:       equ     %(2)10000000 ; Clock rate x32
+(1)       0 : =C0                UMA_CR64:       equ     %(2)11000000 ; Clock rate x64
+(1)       0 : =FB                UMB:    equ     %FB                  ; BANK1: UART Mode B
+(1)       0 : =1                 UMB_LBENB:      equ     %(2)00000001 ; Loopback enable
+(1)       0 : =2                 UMB_BRGENB:     equ     %(2)00000010 ; Baud-rate generator enable
+(1)       0 : =4                 UMB_BRGSRC:     equ     %(2)00000100 ; Baud-rate generator source; 1=XTAL/4, 0=P20
+(1)       0 : =8                 UMB_TCIS:       equ     %(2)00001000 ; Transmit clock input select; 1=Baud-rate G., 0=P21
+(1)       0 : =10                UMB_RCIS:       equ     %(2)00010000 ; Receive clock input select; 1=Baud-rate G., 0=P20
+(1)       0 : =20                UMB_AE:         equ     %(2)00100000 ; Auto-echo
+(1)       0 : =0                 UMB_COS_P21:    equ     %(2)00000000 ; P21=I/O
+(1)       0 : =40                UMB_COS_SYSTEM: equ     %(2)01000000 ; P21=System clock (XTAL/2)
+(1)       0 : =80                UMB_COS_BAUD:   equ     %(2)10000000 ; P21=Baud-rate generator output
+(1)       0 : =C0                UMB_COS_TDR:    equ     %(2)11000000 ; P21=Transmit data rate
+(1)       0 :                    ;;; UBG=BRG-input / (2 x baud-rate x UMA_CR) - 1
+(1)       0 : =F8                UBG0:   equ     %F8             ; BANK1: UART Baud-Rate Generator 0
+(1)       0 : =F9                UBG1:   equ     %f9             ; BANK1: UART Baud-Rate Generator 1
+          0 :
+          0 :                    ;;; Zilog's Z8 floating point library as firmware at 3000, entered
+          0 :                    ;;; through a jump table in z8fp_entry.inc's order. The fmandel casts
+          0 :                    ;;; load it from the SD card as z88/z8fp.hex.
+       3000 :                            org     %3000
+       3000 : 8D 30 4C                   jp      z8fpFlo
+       3003 : 8D 30 15                   jp      z8fpInt
+       3006 : 8D 30 5E                   jp      z8fpNorm
+       3009 : 8D 30 98                   jp      z8fpAdd
+       300C : 8D 30 95                   jp      z8fpSub
+       300F : 8D 31 63                   jp      z8fpMul
+       3012 : 8D 31 D0                   jp      z8fpDiv
+       3015 :
+       3015 :                            include "../z8/z8fp.inc"
+(1)    3015 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    3015 :                    ;;; The Z8 floating point library of ZiLOG technical notes TN0001
+(1)    3015 :                    ;;; "Floating Point Routines", TN0002 "Floating Point
+(1)    3015 :                    ;;; Addition/Subtraction", TN0003 "Floating Point Multiplication" and
+(1)    3015 :                    ;;; TN0004 "Floating Point Division" (TN000x01-0603, Andrei Kovalev,
+(1)    3015 :                    ;;; 2001), converted from the notes' source archives as Zilog served
+(1)    3015 :                    ;;; them, now on the Wayback Machine:
+(1)    3015 :                    ;;;   http://www.zilog.com:80/docs/z8/appnotes/tn0001-sc01.zip  sha256 728702049b13bfe9352961b7dd9eb86f4c27a0b5fb8bd129ad61d54bcf9a9f60
+(1)    3015 :                    ;;;   http://www.zilog.com:80/docs/z8/appnotes/tn0002-sc01.zip  sha256 23a3fab0252240f79a1afb9a438b8ce3181859293eb34a6bdf5863f6facdefb9
+(1)    3015 :                    ;;;   http://www.zilog.com:80/docs/z8/appnotes/tn0003-sc01.zip  sha256 6e3ed76c6a01fb8997f3dc3fa64c223151271ac57d915c8e5748d1cd891e6d2c
+(1)    3015 :                    ;;;   http://www.zilog.com:80/docs/z8/appnotes/tn0004-sc01.zip  sha256 70763287f224954dc69106307e5dcf5e0534e9e4091c23ef2cdaa537840450a6
+(1)    3015 :                    ;;; Each archive's source matches the listing printed in its note.
+(1)    3015 :                    ;;;
+(1)    3015 :                    ;;; A float is four working registers, the exponent byte first: operand
+(1)    3015 :                    ;;; A is AE,A0,A1,A2 and B is BE,B0,B1,B2, and every routine returns in
+(1)    3015 :                    ;;; A. The library takes the whole working register group; fplib.inc's
+(1)    3015 :                    ;;; names are spelled out as the registers they stand for:
+(1)    3015 :                    ;;;   AE R0   A0 R1   A1 R2   A2 R3    S0 R4   S1 R5   S2 R6   FPX1 R7
+(1)    3015 :                    ;;;   BE R8   B0 R9   B1 R10  B2 R11   FPX2 R12  TEMP R13  CNT R14  ATMP R15
+(1)    3015 :                    ;;; The includer defines FLAGS. Changes to the archives' text, each
+(1)    3015 :                    ;;; marked in a comment: the four sources are joined, so "include
+(1)    3015 :                    ;;; fplib.inc" lines are comments, the second zero_result and z8fpOVR
+(1)    3015 :                    ;;; are comments, and five JRs that reach another note's code are JPs;
+(1)    3015 :                    ;;; TN0001's undefined z8fp_ovr is z8fpOVR; OVF, undefined too, is the
+(1)    3015 :                    ;;; error flag fplib.inc names. fplib.inc's GLOBAL line and its FPLDA
+(1)    3015 :                    ;;; and FPLDB macros are left out.
+(1)    3015 :                    ;;;
+(1)    3015 :                    ;;; The lines marked FIX correct z8fpAdd, without which
+(1)    3015 :                    ;;; samples/arith/fmandel.c comes out garbled: it returned 0 for A+0,
+(1)    3015 :                    ;;; its exponent alignment rotated A through C so the bits it shifted
+(1)    3015 :                    ;;; out came back at the top, and with equal exponents and mixed signs
+(1)    3015 :                    ;;; a positive result took B's sign. The library truncates: products
+(1)    3015 :                    ;;; are within an ulp, sums within a few.
+(1)    3015 :
+(1)    3015 :                    ;;; fplib.inc
+(1)    3015 : =80                FP_BASE:        equ     80h
+(1)    3015 :                    ; error indication settings
+(1)    3015 : =D5                ER_REG:         equ     FLAGS
+(1)    3015 : =80                ER_FLAG:        equ     80H
+(1)    3015 : =80                OVF:            equ     ER_FLAG
+(1)    3015 :
+(1)    3015 :                    ; include "fplib.inc"
+(1)    3015 :
+(1)    3015 :                    ;* ---------------------------------------------------------------------------
+(1)    3015 :                    ; Floating Point to Integer conversion routine.
+(1)    3015 :                    ; Parameter A = (AE, A0, A1, A2) - 32 bit float number to convert to integer.
+(1)    3015 :                    ; Return value is 16 bit integer in least significant bytes of operand A = (A1,
+(1)    3015 :                    ; A2)
+(1)    3015 :                    ;
+(1)    3015 :                    ; Numbers in the module range from 1 to 32768 can be converted. Numbers that
+(1)    3015 :                    ; are lower than 1 are converted to 0. In case number is out of the 16-bit
+(1)    3015 :                    ; range, overflow flag is set, no conversion takes place.
+(1)    3015 :                    ;
+(1)    3015 :                    z8fpInt:
+(1)    3015 : B0 C5                      clr     R5
+(1)    3017 : 6C 01                      ld      R6, #1          ; explicit 1
+(1)    3019 : 10 C3                      rlc     R3
+(1)    301B : 10 C2                      rlc     R2
+(1)    301D : 10 C1                      rlc     R1              ; to restore exponent
+(1)    301F : 10 C0                      rlc     R0              ; C = sign
+(1)    3021 : 10 CF                      rlc     R15             ; ATMP.0 = sign
+(1)    3023 : A6 C0 7F                   cp      R0, #7Fh
+(1)    3026 : 7B 1B                      jr      C, int_zero     ; exponent is less than 0, write 0
+(1)    3028 : A6 C0 8E                   cp      R0, #8Eh
+(1)    302B : FB 1B                      jr      NC, z8_ovr      ; exponent is greater than 15
+(1)    302D : 26 C0 7F                   sub     R0, #7Fh
+(1)    3030 : 6B 0C                      jr      Z, int_done
+(1)    3032 :                    int_r:
+(1)    3032 : 10 C3                      rlc     R3
+(1)    3034 : 10 C2                      rlc     R2
+(1)    3036 : 10 C1                      rlc     R1              ; moving mantissa
+(1)    3038 : 10 C6                      rlc     R6
+(1)    303A : 10 C5                      rlc     R5              ; to produce integer
+(1)    303C : 0A F4                      djnz    R0, int_r       ; until exponent is 0
+(1)    303E :                    int_done:
+(1)    303E : 28 C5                      ld      R2, R5
+(1)    3040 : 38 C6                      ld      R3, R6
+(1)    3042 : AF                         ret
+(1)    3043 :
+(1)    3043 :                    int_zero:
+(1)    3043 : B0 C2                      clr     R2
+(1)    3045 : B0 C3                      clr     R3
+(1)    3047 : AF                         ret
+(1)    3048 :
+(1)    3048 :                    z8_ovr:
+(1)    3048 : 46 D5 80                   or      FLAGS, #OVF
+(1)    304B : AF                         ret
+(1)    304C :
+(1)    304C :                    ;* ---------------------------------------------------------------------------
+(1)    304C :                    ; Integer to Floating Point Representation conversion routine.
+(1)    304C :                    ; Parameter A = (A1, A2) - 16 bit integer to convert.
+(1)    304C :                    ; Result is 24 bit value in operand A = (AE, A0, A1, A2)
+(1)    304C :                    z8fpFlo:
+(1)    304C : 0C 96                      ld      R0, #FP_BASE + 22
+(1)    304E : B0 C1                      clr     R1
+(1)    3050 : 10 C2                      rlc     R2              ; sign out
+(1)    3052 : C0 C0                      rrc     R0              ; write sign
+(1)    3054 : FB 03                      jr      nc, flo_pos
+(1)    3056 : 46 C1 80                   or      R1, #80h        ; store LSB of AE
+(1)    3059 :                    flo_pos:
+(1)    3059 : CF                         rcf
+(1)    305A : C0 C2                      rrc     R2
+(1)    305C : 8B 00                      jr      z8fpNorm        ; proceed to normalization
+(1)    305E :
+(1)    305E :                    ;* ---------------------------------------------------------------------------
+(1)    305E :                    ; Normalization routine for floating point format
+(1)    305E :                    ; Normal floating number format:
+(1)    305E :                    ;       seee eeee e.xxx xxxx xxxx xxxx xxxx xxxx
+(1)    305E :                    ; Parameter is a value in operand A location, the value to be normalized.
+(1)    305E :                    ; Normalization assumes 0 at MSB. The routine is used internally by other
+(1)    305E :                    ; floating point routines, often as a final step of every mathematical function
+(1)    305E :                    ; in this series of ZAP Notes. Operand in location A is normalized. The
+(1)    305E :                    ; function contains check section which determines if the normalization is
+(1)    305E :                    ; necessary and the normalization cycle that aligns the mantissa
+(1)    305E :                    ; and adjusts the exponent in due order.
+(1)    305E :                    z8fpNorm:
+(1)    305E : CF                         rcf                     ; to intermediate format first
+(1)    305F : 10 C1                      rlc     R1
+(1)    3061 : 10 C0                      rlc     R0
+(1)    3063 : 10 CD                      rlc     R13             ; TEMP.0 = sign
+(1)    3065 : CF                         rcf
+(1)    3066 : C0 C1                      rrc     R1              ; for normalization assume MSB=0!
+(1)    3068 :
+(1)    3068 :                    do_norm:
+(1)    3068 : CF                         rcf
+(1)    3069 :                    ; rounded normalization suppose that LSB was computed and set
+(1)    3069 :                    ; before in a calling routine, must ensure that this cycle is
+(1)    3069 :                    ; the last norm cycle!
+(1)    3069 :                    do_norm_rounded:
+(1)    3069 : 10 C3                      rlc     R3
+(1)    306B : 10 C2                      rlc     R2
+(1)    306D : 10 C1                      rlc     R1
+(1)    306F : 00 C0                      dec     R0
+(1)    3071 : 6D 31 CC                   jp      Z, z8fpOVR      ; overflow (was z8fp_ovr)
+(1)    3074 :
+(1)    3074 : A6 C1 00                   cp      R1, #0
+(1)    3077 : EB 0A                      jr      nz, check_norm
+(1)    3079 : A6 C2 00                   cp      R2, #0
+(1)    307C : EB 05                      jr      nz, check_norm
+(1)    307E : A6 C3 00                   cp      R3, #0
+(1)    3081 : 6B 0E                      jr      z, zero_result  ; three zeros - finishing normalize
+(1)    3083 :
+(1)    3083 :                    check_norm:
+(1)    3083 : 76 C1 80                   tm      R1, #80h        ; check if normalized
+(1)    3086 : 6B E0                      jr      z, do_norm
+(1)    3088 :
+(1)    3088 :                    end_norm:
+(1)    3088 : 10 C1                      rlc     R1              ; restore IEEE 754 format
+(1)    308A : C0 CD                      rrc     R13
+(1)    308C : C0 C0                      rrc     R0
+(1)    308E : C0 C1                      rrc     R1
+(1)    3090 : AF                         ret
+(1)    3091 :
+(1)    3091 :                    zero_result:
+(1)    3091 : B0 C0                      clr     R0              ; zero to be returned as a result
+(1)    3093 : AF                         ret
+(1)    3094 :
+(1)    3094 :                    ; include "fplib.inc"
+(1)    3094 :
+(1)    3094 :                    ;*----------------------------------------------------------------------------
+(1)    3094 :                    ; 32 bit floating point SUBTRACTION
+(1)    3094 :                    ; Parameter A Ã the number from which other operand is subtracted
+(1)    3094 :                    ; Parameter B Ã the number to subtract
+(1)    3094 :                    ;
+(1)    3094 :                    ; Return:       A = A - B
+(1)    3094 :                    ;
+(1)    3094 :                    ; Makes call to z8fpAdd to add B with inverse sign.
+(1)    3094 :                    ; FIX: z8fpAdd returns A when B is 0, not zero_result's 0
+(1)    3094 :                    add_ret:
+(1)    3094 : AF                         ret
+(1)    3095 :
+(1)    3095 :                    z8fpSub:
+(1)    3095 : B6 C8 80                   xor     R8, #80h        ; change sign of second operand
+(1)    3098 :                    ; Note: addition routine MUST follow.
+(1)    3098 :
+(1)    3098 :
+(1)    3098 :                    ;*----------------------------------------------------------------------------
+(1)    3098 :                    ; 32 bit floating point ADDITION
+(1)    3098 :                    ; Parameter A = addee 1
+(1)    3098 :                    ; Parameter B = addee 2
+(1)    3098 :                    ;
+(1)    3098 :                    ; Return: A = SUM = A+B
+(1)    3098 :                    ;
+(1)    3098 :                    z8fpAdd:
+(1)    3098 : 76 C8 7F                   tm      R8, #7FH        ; test zero
+(1)    309B : 6B F7                      jr      Z, add_ret      ; FIX: was zero_result
+(1)    309D :
+(1)    309D :                    ; to intermediate format
+(1)    309D : B0 CD                      clr     R13             ; init temporary
+(1)    309F : CF                         rcf
+(1)    30A0 : 10 C1                      rlc     R1
+(1)    30A2 : 10 C0                      rlc     R0
+(1)    30A4 : 10 CD                      rlc     R13             ; TEMP.1 = sign A
+(1)    30A6 : DF                         scf
+(1)    30A7 : C0 C1                      rrc     R1              ; for normal value MSB=1!
+(1)    30A9 : CF                         rcf
+(1)    30AA : 10 C9                      rlc     R9
+(1)    30AC : 10 C8                      rlc     R8
+(1)    30AE : 10 CD                      rlc     R13             ; TEMP.0 = sign B
+(1)    30B0 : DF                         scf
+(1)    30B1 : C0 C9                      rrc     R9              ; make MSB explicit
+(1)    30B3 :                    ; (for normal value MSB=1!)
+(1)    30B3 : A6 C0 00                   cp      R0, #0
+(1)    30B6 : 6B 04                      jr      z, add_swap     ; A=0, load B to A
+(1)    30B8 :
+(1)    30B8 : A2 08                      cp      R0, R8
+(1)    30BA : 7B 1F                      jr      c, add_shift_A  ; AE<BE
+(1)    30BC :
+(1)    30BC :                    add_swap:
+(1)    30BC : F8 C0                      ld      R15, R0         ; load A with lower value
+(1)    30BE : 08 C8                      ld      R0, R8
+(1)    30C0 : 88 CF                      ld      R8, R15
+(1)    30C2 : F8 C1                      ld      R15, R1
+(1)    30C4 : 18 C9                      ld      R1, R9
+(1)    30C6 : 98 CF                      ld      R9, R15
+(1)    30C8 : F8 C2                      ld      R15, R2
+(1)    30CA : 28 CA                      ld      R2, R10
+(1)    30CC : A8 CF                      ld      R10, R15
+(1)    30CE : F8 C3                      ld      R15, R3
+(1)    30D0 : 38 CB                      ld      R3, R11
+(1)    30D2 : B8 CF                      ld      R11, R15
+(1)    30D4 : C0 CD                      rrc     R13             ; TEMP.0 = sign B, C = sign A
+(1)    30D6 : FB 03                      jr      NC, add_shift_A
+(1)    30D8 : 46 CD 02                   or      R13, #2         ; TEMP.1 = sign A
+(1)    30DB :
+(1)    30DB :                    add_shift_A:
+(1)    30DB :
+(1)    30DB : A6 C8 00                   cp      R8, #0
+(1)    30DE : EB 05                      jr      nz, add_l1      ; A=0, no shift needed, return
+(1)    30E0 : C0 CD                      rrc     R13             ; make TEMP.0 = sign A
+(1)    30E2 : 8D 30 88                   jp      end_norm        ; restore A format and return
+(1)    30E5 :
+(1)    30E5 :                    add_l1:
+(1)    30E5 :                    ; both AE and BE exponents are unsigned integers
+(1)    30E5 :                    ; exception is 0 where either of them can be 0
+(1)    30E5 : E8 C8                      ld      R14, R8
+(1)    30E7 : 22 E0                      sub     R14, R0         ; cnt = number of shifts
+(1)    30E9 :                    ; if difference within AE and BE is more than 24 (3 bytes shift)
+(1)    30E9 :                    ; we make no addition returning greater number
+(1)    30E9 : 6B 0A                      jr      z, add_oper
+(1)    30EB :
+(1)    30EB :                    add_sh:
+(1)    30EB : CF                         rcf                     ; FIX: shift, not rotate, through C
+(1)    30EC : C0 C1                      rrc     R1
+(1)    30EE : C0 C2                      rrc     R2
+(1)    30F0 : C0 C3                      rrc     R3
+(1)    30F2 : 0E                         inc     R0
+(1)    30F3 : EA F6                      djnz    R14,add_sh
+(1)    30F5 :
+(1)    30F5 :                    add_oper:
+(1)    30F5 : CF                         rcf
+(1)    30F6 : 76 CD 01                   tm      R13, #1         ; test B sign
+(1)    30F9 : 6B 07                      jr      z, add_s2
+(1)    30FB : 60 CB                      com     R11
+(1)    30FD : 60 CA                      com     R10
+(1)    30FF : 60 C9                      com     R9
+(1)    3101 : DF                         scf                     ; to make B in inverse code
+(1)    3102 :                    add_s2:
+(1)    3102 : C0 C9                      rrc     R9              ; shift to install the sign
+(1)    3104 : C0 CA                      rrc     R10
+(1)    3106 : C0 CB                      rrc     R11
+(1)    3108 :
+(1)    3108 : CF                         rcf
+(1)    3109 : 76 CD 02                   tm      R13, #2         ; test A sign
+(1)    310C : 6B 07                      jr      z, add_s1
+(1)    310E : 60 C3                      com     R3
+(1)    3110 : 60 C2                      com     R2
+(1)    3112 : 60 C1                      com     R1
+(1)    3114 : DF                         scf                     ; to make A in inverse code
+(1)    3115 :                    add_s1:
+(1)    3115 : C0 C1                      rrc     R1              ; shift to install the sign
+(1)    3117 : C0 C2                      rrc     R2
+(1)    3119 : C0 C3                      rrc     R3
+(1)    311B : 0E                         inc     R0              ; adjust A's exponent
+(1)    311C :
+(1)    311C :                    ; Two stages of addition:
+(1)    311C :                    ; I. The Addition itself of inverse codes.
+(1)    311C : 02 3B                      add     R3, R11
+(1)    311E : 12 2A                      adc     R2, R10
+(1)    3120 : 12 19                      adc     R1, R9
+(1)    3122 :                    ; II. Finish the addition:
+(1)    3122 :                    ; 1) Add carry for cycling adder of inverse codes.
+(1)    3122 :                    ; 2) Rounding: since the lowest bit gets lost, use it now for rounding
+(1)    3122 :                    ; NOTE: in case when no overflow occurs must decrement the 1
+(1)    3122 : 16 C3 00                   adc     R3, #0
+(1)    3125 : 16 C2 00                   adc     R2, #0
+(1)    3128 : 16 C1 00                   adc     R1, #0
+(1)    312B :                    ; Result adjust is only needed in case of overflow.
+(1)    312B :                    ; Operand sign test, tests if signs are equal
+(1)    312B : F8 CD                      ld      R15, R13
+(1)    312D : E0 CF                      rr      R15             ; ATMP.0 = A sign
+(1)    312F : B2 FD                      xor     R15, R13        ; xor TEMP.0 = B sign
+(1)    3131 : 56 CF 01                   and     R15, #1         ; mask low bit,
+(1)    3134 :                    ; Z is equal to the result sign
+(1)    3134 : EB 19                      jr      nz, add_dsgn    ; different signs
+(1)    3136 :                    ; equal signs, overflow is possible
+(1)    3136 :                    ; Operand and result sign equality test
+(1)    3136 : F8 C1                      ld      R15, R1
+(1)    3138 : 90 CF                      rl      R15             ; ATMP.0 = result sign
+(1)    313A : 56 CF 01                   and     R15, #1         ; mask low bit
+(1)    313D : B2 FD                      xor     R15, R13        ; xor TEMP.0 = B sign
+(1)    313F : 6B 0E                      jr      z, add_dsgn     ; result sign is equal to B's,
+(1)    3141 :                    ; no overflow
+(1)    3141 :                    ; sign of result is opposite to signs of operands, overflow adjust
+(1)    3141 : 76 CD 01                   tm      R13, #1         ; test if sign is minus
+(1)    3144 : CF                         rcf                     ; assume plus
+(1)    3145 : 6B 01                      jr      z, add_ovad     ; do adjust
+(1)    3147 : DF                         scf                     ; sign is minus
+(1)    3148 :                    add_ovad:        ; overflow adjust:
+(1)    3148 : C0 C1                      rrc     R1              ; shift to install the proper sign
+(1)    314A : C0 C2                      rrc     R2              ; and escape overflow condition
+(1)    314C : C0 C3                      rrc     R3
+(1)    314E : 0E                         inc     R0              ; adjust A's exponent
+(1)    314F :                    add_dsgn:
+(1)    314F : 56 CD FE                   and     R13, #0FEh      ; FIX: TEMP.0 = sign of a positive result
+(1)    3152 :
+(1)    3152 : 76 C1 80                   tm      R1, #80H        ; for inverse code
+(1)    3155 : 6B 09                      jr      z, add_done
+(1)    3157 : 60 C3                      com     R3              ; negative must be inverted
+(1)    3159 : 60 C2                      com     R2              ; again to direct code
+(1)    315B : 60 C1                      com     R1
+(1)    315D : DF                         scf
+(1)    315E : 10 CD                      rlc     R13             ; save A sign to TEMP.0
+(1)    3160 :
+(1)    3160 :                    add_done:
+(1)    3160 : 8D 30 68                   jp      do_norm         ; number is not normalized
+(1)    3163 :                    ; need to check for normalization here - give control to normalization routine
+(1)    3163 :
+(1)    3163 :
+(1)    3163 :                    ; include "fplib.inc"
+(1)    3163 :
+(1)    3163 :                    ;*----------------------------------------------------------------------------
+(1)    3163 :                    ; 32 bit floating point MULTIPLICATION
+(1)    3163 :                    ;
+(1)    3163 :                    ; Return: A = A*B
+(1)    3163 :                    ;
+(1)    3163 :                    ; 01.05.01 10:45
+(1)    3163 :                    ; Timing: 320us @ 12 MHz
+(1)    3163 :                    ; ROM Size: 73 bytes
+(1)    3163 :                    ; @func FLOAT | z8fpMul | Floating Point Multiplication
+(1)    3163 :                    ; @parm FLOAT | A | Multiplicand
+(1)    3163 :                    ; @parm FLOAT | B | Multiplier
+(1)    3163 :                    ; @rdesc Product of A and B
+(1)    3163 :                    z8fpMul:
+(1)    3163 :
+(1)    3163 : A6 C0 00                   cp      R0, #0
+(1)    3166 : 6D 30 91                   jp      z, zero_result  ; A = 0 = result of multiplication (was jr)
+(1)    3169 : A6 C8 00                   cp      R8, #0
+(1)    316C : 6D 30 91                   jp      z, zero_result  ; need to clear? (was jr)
+(1)    316F :
+(1)    316F : B0 CD                      clr     R13             ; init temporary
+(1)    3171 :                    ; to intermediate format
+(1)    3171 : CF                         rcf
+(1)    3172 : 10 C1                      rlc     R1
+(1)    3174 : 10 C0                      rlc     R0
+(1)    3176 : 10 CD                      rlc     R13             ; TEMP.1 = sign A
+(1)    3178 : DF                         scf
+(1)    3179 : C0 C1                      rrc     R1              ; for normal value MSB=1!
+(1)    317B : CF                         rcf
+(1)    317C : 10 C9                      rlc     R9
+(1)    317E : 10 C8                      rlc     R8
+(1)    3180 : 10 CD                      rlc     R13             ; TEMP.0 = sign B
+(1)    3182 : DF                         scf
+(1)    3183 : C0 C9                      rrc     R9              ; make MSB explicit (for normal value MSB=1!)
+(1)    3185 :
+(1)    3185 :                    ; determine result sign
+(1)    3185 : F8 CD                      ld      R15, R13        ; TEMP.0 = B sign
+(1)    3187 : E0 CF                      rr      R15             ; ATMP.0 = A sign
+(1)    3189 : B2 DF                      xor     R13, R15        ; TEMP.0 = S sign
+(1)    318B :
+(1)    318B :                    ; Algorithm scheme
+(1)    318B :                    ; A S B
+(1)    318B :                    ; 1. S = 0, CNT = 24
+(1)    318B :                    ; 2. if B.0 then S += A
+(1)    318B :                    ; 3. S (C)
+(1)    318B :                    ; 4. B (C)
+(1)    318B :                    ; 5. if --CNT 0 then 2
+(1)    318B :                    ; 6. A = S
+(1)    318B :
+(1)    318B : B0 C6                      clr     R6
+(1)    318D : B0 C5                      clr     R5
+(1)    318F : B0 C4                      clr     R4
+(1)    3191 :
+(1)    3191 : EC 18                      ld      R14,#24
+(1)    3193 :                    mul_cycle:
+(1)    3193 : CF                         rcf
+(1)    3194 : 76 CB 01                   tm      R11, #1         ; test operand 2
+(1)    3197 : 6B 06                      jr      Z, add_shift
+(1)    3199 : 02 63                      add     R6, R3          ; add
+(1)    319B : 12 52                      adc     R5, R2
+(1)    319D : 12 41                      adc     R4, R1
+(1)    319F :                    add_shift:
+(1)    319F : C0 C4                      rrc     R4              ; shift partial product
+(1)    31A1 : C0 C5                      rrc     R5
+(1)    31A3 : C0 C6                      rrc     R6
+(1)    31A5 : C0 C9                      rrc     R9
+(1)    31A7 : C0 CA                      rrc     R10
+(1)    31A9 : C0 CB                      rrc     R11
+(1)    31AB : EA E6                      djnz    R14, mul_cycle
+(1)    31AD :
+(1)    31AD :                    ; @comm
+(1)    31AD :                    ; Resulting exponent computation.
+(1)    31AD :                    ; both lay within 0 and 255
+(1)    31AD :                    ; Overflow is when by multiplication exponents are both large;
+(1)    31AD :                    ; underflow is when by multiplication exponents are both small.
+(1)    31AD :                    ; For normal operation following SUB and ADD must either
+(1)    31AD :                    ; have both carries set or no carries set.
+(1)    31AD :
+(1)    31AD : 26 C0 7E                   sub     R0, #FP_BASE-2  ; subtract characteristic
+(1)    31B0 : 7B 06                      jr      C, mul_undercheck
+(1)    31B2 :
+(1)    31B2 : 02 08                      add     R0, R8          ; add exponents
+(1)    31B4 : 7B 16                      jr      C, z8fpOVR
+(1)    31B6 : 8B 04                      jr      load_result
+(1)    31B8 :
+(1)    31B8 :                    mul_undercheck:
+(1)    31B8 : 02 08                      add     R0, R8          ; add exponents
+(1)    31BA : FB 10                      jr      NC, z8fpOVR     ; UNR
+(1)    31BC :
+(1)    31BC :                    load_result:
+(1)    31BC : 18 C4                      ld      R1, R4
+(1)    31BE : 28 C5                      ld      R2, R5
+(1)    31C0 : 38 C6                      ld      R3, R6
+(1)    31C2 :
+(1)    31C2 : 76 C1 80                   tm      R1, #80H        ; check if normalized
+(1)    31C5 : DF                         scf                     ; straightforward rounding
+(1)    31C6 : 6D 30 69                   jp      z, do_norm_rounded ; trick for direct rounding (was jr)
+(1)    31C9 : 8D 30 88                   jp      end_norm
+(1)    31CC :
+(1)    31CC :                    ; overflow
+(1)    31CC :                    z8fpOVR:
+(1)    31CC : 46 D5 80                   or      FLAGS, #OVF
+(1)    31CF :                    ; restore the operand A or not?
+(1)    31CF : AF                         ret
+(1)    31D0 :                    ;zero_result:                   ; duplicate of TN0001's
+(1)    31D0 :                    ;       clr     R0
+(1)    31D0 :                    ;       ret
+(1)    31D0 :
+(1)    31D0 :                    ; include "fplib.inc"
+(1)    31D0 :
+(1)    31D0 :                    ;*----------------------------------------------------------------------------
+(1)    31D0 :                    ; 32 bit floating point DIVISION
+(1)    31D0 :                    ;
+(1)    31D0 :                    ; Return: A = A/B
+(1)    31D0 :                    ;
+(1)    31D0 :                    ; Returns the result of division
+(1)    31D0 :                    ; Division by 0 is tested, causes OV flag of FLAGS register to be set.
+(1)    31D0 :                    ; In this case the initial operands remain unchanged.
+(1)    31D0 :                    ;
+(1)    31D0 :                    ; Test overflow and underflow conditions
+(1)    31D0 :                    ; 1) divide a large number by a small number.
+(1)    31D0 :                    ; 2) divide a small number by a large number.
+(1)    31D0 :                    z8fpDiv:
+(1)    31D0 : A6 C0 00                   cp      R0, #0
+(1)    31D3 : 6D 30 91                   jp      z, zero_result  ; (was jr)
+(1)    31D6 : A6 C8 00                   cp      R8, #0
+(1)    31D9 : 6B F1                      jr      z, z8fpOVR
+(1)    31DB :
+(1)    31DB :                    ; to intermediate format
+(1)    31DB : B0 CD                      clr     R13             ; init temporary
+(1)    31DD : CF                         rcf
+(1)    31DE : 10 C1                      rlc     R1
+(1)    31E0 : 10 C0                      rlc     R0
+(1)    31E2 : 10 CD                      rlc     R13             ; TEMP.1 = sign A
+(1)    31E4 : DF                         scf
+(1)    31E5 : C0 C1                      rrc     R1              ; for normal value MSB=1!
+(1)    31E7 : CF                         rcf
+(1)    31E8 : 10 C9                      rlc     R9
+(1)    31EA : 10 C8                      rlc     R8
+(1)    31EC : 10 CD                      rlc     R13             ; TEMP.0 = sign B
+(1)    31EE : DF                         scf
+(1)    31EF : C0 C9                      rrc     R9              ; make MSB explicit
+(1)    31F1 :                    ; (for normal value MSB=1!)
+(1)    31F1 :                    ; determine result sign
+(1)    31F1 : F8 CD                      ld      R15, R13        ; TEMP.0 = B sign
+(1)    31F3 : E0 CF                      rr      R15             ; ATMP.0 = A sign
+(1)    31F5 : B2 DF                      xor     R13, R15        ; TEMP.0 = S sign
+(1)    31F7 :
+(1)    31F7 :                    ; S = A/B               algorithm
+(1)    31F7 :
+(1)    31F7 :                    ; 1) A=dividend, S=0, B=divisor, CNT=24
+(1)    31F7 :                    ; 2) 1<<<A
+(1)    31F7 :                    ; 3) S = S - B
+(1)    31F7 :                    ; 4) if S <-0; S=S+B else Q<-1
+(1)    31F7 :                    ; 5) if CNT0 then 2
+(1)    31F7 :                    ; result is left aligned in A
+(1)    31F7 : B0 C4                      clr     R4
+(1)    31F9 : B0 C5                      clr     R5
+(1)    31FB : B0 C6                      clr     R6
+(1)    31FD : EC 18                      ld      R14, #24
+(1)    31FF :
+(1)    31FF :                    ; rcf
+(1)    31FF :                    ; rlc ATMP ; prepare extra borrow bit
+(1)    31FF :                    div_cycle:
+(1)    31FF : 22 3B                      sub     R3, R11         ; subtract
+(1)    3201 : 32 2A                      sbc     R2, R10
+(1)    3203 : 32 19                      sbc     R1, R9
+(1)    3205 : EF                         ccf                     ; result bit = !C
+(1)    3206 :
+(1)    3206 :                    ; If there was carry, that is borrow, we need to write 0
+(1)    3206 :                    ; to result and to restore the dividend (A).
+(1)    3206 :                    ; However if a significant bit was shifted out, we need
+(1)    3206 :                    ; to adjust the result.
+(1)    3206 : 76 CF 01                   tm      R15, #1         ; check last borrow state
+(1)    3209 : 6B 03                      jr      z, div_borrow_check
+(1)    320B : DF                         scf
+(1)    320C : 8B 09                      jr      div_shift
+(1)    320E :
+(1)    320E :                    div_borrow_check:
+(1)    320E : 7B 07                      jr      C, div_shift    ; write if 1
+(1)    3210 : 02 3B                      add     R3, R11         ; restore
+(1)    3212 : 12 2A                      adc     R2, R10
+(1)    3214 : 12 19                      adc     R1, R9
+(1)    3216 : CF                         rcf                     ; value = 0
+(1)    3217 :
+(1)    3217 :                    div_shift:
+(1)    3217 : 10 C6                      rlc     R6              ; shift the result bit into result
+(1)    3219 : 10 C5                      rlc     R5
+(1)    321B : 10 C4                      rlc     R4
+(1)    321D :
+(1)    321D : 10 C3                      rlc     R3              ; shift dividend
+(1)    321F : 10 C2                      rlc     R2
+(1)    3221 : 10 C1                      rlc     R1
+(1)    3223 : 10 CF                      rlc     R15             ; save carry if any
+(1)    3225 :
+(1)    3225 : EA D8                      djnz    R14, div_cycle
+(1)    3227 :                    ; Resulting exponent computation. Both lay within 0 and 255.
+(1)    3227 :                    ; Overflow is when by division divisor exponent (EB) is small
+(1)    3227 :                    ; and dividend exponent (EA) is large EB >> EA;
+(1)    3227 :                    ; underflow is when by division divisor exponent (EB) is large
+(1)    3227 :                    ; and dividend exponent (EA) is small: EB EA.
+(1)    3227 :                    ; For normal operation following SUB and ADD must either
+(1)    3227 :                    ; have both carries set or no carries set.
+(1)    3227 : 26 C0 81                   sub     R0, #FP_BASE+1
+(1)    322A : 7B 06                      jr      C, div_undercheck
+(1)    322C :
+(1)    322C : 22 08                      sub     R0, R8          ; subtract exponents
+(1)    322E : FB 9C                      jr      NC, z8fpOVR     ; no borrow indicates underflow
+(1)    3230 : 8B 8A                      jr      load_result
+(1)    3232 :
+(1)    3232 :                    div_undercheck:
+(1)    3232 : 22 08                      sub     R0, R8          ; subtract exponents
+(1)    3234 : 7B 96                      jr      C, z8fpOVR      ; borrow indicates underflow
+(1)    3236 :
+(1)    3236 : 18 C4                      ld      R1, R4          ; load_result
+(1)    3238 : 28 C5                      ld      R2, R5
+(1)    323A : 38 C6                      ld      R3, R6
+(1)    323C :
+(1)    323C : 76 C1 80                   tm      R1, #80H        ; check if normalized
+(1)    323F : DF                         scf                     ; straightforward rounding
+(1)    3240 : 6D 30 69                   jp      z, do_norm_rounded ; trick for direct rounding (was jr)
+(1)    3243 : 8D 30 88                   jp      end_norm
+(1)    3246 :                    ;z8fpOVR:                       ; duplicate of TN0003's
+(1)    3246 :                    ;       or      FLAGS, #OVF
+(1)    3246 :                    ; restore the operand A or not?
+(1)    3246 :                    ;       ret
+(1)    3246 :
+       3246 :
+       3246 :                            end
