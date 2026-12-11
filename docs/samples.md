@@ -59,12 +59,13 @@ firmware the Z86C91 and Z88C00 `fmandel` casts load from the SD card;
 floating point routines from Dr. Dobb's Journal, August 1976, converted from the text on
 6502.org with Rankin's erratum to LOG; `wozfp.asm` assembles them alone at their listing's
 addresses behind a jump table at 1C00, the firmware the MOS6502 and G65SC02 `fmandel` casts
-load from the SD card. The 68000's `fmandel` calls Motorola's
-MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel` downloads
+load from the SD card. The 68000's `fmandel_mc68343` calls Motorola's
+MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel_mc68343`
+downloads
 its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
 converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
 `samples/mc68000/mc68343.inc`, and makes `mc68343.s19`, the firmware to load like the ROMs it
-came in, beside `fmandel.s19`. The Z8002 and Z8001 `fmandel`s trap into Zilog's Z8070
+came in, beside `fmandel_mc68343.s19`. The Z8002 and Z8001 `fmandel`s trap into Zilog's Z8070
 emulator, `FPE.O` of CP/M-8000, which is not in the repository either: `make fmandel` links it
 with its trap shim into `z8070_fpe.hex`, loaded the same way beside `fmandel.hex`.
 `samples/i8086/fmandel_e8087` runs the 8087 `fmandel` on an 8086 with no 8087, on Intel's
