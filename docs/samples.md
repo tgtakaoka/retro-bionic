@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16), the MC68343 Fast Floating-Point Firmware (MC68000), or Zilog's Z8 floating point library (Z86C91 and Z88C00) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), or Intel's 8087 emulator E8087 (8086 with no 8087) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -53,6 +53,11 @@ converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py
 came in, beside `fmandel.s19`. The Z8002 and Z8001 `fmandel`s trap into Zilog's Z8070
 emulator, `FPE.O` of CP/M-8000, which is not in the repository either: `make fmandel` links it
 with its trap shim into `z8070_fpe.hex`, loaded the same way beside `fmandel.hex`.
+`samples/i8086/fmandel_e8087` runs the 8087 `fmandel` on an 8086 with no 8087, on Intel's
+8087 emulator E8087, which is not in the repository either: `make e8087` downloads it with
+[`e8087-fetch.py`](../debugger/i8086/tools/e8087-fetch.py), locates it at 4000H as
+`e8087.hex` with [`omf-link.py`](../scripts/omf-link.py), and makes each FWAIT and escape
+of the program an INT to it with [`e8087-fixup.py`](../scripts/e8087-fixup.py).
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).
