@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00, and ported to the 8086), or Intel's 8087 emulator E8087 (8086 with no 8087), or Intel's FPAL (8080, 8085, Z80, Z180, Z280 and Z380) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00, and ported to the 8086), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), or Intel's FPAL (8080, 8085, Z80, Z180, Z280 and Z380) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -54,7 +54,12 @@ fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) and
 [`samples/z88`](../samples/z88) assembles it alone at 3000 behind a jump table, the
 firmware the Z86C91 and Z88C00 `fmandel` casts load from the SD card;
 [`samples/i8086/z8fp_i8086.inc`](../samples/i8086/z8fp_i8086.inc) is it ported to the
-8086, which `z8fp.asm` there assembles at 3000H for `fmandel_z8fp`. The 68000's `fmandel` calls Motorola's
+8086, which `z8fp.asm` there assembles at 3000H for `fmandel_z8fp`;
+[`samples/mos6502/wozfp.inc`](../samples/mos6502/wozfp.inc) is Roy Rankin and Steve Wozniak's
+floating point routines from Dr. Dobb's Journal, August 1976, converted from the text on
+6502.org with Rankin's erratum to LOG; `wozfp.asm` assembles them alone at their listing's
+addresses behind a jump table at 1C00, the firmware the MOS6502 and G65SC02 `fmandel` casts
+load from the SD card. The 68000's `fmandel` calls Motorola's
 MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel` downloads
 its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
 converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
