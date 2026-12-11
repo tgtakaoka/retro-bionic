@@ -1,0 +1,680 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "z86.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            include "z8.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; Z8
+(2)       0 :                            cpu     Z8
+(2)       0 :                    ;;;
+(2)       0 : =FC                FLAGS:  equ     252               ; R/W: Flags register
+(2)       0 : =80                F_CARRY:        equ     %(2)10000000 ; set to 1 if carry
+(2)       0 : =40                F_ZERO:         equ     %(2)01000000 ; set to 1 if zero
+(2)       0 : =20                F_SIGN:         equ     %(2)00100000 ; set to 1 if negative
+(2)       0 : =10                F_OVERFLOW:     equ     %(2)00010000 ; set to 1 if overflow
+(2)       0 : =8                 F_DECIMAL_ADJ:  equ     %(2)00001000 ; decimal adjust
+(2)       0 : =4                 F_HALF_CARRY:   equ     %(2)00000100 ; set to 1 if carry from bit-3
+(2)       0 : =2                 F_USER2:        equ     %(2)00000010 ; User flag F2
+(2)       0 : =1                 F_USER1:        equ     %(2)00000001 ; User flag F1
+(1)       0 :                    ;;; Z86
+(1)       0 :                            cpu     Z86C
+(1)       0 :                            option  "reg-alias", "disable"
+(1)       0 :                    ;;; Interrupt vectors
+(1)       0 : =0                 VEC_IRQ0:       equ     %0000   ; IRQ0
+(1)       0 : =2                 VEC_IRQ1:       equ     %0002   ; IRQ1
+(1)       0 : =4                 VEC_IRQ2:       equ     %0004   ; IRQ2/Tin
+(1)       0 : =6                 VEC_IRQ3:       equ     %0006   ; IRQ3/Serial in
+(1)       0 : =8                 VEC_IRQ4:       equ     %0008   ; IRQ4/Serial out/T0
+(1)       0 : =A                 VEC_IRQ5:       equ     %000A   ; IRQ5/T1
+(1)       0 :                    ;;; Reset origin
+(1)       0 : =C                 ORG_RESET:      equ     %000C   ; RESET
+(1)       0 :                    ;;; I/O Ports
+(1)       0 : =2                 PORT2:          equ     2       ; Port 2
+(1)       0 : =3                 PORT3:          equ     3       ; Port 3
+(1)       0 : =F7                P3M:            equ     247       ; W/O: Port 3 Mode Register
+(1)       0 : =80                P3M_PARITY:     equ     %(2)10000000 ; 1=Parity on
+(1)       0 : =40                P3M_SERIAL:     equ     %(2)01000000 ; 1=P30 is serial in, P37 is serial out
+(1)       0 : =1                 P3M_P2PUSHPULL: equ     %(2)00000001 ; 1=Port 2 is push-pull, 0=open drain
+(1)       0 : =F6                P2M:            equ     246       ; W/O: Port 2 Mode Register, 0=output, 1=input
+(1)       0 : =F8                P01M:           equ     248       ; W/O: Port 0 and 1 Mode Register
+(1)       0 : =82                P01M_P0ADDR:    equ     %(2)10000010 ; Port 0 is A8~A15
+(1)       0 : =10                P01M_P1DATA:    equ     %(2)00010000 ; Port 1 is AD0~AD7
+(1)       0 : =4                 P01M_INTERNAL:  equ     %(2)00000100 ; Stack is on internal memory
+(1)       0 :                    ;;; Interrupt
+(1)       0 : =F9                IPR:    equ     249             ; W/O: Interrupt Priority
+(1)       0 : =1                 IPR_CAB:        equ     %(2)000001 ; C > A > B
+(1)       0 : =8                 IPR_ABC:        equ     %(2)001000 ; A > B > C
+(1)       0 : =9                 IPR_ACB:        equ     %(2)001001 ; A > C > B
+(1)       0 : =10                IPR_BCA:        equ     %(2)010000 ; B > C > A
+(1)       0 : =11                IPR_CBA:        equ     %(2)010001 ; C > B > A
+(1)       0 : =18                IPR_BAC:        equ     %(2)011000 ; B > A > C
+(1)       0 : =0                 IPR_A53:        equ     %(2)000000 ; A: IRQ5 > IRQ3
+(1)       0 : =20                IPR_A35:        equ     %(2)100000 ; A: IRQ3 > IRQ5
+(1)       0 : =0                 IPR_B20:        equ     %(2)000000 ; B: IRQ2 > IRQ0
+(1)       0 : =4                 IPR_B02:        equ     %(2)000100 ; B: IRQ0 > IRQ2
+(1)       0 : =0                 IPR_C14:        equ     %(2)000000 ; C: IRQ1 > IRQ4
+(1)       0 : =2                 IPR_C41:        equ     %(2)000010 ; C: IRQ4 > IRQ1
+(1)       0 : =FB                IMR:    equ     251             ; R/W: Interrupt Mask
+(1)       0 : =80                IMR_ENABLE:     equ     %(2)10000000 ; Interrupt enable
+(1)       0 : =1                 IMR_IRQ0:       equ     (1 SHL 0)
+(1)       0 : =2                 IMR_IRQ1:       equ     (1 SHL 1)
+(1)       0 : =4                 IMR_IRQ2:       equ     (1 SHL 2)
+(1)       0 : =8                 IMR_IRQ3:       equ     (1 SHL 3)
+(1)       0 : =10                IMR_IRQ4:       equ     (1 SHL 4)
+(1)       0 : =20                IMR_IRQ5:       equ     (1 SHL 5)
+(1)       0 : =FA                IRQ:    equ     250             ; R/W: Interrupt Request
+(1)       0 : =1                 IRQ_IRQ0:       equ     IMR_IRQ0
+(1)       0 : =2                 IRQ_IRQ1:       equ     IMR_IRQ1
+(1)       0 : =4                 IRQ_IRQ2:       equ     IMR_IRQ2
+(1)       0 : =8                 IRQ_IRQ3:       equ     IMR_IRQ3
+(1)       0 : =10                IRQ_IRQ4:       equ     IMR_IRQ4
+(1)       0 : =20                IRQ_IRQ5:       equ     IMR_IRQ5
+(1)       0 :                    ;;; Counter/Timers
+(1)       0 : =F5                PRE0:   equ     245             ; W/O: Prescaler 0 register
+(1)       0 : =1                 PRE0_MODULO:    equ     %(2)00000001 ; 1=Modulo-N, 0=Single-pass
+(1)       0 : =FC                PRE0_gm:        equ     %(2)11111100 ; Modulo mask
+(1)       0 : =2                 PRE0_gp:        equ     2         ; Modulo bit position
+(1)       0 : =F3                PRE1:   equ     243               ; W/O: Prescaler 1 register
+(1)       0 : =1                 PRE1_MODULO:    equ     %(2)00000001 ; 1=Modulo-N, 0=SinglePass
+(1)       0 : =2                 PRE1_INTERNAL:  equ     %(2)00000010 ; 1=T1 internal, 0=T1 external
+(1)       0 : =FC                PRE1_gm:        equ     %(2)11111100 ; Modulo mask
+(1)       0 : =2                 PRE1_gp:        equ     2         ; Modulo bit position
+(1)       0 : =F2                T1:     equ     242               ; R/W: Counter/Timer 1 Register
+(1)       0 : =F4                T0:     equ     244               ; R/W: Counter/Timer 0 Register
+(1)       0 : =F1                TMR:    equ     241               ; R/W: Timer Mode Register
+(1)       0 : =1                 TMR_LOAD_T0:    equ     %(2)00000001 ; 1=Load T0
+(1)       0 : =2                 TMR_ENABLE_T0:  equ     %(2)00000010 ; 1=Enable T0
+(1)       0 : =4                 TMR_LOAD_T1:    equ     %(2)00000100 ; 1=Load T1
+(1)       0 : =8                 TMR_ENABLE_T1:  equ     %(2)00001000 ; 1=Enable T1
+(1)       0 : =0                 TMR_TOUT_OFF:   equ     %(2)00000000 ; TOUT off
+(1)       0 : =40                TMR_TOUT_T0:    equ     %(2)01000000 ; TOUT=T0
+(1)       0 : =80                TMR_TOUT_T1:    equ     %(2)10000000 ; TOUT=T1
+(1)       0 : =C0                TMR_TOUT_CLOCK: equ     %(2)11000000 ; TOUT=internal clock
+(1)       0 :                    ;;;
+(1)       0 : =F0                SIO:    equ     240             ; R/W: Serial I/O Register
+(1)       0 : =FD                RP:     equ     253             ; R/W: Register pointer
+(1)       0 : =FE                SPH:    equ     254             ; R/W: Stack Pointer High
+(1)       0 : =FF                SPL:    equ     255             ; R/W: Stack Pointer Low
+          0 :
+          0 :                    ;;; i8251 Universal Synchronous/Asynchronous Receiver/Transmitter
+          0 : =FF00              USART:          equ     %FF00
+          0 : =FF00              USARTD:         equ     USART+0 ; Receive/Transmit data
+          0 : =FF01              USARTS:         equ     USART+1 ; Status register
+          0 : =FF01              USARTC:         equ     USART+1 ; Control register
+          0 : =FF02              USARTRI:        equ     USART+2 ; Receive interrupt name (IRQ0~2)
+          0 : =FF03              USARTTI:        equ     USART+3 ; Transmit interrupt name (IRQ0~2)
+          0 :                            include "i8251.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; i8251 USART device emulator.
+(1)       0 :                    ;;; Bit definition of mode register
+(1)       0 : =6                 MODE_STOP_gp:   equ     6
+(1)       0 : =C0                MODE_STOP_gm:   equ     %(2)11000000
+(1)       0 : =40                MODE_STOP1_gc:  equ     (1 SHL MODE_STOP_gp)
+(1)       0 : =80                MODE_STOP15_gc: equ     (2 SHL MODE_STOP_gp)
+(1)       0 : =C0                MODE_STOP2_gc:  equ     (3 SHL MODE_STOP_gp)
+(1)       0 : =20                MODE_EVEN_bm:   equ     %(2)00100000
+(1)       0 : =10                MODE_PARITY_bm: equ     %(2)00010000
+(1)       0 : =2                 MODE_LEN_gp:    equ     2
+(1)       0 : =C                 MODE_LEN_gm:    equ     %(2)00001100
+(1)       0 : =0                 MODE_LEN5_gc:   equ     (0 SHL MODE_LEN_gp)
+(1)       0 : =4                 MODE_LEN6_gc:   equ     (1 SHL MODE_LEN_gp)
+(1)       0 : =8                 MODE_LEN7_gc:   equ     (2 SHL MODE_LEN_gp)
+(1)       0 : =C                 MODE_LEN8_gc:   equ     (3 SHL MODE_LEN_gp)
+(1)       0 : =0                 MODE_BAUD_gp:   equ     0
+(1)       0 : =3                 MODE_BAUD_gm:   equ     %(2)00000011
+(1)       0 : =1                 MODE_BAUD_X1:   equ     (1 SHL MODE_BAUD_gp)
+(1)       0 : =2                 MODE_BAUD_X16:  equ     (2 SHL MODE_BAUD_gp)
+(1)       0 : =3                 MODE_BAUD_X64:  equ     (3 SHL MODE_BAUD_gp)
+(1)       0 :                    ;;; Bit Definition of command register
+(1)       0 : =80                CMD_EH_bm:      equ     %(2)10000000   ; Enter hunt mode
+(1)       0 : =40                CMD_IR_bm:      equ     %(2)01000000   ; Internal Reset
+(1)       0 : =20                CMD_RTS_bm:     equ     %(2)00100000   ; Request To Send
+(1)       0 : =10                CMD_ER_bm:      equ     %(2)00010000   ; Error Reset
+(1)       0 : =8                 CMD_SBRK_bm:    equ     %(2)00001000   ; Send Break
+(1)       0 : =4                 CMD_RxEN_bm:    equ     %(2)00000100   ; Receive Enable
+(1)       0 : =2                 CMD_DTR_bm:     equ     %(2)00000010   ; Data Terminal Ready
+(1)       0 : =1                 CMD_TxEN_bm:    equ     %(2)00000001   ; Transmit enable
+(1)       0 :                    ;;; Bit definition of status register
+(1)       0 : =80                ST_DSR_bm:      equ     %(2)10000000   ; Data Set Ready
+(1)       0 : =40                ST_BRK_bm:      equ     %(2)01000000   ; BREAK detected
+(1)       0 : =20                ST_FE_bm:       equ     %(2)00100000   ; Framing Error
+(1)       0 : =10                ST_OE_bm:       equ     %(2)00010000   ; Overrun Error
+(1)       0 : =8                 ST_PE_bm:       equ     %(2)00001000   ; Parity Error
+(1)       0 : =4                 ST_TxEMPTY_bm:  equ     %(2)00000100   ; Transmitter empty
+(1)       0 : =2                 ST_RxRDY_bm:    equ     %(2)00000010   ; Receiver ready
+(1)       0 : =1                 ST_TxRDY_bm:    equ     %(2)00000001   ; Transmitter ready
+(1)       0 :                    ;;; Interrupt name for receive/transmit interrupt
+(1)       0 : =0                 INTR_NONE:      equ     0
+(1)       0 : =1                 INTR_IRQ0:      equ     1
+(1)       0 : =2                 INTR_IRQ1:      equ     2
+(1)       0 : =3                 INTR_IRQ2:      equ     3
+          0 :                    ;;; Async 1stop 8data x16
+          0 : =4E                ASYNC_MODE:     equ     MODE_STOP1_gc LOR MODE_LEN8_gc LOR MODE_BAUD_X16
+          0 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
+          0 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm LOR CMD_DTR_bm LOR CMD_ER_bm LOR CMD_RxEN_bm LOR CMD_TxEN_bm
+          0 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm LOR CMD_DTR_bm LOR CMD_ER_bm LOR CMD_RxEN_bm
+          0 :
+       2000 :                            org     %2000
+       2000 : =80                rx_queue_size:  equ     128
+       2000 :                    rx_queue:       ds      rx_queue_size
+       2080 : =80                tx_queue_size:  equ     128
+       2080 :                    tx_queue:       ds      tx_queue_size
+       2100 :
+       2100 :                    ;;; Working register group of the Z8 floating point library
+       2100 : =20                FP_RP:  equ     %20
+       2100 :                    ;;; work area for fmandel.inc
+         40 :                            org     %40
+         40 :                    vCA:    ds      4
+         44 :                    vCB:    ds      4
+         48 :                    vA:     ds      4
+         4C :                    vB:     ds      4
+         50 :                    vP:     ds      4
+         54 :                    vQ:     ds      4
+         58 :                    vT:     ds      4
+         5C :                    vY:     ds      2
+         5E :                    vX:     ds      2
+         60 :                    vI:     ds      1
+         61 :
+       1000 :                            org     %1000
+       1000 : =1000              stack:  equ     $
+       1000 :
+          0 :                            org     VEC_IRQ0
+          0 : 02 C4                      dw      isr_intr_rx
+          2 :
+          2 :                            org     VEC_IRQ1
+          2 : 02 E7                      dw      isr_intr_tx
+          4 :
+          C :                            org     ORG_RESET
+          C :                            setrp   -1
+          C :                    init_config:
+          C :                            ;; Stack is on external memory
+          C : E6 F8 92                   ld      P01M, #P01M_P0ADDR LOR P01M_P1DATA
+          F : E6 F6 FF                   ld      P2M, #%FF       ; Port 2 is input
+         12 : E6 FE 10                   ld      SPH, #HIGH stack
+         15 : E6 FF 00                   ld      SPL, #LOW stack
+         18 : 31 10                      srp     #%10
+         1A :                            setrp   %10
+         1A : 2C 20                      ld      R2, #HIGH rx_queue
+         1C : 3C 00                      ld      R3, #LOW rx_queue
+         1E : 1C 80                      ld      R1, #rx_queue_size
+         20 : D6 02 17                   call    queue_init
+         23 : 2C 20                      ld      R2, #HIGH tx_queue
+         25 : 3C 80                      ld      R3, #LOW tx_queue
+         27 : 1C 80                      ld      R1, #tx_queue_size
+         29 : D6 02 17                   call    queue_init
+         2C :
+         2C :                    init_usart:
+         2C : CC FF                      ld      R12, #HIGH USARTC
+         2E : DC 01                      ld      R13, #LOW USARTC
+         30 : B0 E0                      clr     R0
+         32 : 92 0C                      lde     @RR12, R0
+         34 : 92 0C                      lde     @RR12, R0
+         36 : 92 0C                      lde     @RR12, R0       ; safest way to sync mode
+         38 : 0C 40                      ld      R0, #CMD_IR_bm
+         3A : 92 0C                      lde     @RR12, R0       ; reset
+         3C : FF                         nop
+         3D : FF                         nop
+         3E : 0C 4E                      ld      R0, #ASYNC_MODE
+         40 : 92 0C                      lde     @RR12, R0       ; async 1stop 8data x16
+         42 : FF                         nop
+         43 : FF                         nop
+         44 : 0C 36                      ld      R0, #RX_EN_TX_DIS
+         46 : 92 0C                      lde     @RR12, R0       ; RTS/DTR, error reset, Rx enable, Tx disable
+         48 : 0C 01                      ld      R0, #INTR_IRQ0
+         4A : DC 02                      ld      R13, #LOW USARTRI
+         4C : 92 0C                      lde     @RR12, R0       ; enable RxRDY interrupt using IRQ0
+         4E : 0C 02                      ld      R0, #INTR_IRQ1
+         50 : DC 03                      ld      R13, #LOW USARTTI
+         52 : 92 0C                      lde     @RR12, R0       ; enable TxRDY interrupt using IRQ1
+         54 :
+         54 : E6 F9 34                   ld      IPR, #IPR_BCA LOR IPR_B02 LOR IPR_C14 LOR IPR_A35
+         57 :                            ;; enable IRQ0 and IRQ1
+         57 : E6 FB 03                   ld      IMR, #IMR_IRQ0 LOR IMR_IRQ1
+         5A : 9F                         ei
+         5B :
+         5B :                    loop:
+         5B : D6 00 A2                   call    fmandel
+         5E : D6 00 95                   call    newline
+         61 : 8B F8                      jr      loop
+         63 :
+         63 :                    ;;; Get character
+         63 :                    ;;; @return R0
+         63 :                    ;;; @return FLAGS.C 0 if no character
+         63 :                    getchar:
+         63 : 70 E3                      push    R3
+         65 : 70 E2                      push    R2
+         67 : 2C 20                      ld      R2, #HIGH rx_queue
+         69 : 3C 00                      ld      R3, #LOW rx_queue
+         6B : 8F                         di
+         6C : D6 02 82                   call    queue_remove
+         6F : 9F                         ei
+         70 : 50 E2                      pop     R2
+         72 : 50 E3                      pop     R3
+         74 : AF                         ret
+         75 :
+         75 :                    ;;; Put character
+         75 :                    ;;; @param R0
+         75 :                    putchar:
+         75 : 70 E0                      push    R0
+         77 : 70 E2                      push    R2
+         79 : 70 E3                      push    R3
+         7B : 2C 20                      ld      R2, #HIGH tx_queue
+         7D : 3C 80                      ld      R3, #LOW tx_queue
+         7F :                    putchar_retry:
+         7F : 8F                         di
+         80 : D6 02 3E                   call    queue_add
+         83 : 9F                         ei
+         84 : FB F9                      jr      nc, putchar_retry ; branch if queue is full
+         86 : 2C FF                      ld      R2, #HIGH USARTC
+         88 : 3C 01                      ld      R3, #LOW USARTC
+         8A : 0C 37                      ld      R0, #RX_EN_TX_EN
+         8C : 92 02                      lde     @RR2, R0        ; enable Tx
+         8E :                    putchar_exit:
+         8E : 50 E3                      pop     R3
+         90 : 50 E2                      pop     R2
+         92 : 50 E0                      pop     R0
+         94 : AF                         ret
+         95 :
+         95 :                    newline:
+         95 : 0C 0D                      ld      R0, #%0D
+         97 : D6 00 75                   call    putchar
+         9A : 0C 0A                      ld      R0, #%0A
+         9C : 8B D7                      jr      putchar
+         9E :
+         9E :                    putspace:
+         9E : 0C 20                      ld      R0, #' '
+         A0 : 8B D3                      jr      putchar
+         A2 :
+         A2 :                            include "fmandel.inc"
+(1)      A2 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)      A2 :
+(1)      A2 :                    ;;; samples/arith/fmandel.c in IEEE single precision by calls to Zilog's
+(1)      A2 :                    ;;; Z8 floating point library (z8fp.inc). The library takes all of its
+(1)      A2 :                    ;;; working registers, so this runs in the FP_RP group; operand A is
+(1)      A2 :                    ;;; R0-R3 and B R8-R11, exponent byte first, and R12, which the library
+(1)      A2 :                    ;;; leaves alone, points at a variable. A NUL from the console halts the
+(1)      A2 :                    ;;; CPU.
+(1)      A2 :
+(1)      A2 :                    fmandel:
+(1)      A2 : 70 FD                      push    RP
+(1)      A4 : 31 20                      srp     #FP_RP
+(1)      A6 :                            setrp   FP_RP
+(1)      A6 : E6 5C FF                   ld      vY, #HIGH -12   ; Y=-12
+(1)      A9 : E6 5D F4                   ld      vY+1, #LOW -12
+(1)      AC :                    loop_y:
+(1)      AC : E6 5E FF                   ld      vX, #HIGH -49   ; X=-49
+(1)      AF : E6 5F CF                   ld      vX+1, #LOW -49
+(1)      B2 :                    loop_x:
+(1)      B2 : 28 5E                      ld      R2, vX
+(1)      B4 : 38 5F                      ld      R3, vX+1
+(1)      B6 : D6 01 D1                   call    fp_flt
+(1)      B9 : 8C 3D                      ld      R8, #%3D
+(1)      BB : 9C 3B                      ld      R9, #%3B
+(1)      BD : AC 98                      ld      R10, #%98
+(1)      BF : BC C8                      ld      R11, #%C8       ; 0.0458
+(1)      C1 : D6 30 0F                   call    z8fpMul
+(1)      C4 : CC 40                      ld      R12, #vCA
+(1)      C6 : D6 02 0B                   call    fp_sta          ; CA=X*0.0458
+(1)      C9 : CC 48                      ld      R12, #vA
+(1)      CB : D6 02 0B                   call    fp_sta          ; A=CA
+(1)      CE : 28 5C                      ld      R2, vY
+(1)      D0 : 38 5D                      ld      R3, vY+1
+(1)      D2 : D6 01 D1                   call    fp_flt
+(1)      D5 : 8C 3D                      ld      R8, #%3D
+(1)      D7 : 9C AA                      ld      R9, #%AA
+(1)      D9 : AC A8                      ld      R10, #%A8
+(1)      DB : BC EB                      ld      R11, #%EB       ; 0.08333
+(1)      DD : D6 30 0F                   call    z8fpMul
+(1)      E0 : CC 44                      ld      R12, #vCB
+(1)      E2 : D6 02 0B                   call    fp_sta          ; CB=Y*0.08333
+(1)      E5 : CC 4C                      ld      R12, #vB
+(1)      E7 : D6 02 0B                   call    fp_sta          ; B=CB
+(1)      EA : B0 60                      clr     vI              ; I=0
+(1)      EC :                    loop_i:
+(1)      EC : CC 48                      ld      R12, #vA
+(1)      EE : D6 01 E7                   call    fp_sqr
+(1)      F1 : CC 50                      ld      R12, #vP
+(1)      F3 : D6 02 0B                   call    fp_sta          ; P=A*A
+(1)      F6 : CC 4C                      ld      R12, #vB
+(1)      F8 : D6 01 E7                   call    fp_sqr
+(1)      FB : CC 54                      ld      R12, #vQ
+(1)      FD : D6 02 0B                   call    fp_sta          ; Q=B*B
+(1)     100 : CC 50                      ld      R12, #vP
+(1)     102 : D6 01 F3                   call    fp_lda
+(1)     105 : CC 54                      ld      R12, #vQ
+(1)     107 : D6 01 FF                   call    fp_ldb
+(1)     10A : D6 30 0C                   call    z8fpSub         ; A*A-B*B
+(1)     10D : CC 40                      ld      R12, #vCA
+(1)     10F : D6 01 FF                   call    fp_ldb
+(1)     112 : D6 30 09                   call    z8fpAdd
+(1)     115 : CC 58                      ld      R12, #vT
+(1)     117 : D6 02 0B                   call    fp_sta          ; T=A*A-B*B+CA
+(1)     11A : CC 48                      ld      R12, #vA
+(1)     11C : D6 01 F3                   call    fp_lda
+(1)     11F : 8C 40                      ld      R8, #%40
+(1)     121 : B0 E9                      clr     R9
+(1)     123 : B0 EA                      clr     R10
+(1)     125 : B0 EB                      clr     R11             ; 2.0
+(1)     127 : D6 30 0F                   call    z8fpMul         ; 2*A
+(1)     12A : CC 4C                      ld      R12, #vB
+(1)     12C : D6 01 FF                   call    fp_ldb
+(1)     12F : D6 30 0F                   call    z8fpMul         ; 2*A*B
+(1)     132 : CC 44                      ld      R12, #vCB
+(1)     134 : D6 01 FF                   call    fp_ldb
+(1)     137 : D6 30 09                   call    z8fpAdd
+(1)     13A : CC 4C                      ld      R12, #vB
+(1)     13C : D6 02 0B                   call    fp_sta          ; B=2*A*B+CB
+(1)     13F : E4 58 48                   ld      vA, vT
+(1)     142 : E4 59 49                   ld      vA+1, vT+1
+(1)     145 : E4 5A 4A                   ld      vA+2, vT+2
+(1)     148 : E4 5B 4B                   ld      vA+3, vT+3      ; A=T
+(1)     14B : CC 48                      ld      R12, #vA
+(1)     14D : D6 01 E7                   call    fp_sqr
+(1)     150 : CC 50                      ld      R12, #vP
+(1)     152 : D6 02 0B                   call    fp_sta          ; P=A*A
+(1)     155 : CC 4C                      ld      R12, #vB
+(1)     157 : D6 01 E7                   call    fp_sqr
+(1)     15A : CC 54                      ld      R12, #vQ
+(1)     15C : D6 02 0B                   call    fp_sta          ; Q=B*B
+(1)     15F : CC 50                      ld      R12, #vP
+(1)     161 : D6 01 F3                   call    fp_lda
+(1)     164 : CC 54                      ld      R12, #vQ
+(1)     166 : D6 01 FF                   call    fp_ldb
+(1)     169 : D6 30 09                   call    z8fpAdd         ; A*A+B*B
+(1)     16C :                            ;; Positive floats order as unsigned integers: compare with 4.0
+(1)     16C : 76 E0 80                   tm      R0, #%80
+(1)     16F : EB 12                      jr      nz, next_i      ; negative
+(1)     171 : A6 E0 40                   cp      R0, #%40
+(1)     174 : BB 19                      jr      ugt, print_i    ; if A*A+B*B>4
+(1)     176 : 7B 0B                      jr      ult, next_i
+(1)     178 : A6 E1 80                   cp      R1, #%80
+(1)     17B : BB 12                      jr      ugt, print_i
+(1)     17D : 7B 04                      jr      ult, next_i
+(1)     17F : 42 23                      or      R2, R3
+(1)     181 : EB 0C                      jr      nz, print_i
+(1)     183 :                    next_i:
+(1)     183 : 20 60                      inc     vI              ; I+=1
+(1)     185 : A6 60 10                   cp      vI, #16
+(1)     188 : 7D 00 EC                   jp      ult, loop_i     ; if I<16
+(1)     18B : 0C 20                      ld      R0, #' '
+(1)     18D : 8B 0D                      jr      print_char
+(1)     18F :                    print_i:
+(1)     18F : 08 60                      ld      R0, vI
+(1)     191 : 06 E0 30                   add     R0, #'0'
+(1)     194 : A6 E0 3A                   cp      R0, #'9'+1
+(1)     197 : 7B 03                      jr      c, print_char   ; if I<10
+(1)     199 : 06 E0 07                   add     R0, #'A'-'0'-10
+(1)     19C :                    print_char:
+(1)     19C : D6 00 75                   call    putchar
+(1)     19F : D6 00 63                   call    getchar
+(1)     1A2 : FB 05                      jr      nc, next_x      ; no input
+(1)     1A4 : 42 00                      or      R0, R0
+(1)     1A6 : EB 01                      jr      nz, next_x
+(1)     1A8 : 7F                         halt                    ; NUL received
+(1)     1A9 :                    next_x:
+(1)     1A9 : A0 5E                      incw    vX
+(1)     1AB : 08 5E                      ld      R0, vX
+(1)     1AD : 42 00                      or      R0, R0
+(1)     1AF : ED 00 B2                   jp      nz, loop_x      ; if X<0
+(1)     1B2 : 08 5F                      ld      R0, vX+1
+(1)     1B4 : 26 E0 1E                   sub     R0, #30
+(1)     1B7 : 5D 00 B2                   jp      mi, loop_x      ; if X<30
+(1)     1BA : D6 00 95                   call    newline
+(1)     1BD : A0 5C                      incw    vY
+(1)     1BF : 08 5C                      ld      R0, vY
+(1)     1C1 : 42 00                      or      R0, R0
+(1)     1C3 : ED 00 AC                   jp      nz, loop_y      ; if Y<0
+(1)     1C6 : 08 5D                      ld      R0, vY+1
+(1)     1C8 : 26 E0 0D                   sub     R0, #13
+(1)     1CB : 1D 00 AC                   jp      lt, loop_y      ; if Y<13
+(1)     1CE : 50 FD                      pop     RP
+(1)     1D0 : AF                         ret
+(1)     1D1 :
+(1)     1D1 :                    ;;; Integer to float. z8fpFlo takes a sign and a 15-bit magnitude.
+(1)     1D1 :                    ;;; @param RR2 integer
+(1)     1D1 :                    ;;; @return R0-R3 float
+(1)     1D1 :                    fp_flt:
+(1)     1D1 : 76 E2 80                   tm      R2, #%80
+(1)     1D4 : 6D 30 00                   jp      z, z8fpFlo
+(1)     1D7 : 60 E2                      com     R2
+(1)     1D9 : 60 E3                      com     R3
+(1)     1DB : 06 E3 01                   add     R3, #1
+(1)     1DE : 16 E2 00                   adc     R2, #0          ; magnitude
+(1)     1E1 : 46 E2 80                   or      R2, #%80        ; sign
+(1)     1E4 : 8D 30 00                   jp      z8fpFlo
+(1)     1E7 :
+(1)     1E7 :                    ;;; Square a variable
+(1)     1E7 :                    ;;; @param R12 variable
+(1)     1E7 :                    ;;; @return R0-R3 its square
+(1)     1E7 :                    fp_sqr:
+(1)     1E7 : D6 01 F3                   call    fp_lda
+(1)     1EA : 26 EC 03                   sub     R12, #3
+(1)     1ED : D6 01 FF                   call    fp_ldb
+(1)     1F0 : 8D 30 0F                   jp      z8fpMul
+(1)     1F3 :
+(1)     1F3 :                    ;;; Load a variable into A
+(1)     1F3 :                    ;;; @param R12 variable
+(1)     1F3 :                    ;;; @clobber R12
+(1)     1F3 :                    fp_lda:
+(1)     1F3 : E3 0C                      ld      R0, @R12
+(1)     1F5 : CE                         inc     R12
+(1)     1F6 : E3 1C                      ld      R1, @R12
+(1)     1F8 : CE                         inc     R12
+(1)     1F9 : E3 2C                      ld      R2, @R12
+(1)     1FB : CE                         inc     R12
+(1)     1FC : E3 3C                      ld      R3, @R12
+(1)     1FE : AF                         ret
+(1)     1FF :
+(1)     1FF :                    ;;; Load a variable into B
+(1)     1FF :                    ;;; @param R12 variable
+(1)     1FF :                    ;;; @clobber R12
+(1)     1FF :                    fp_ldb:
+(1)     1FF : E3 8C                      ld      R8, @R12
+(1)     201 : CE                         inc     R12
+(1)     202 : E3 9C                      ld      R9, @R12
+(1)     204 : CE                         inc     R12
+(1)     205 : E3 AC                      ld      R10, @R12
+(1)     207 : CE                         inc     R12
+(1)     208 : E3 BC                      ld      R11, @R12
+(1)     20A : AF                         ret
+(1)     20B :
+(1)     20B :                    ;;; Store A into a variable
+(1)     20B :                    ;;; @param R12 variable
+(1)     20B :                    ;;; @clobber R12
+(1)     20B :                    fp_sta:
+(1)     20B : F3 C0                      ld      @R12, R0
+(1)     20D : CE                         inc     R12
+(1)     20E : F3 C1                      ld      @R12, R1
+(1)     210 : CE                         inc     R12
+(1)     211 : F3 C2                      ld      @R12, R2
+(1)     213 : CE                         inc     R12
+(1)     214 : F3 C3                      ld      @R12, R3
+(1)     216 : AF                         ret
+(1)     217 :
+(1)     217 :                            setrp   -1
+        217 :                            include "../z8/z8fp_entry.inc" ; z8fp.asm, loaded apart
+(1)     217 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     217 :                    ;;; Entry points of the Z8 floating point library firmware, z8fp.asm,
+(1)     217 :                    ;;; through its jump table at Z8FP. Each routine works in the working
+(1)     217 :                    ;;; register group current at the call; see z8fp.inc.
+(1)     217 : =3000              Z8FP:           equ     %3000
+(1)     217 : =3000              z8fpFlo:        equ     Z8FP+0  ; A=float(A1:A2), a sign and 15 bits
+(1)     217 : =3003              z8fpInt:        equ     Z8FP+3  ; A1:A2=int(A)
+(1)     217 : =3006              z8fpNorm:       equ     Z8FP+6  ; normalize A
+(1)     217 : =3009              z8fpAdd:        equ     Z8FP+9  ; A=A+B
+(1)     217 : =300C              z8fpSub:        equ     Z8FP+12 ; A=A-B
+(1)     217 : =300F              z8fpMul:        equ     Z8FP+15 ; A=A*B
+(1)     217 : =3012              z8fpDiv:        equ     Z8FP+18 ; A=A/B
+        217 :                            include "queue.inc"
+(1)     217 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     217 :                    ;;; [queue] queue structure, in external data memory (LDE)
+(1)     217 : =0                 queue_len:      equ     0       ; queue length
+(1)     217 : =1                 queue_size:     equ     1       ; buffer size
+(1)     217 : =2                 queue_put:      equ     2       ; queue put index
+(1)     217 : =3                 queue_get:      equ     3       ; queue get index
+(1)     217 : =4                 queue_buf:      equ     4       ; buffer start offset
+(1)     217 :
+(1)     217 :                    ;;; [queue] Initialize queue
+(1)     217 :                    ;;; @param RR2 queue work space pointer
+(1)     217 :                    ;;; @param R1 queue work space size
+(1)     217 :                    ;;; @clobber R1
+(1)     217 :                    queue_init:
+(1)     217 : 70 E0                      push    R0
+(1)     219 : 70 E2                      push    R2
+(1)     21B : 70 E3                      push    R3
+(1)     21D : B0 E0                      clr     R0
+(1)     21F : 92 02                      lde     @RR2, R0        ; queue_len
+(1)     221 : A0 E2                      incw    RR2
+(1)     223 : 08 E1                      ld      R0, R1
+(1)     225 : 26 E0 04                   sub     R0, #queue_buf
+(1)     228 : 92 02                      lde     @RR2, R0        ; queue_size
+(1)     22A : A0 E2                      incw    RR2
+(1)     22C : 06 E0 02                   add     R0, #2          ; for queue_put and queue_get
+(1)     22F : B0 E1                      clr     R1
+(1)     231 :                    queue_init_loop:
+(1)     231 : 92 12                      lde     @RR2, R1
+(1)     233 : A0 E2                      incw    RR2
+(1)     235 : 0A FA                      djnz    R0, queue_init_loop
+(1)     237 : 50 E3                      pop     R3
+(1)     239 : 50 E2                      pop     R2
+(1)     23B : 50 E0                      pop     R0
+(1)     23D : AF                         ret
+(1)     23E :
+(1)     23E :                    ;;; [queue] Add an element to queue
+(1)     23E :                    ;;; @param RR2 queue work space pointer
+(1)     23E :                    ;;; @param R0 an element
+(1)     23E :                    ;;; @return FLAGS.C 0 if queue is full
+(1)     23E :                    queue_add:
+(1)     23E : 70 E1                      push    R1
+(1)     240 : 70 E4                      push    R4              ; save R1, R4
+(1)     242 : 82 12                      lde     R1, @RR2        ; queue_len
+(1)     244 : 1E                         inc     R1              ; queue_len++
+(1)     245 : A0 E2                      incw    RR2             ; RR2 points queue_size
+(1)     247 : 82 42                      lde     R4, @RR2        ; R4=queue_size
+(1)     249 : A2 14                      cp      R1, R4
+(1)     24B : 80 E2                      decw    RR2                ; RR2 points queue_len
+(1)     24D : 7B 05                      jr      c, queue_add_store ; queue_len < queue_size
+(1)     24F : 50 E4                      pop     R4                 ; restore R1, R4
+(1)     251 : 50 E1                      pop     R1
+(1)     253 : AF                         ret                     ; return with FLAGS.C=0
+(1)     254 :                    queue_add_store:
+(1)     254 : 92 12                      lde     @RR2, R1        ; update queue_len
+(1)     256 : A0 E2                      incw    RR2
+(1)     258 : A0 E2                      incw    RR2             ; RR2 points to queue_put
+(1)     25A : 82 12                      lde     R1, @RR2        ; queue_put
+(1)     25C : 70 E3                      push    R3              ; save RR2
+(1)     25E : 70 E2                      push    R2
+(1)     260 : A0 E2                      incw    RR2
+(1)     262 : A0 E2                      incw    RR2             ; RR2 points to queue_buf
+(1)     264 : 02 31                      add     R3, R1
+(1)     266 : 16 E2 00                   adc     R2, #0          ; RR2=&queue_buf[queue_put]
+(1)     269 : 92 02                      lde     @RR2, R0        ; store an element
+(1)     26B : 50 E2                      pop     R2              ; restore RR2 points to queue_put
+(1)     26D : 50 E3                      pop     R3
+(1)     26F : 1E                         inc     R1              ; queue_put++
+(1)     270 : A2 14                      cp      R1, R4
+(1)     272 : 7B 02                      jr      c, queue_add_update ; queue_put < queue_size
+(1)     274 : B0 E1                      clr     R1
+(1)     276 :                    queue_add_update:
+(1)     276 : 92 12                      lde     @RR2, R1        ; queue_put
+(1)     278 : 80 E2                      decw    RR2
+(1)     27A : 80 E2                      decw    RR2             ; RR2 points queue_len
+(1)     27C : DF                         scf                     ; set carry flag
+(1)     27D : 50 E4                      pop     R4              ; restore R1, R4
+(1)     27F : 50 E1                      pop     R1              ; restore R1
+(1)     281 : AF                         ret
+(1)     282 :
+(1)     282 :                    ;;; [queue] Remove an element from queue
+(1)     282 :                    ;;; @param RR2 queue work space pointer
+(1)     282 :                    ;;; @return R0 an element
+(1)     282 :                    ;;; @return FLAGS.C 0 if queue is empty
+(1)     282 :                    queue_remove:
+(1)     282 : 70 E1                      push    R1              ; save R1
+(1)     284 : 82 12                      lde     R1, @RR2        ; queue_len
+(1)     286 : 42 11                      or      R1, R1
+(1)     288 : EB 04                      jr      nz, queue_remove_elem ; queue_len > 0
+(1)     28A : CF                         rcf                           ; reset carry flag
+(1)     28B : 50 E1                      pop     R1
+(1)     28D : AF                         ret
+(1)     28E :                    queue_remove_elem:
+(1)     28E : 70 E4                      push    R4              ; save R4
+(1)     290 : 00 E1                      dec     R1              ; queue_len--
+(1)     292 : 92 12                      lde     @RR2, R1        ; update queue_len
+(1)     294 : A0 E2                      incw    RR2
+(1)     296 : 82 42                      lde     R4, @RR2        ; R4=queue_size
+(1)     298 : A0 E2                      incw    RR2
+(1)     29A : A0 E2                      incw    RR2             ; RR2 points queue_get
+(1)     29C : 70 E3                      push    R3
+(1)     29E : 70 E2                      push    R2
+(1)     2A0 : 82 12                      lde     R1, @RR2        ; queue_get
+(1)     2A2 : A0 E2                      incw    RR2             ; RR2 points queue_buf
+(1)     2A4 : 02 31                      add     R3, R1
+(1)     2A6 : 16 E2 00                   adc     R2, #0          ; RR2=&queue_buf[queue_get]
+(1)     2A9 : 82 02                      lde     R0, @RR2        ; read an element
+(1)     2AB : 50 E2                      pop     R2              ; restore RR2 points to queue_get
+(1)     2AD : 50 E3                      pop     R3
+(1)     2AF : 1E                         inc     R1              ; queue_get++
+(1)     2B0 : A2 14                      cp      R1, R4
+(1)     2B2 : 7B 02                      jr      c, queue_remove_update ; queue_get < queue_size
+(1)     2B4 : B0 E1                      clr     R1
+(1)     2B6 :                    queue_remove_update:
+(1)     2B6 : 92 12                      lde     @RR2, R1        ; update queue_get
+(1)     2B8 : 80 E2                      decw    RR2
+(1)     2BA : 80 E2                      decw    RR2
+(1)     2BC : 80 E2                      decw    RR2             ; RR2 points queue_len
+(1)     2BE : 50 E4                      pop     R4              ; restore R1, R4
+(1)     2C0 : 50 E1                      pop     R1
+(1)     2C2 : DF                         scf                     ; set carry
+(1)     2C3 : AF                         ret
+        2C4 :
+        2C4 :                            setrp   -1
+        2C4 :                    isr_intr_rx:
+        2C4 : 70 E0                      push    R0
+        2C6 : 70 E2                      push    R2
+        2C8 : 70 E3                      push    R3
+        2CA : 2C FF                      ld      R2, #HIGH USARTS
+        2CC : 3C 01                      ld      R3, #LOW USARTS
+        2CE : 82 02                      lde     R0, @RR2        ; USARTS
+        2D0 : 56 E0 02                   and     R0, #ST_RxRDY_bm
+        2D3 : 6B 0B                      jr      z, isr_intr_rx_exit
+        2D5 : 3C 00                      ld      R3, #LOW USARTD
+        2D7 : 82 02                      lde     R0, @RR2        ; USARTD
+        2D9 : 2C 20                      ld      R2, #HIGH rx_queue
+        2DB : 3C 00                      ld      R3, #LOW rx_queue
+        2DD : D6 02 3E                   call    queue_add
+        2E0 :                    isr_intr_rx_exit:
+        2E0 : 50 E3                      pop     R3
+        2E2 : 50 E2                      pop     R2
+        2E4 : 50 E0                      pop     R0
+        2E6 : BF                         iret
+        2E7 :
+        2E7 :                    isr_intr_tx:
+        2E7 : 70 E0                      push    R0
+        2E9 : 70 E2                      push    R2
+        2EB : 70 E3                      push    R3
+        2ED : 2C FF                      ld      R2, #HIGH USARTS
+        2EF : 3C 01                      ld      R3, #LOW USARTS
+        2F1 : 82 02                      lde     R0, @RR2        ; USARTS
+        2F3 : 56 E0 01                   and     R0, #ST_TxRDY_bm
+        2F6 : 6B 0F                      jr      z, isr_intr_tx_exit
+        2F8 : 2C 20                      ld      R2, #HIGH tx_queue
+        2FA : 3C 80                      ld      R3, #LOW tx_queue
+        2FC : D6 02 82                   call    queue_remove
+        2FF : 2C FF                      ld      R2, #HIGH USARTD
+        301 : 3C 00                      ld      R3, #LOW USARTD
+        303 : FB 09                      jr      nc, isr_intr_send_empty
+        305 : 92 02                      lde     @RR2, R0        ; USARTD
+        307 :                    isr_intr_tx_exit:
+        307 : 50 E3                      pop     R3
+        309 : 50 E2                      pop     R2
+        30B : 50 E0                      pop     R0
+        30D : BF                         iret
+        30E :                    isr_intr_send_empty:
+        30E : 3C 01                      ld      R3, #LOW USARTC
+        310 : 0C 36                      ld      R0, #RX_EN_TX_DIS
+        312 : 92 02                      lde     @RR2, R0        ; disable Tx
+        314 : 50 E3                      pop     R3
+        316 : 50 E2                      pop     R2
+        318 : 50 E0                      pop     R0
+        31A : BF                         iret
+        31B :
+        31B :                            end
