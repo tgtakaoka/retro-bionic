@@ -1,6 +1,6 @@
 ASM=asm
 
-.PHONY: clean distclean fmandel cpm80 cpm80-dsk
+.PHONY: clean distclean fmandel_fpal cpm80 cpm80-dsk
 
 # The samples and the CP/M 2.2 cold boot and BIOS; the system's disks
 # are `make cpm80`.
@@ -13,27 +13,29 @@ all: echo.hex echoir.hex echoitr.hex \
 # fmandel calls Intel's Floating-Point Arithmetic Library, Intel's
 # copyright, so neither fpal.inc, which fpal-conv.py makes from the
 # FPAL.LIB it downloads into $(FPAL)/, nor fmandel's outputs are in the
-# repository. `make fmandel` makes them: fpal.hex, FPAL at 4000H, loaded
-# like the ROM it could be, and fmandel.hex, the program calling it, and
-# fmandel_mode2.hex, its build for interrupt mode 2.
+# repository. `make fmandel_fpal` makes them: fpal.hex, FPAL at 4000H,
+# loaded like the ROM it could be, and fmandel_fpal.hex, the program
+# calling it, and fmandel_fpal_kl5c80.hex, its build for the KL5C80A12,
+# which has no interrupt mode 0.
 FPAL ?= fpal.fetch
 CONV = ../../debugger/i8080/tools/fpal-conv.py
 
-fmandel: fmandel.hex fmandel_mode2.hex fpal.hex
+fmandel_fpal: fmandel_fpal.hex fmandel_fpal_kl5c80.hex fpal.hex
 
-fmandel.hex fpal.hex &: fmandel.asm fpal.inc
-	$(ASM) -l fmandel.lst -o fmandel.all fmandel.asm
+fmandel_fpal.hex fpal.hex &: fmandel_fpal.asm fpal.inc
+	$(ASM) -l fmandel_fpal.lst -o fmandel_fpal.all fmandel_fpal.asm
 	awk 'substr($$0, 8, 2) != "00" || substr($$0, 4, 4) < "4000"' \
-	    fmandel.all > fmandel.hex
+	    fmandel_fpal.all > fmandel_fpal.hex
 	awk 'substr($$0, 8, 2) != "00" || substr($$0, 4, 4) >= "4000"' \
-	    fmandel.all > fpal.hex
-	rm -f fmandel.all
+	    fmandel_fpal.all > fpal.hex
+	rm -f fmandel_fpal.all
 
-fmandel_mode2.hex: fmandel_mode2.asm fpal.inc
-	$(ASM) -l fmandel_mode2.lst -o fmandel_mode2.all fmandel_mode2.asm
+fmandel_fpal_kl5c80.hex: fmandel_fpal_kl5c80.asm fpal.inc
+	$(ASM) -l fmandel_fpal_kl5c80.lst -o fmandel_fpal_kl5c80.all \
+	    fmandel_fpal_kl5c80.asm
 	awk 'substr($$0, 8, 2) != "00" || substr($$0, 4, 4) < "4000"' \
-	    fmandel_mode2.all > fmandel_mode2.hex
-	rm -f fmandel_mode2.all
+	    fmandel_fpal_kl5c80.all > fmandel_fpal_kl5c80.hex
+	rm -f fmandel_fpal_kl5c80.all
 
 fpal.inc: $(CONV)
 	$(CONV) --asm $(ASM) $(FPAL) $@
@@ -93,8 +95,9 @@ clean:
 # What is not in the repository: the disks, what the fetches downloaded,
 # and fmandel's outputs.
 distclean:
-	-rm -f *.dsk fpal.inc fmandel.all fmandel.lst fmandel.hex fpal.hex \
-	    fmandel_mode2.all fmandel_mode2.lst fmandel_mode2.hex
+	-rm -f *.dsk fpal.inc fmandel_fpal.all fmandel_fpal.lst \
+	    fmandel_fpal.hex fpal.hex fmandel_fpal_kl5c80.all \
+	    fmandel_fpal_kl5c80.lst fmandel_fpal_kl5c80.hex
 	-rm -rf $(CPM80) $(FPAL)
 
 include ../deps.mk
