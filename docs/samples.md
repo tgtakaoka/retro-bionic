@@ -52,7 +52,7 @@ of the MC6839 and the same `fmandel_mc6839.s19` draws its frame with it;
 Zilog's technical notes TN0001-TN0004, converted from their source archives with three
 fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) and
 [`samples/z88`](../samples/z88) assembles it alone at 3000 behind a jump table, the
-firmware the Z86C91 and Z88C00 `fmandel` casts load from the SD card;
+firmware the Z86C91 and Z88C00 `fmandel_z8fp` casts load from the SD card;
 [`samples/i8086/z8fp_i8086.inc`](../samples/i8086/z8fp_i8086.inc) is it ported to the
 8086, which `z8fp.asm` there assembles at 3000H for `fmandel_z8fp`;
 [`samples/mos6502/wozfp.inc`](../samples/mos6502/wozfp.inc) is Roy Rankin and Steve Wozniak's
