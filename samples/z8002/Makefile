@@ -1,13 +1,14 @@
 ASM=asm
 
 .PHONY: clean distclean cpm8000 pcpm8000 cpm8000-dsk pcpm8000-dsk \
-	pcpm8000-build fmandel
+	pcpm8000-build fmandel_z8070
 
 # The samples, and CP/M-8000's BIOSes and cold boots; the systems and
 # their disks are `make cpm8000` and `make pcpm8000`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	cpm8000.lst cpm8000bios.hex cpm8000glue.hex pcpm8000bios.hex fpefix.hex \
-	fmandel.hex z8070_fpe.ihx cpm8002.hex pcpm8002.hex fmandel_ffp.hex ffp.hex
+	fmandel_z8070.hex z8070_fpe.ihx cpm8002.hex pcpm8002.hex \
+	fmandel_ffp.hex ffp.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -137,17 +138,17 @@ pcpm8002a.dsk: $(CPM8000)/.fetched $(SYS12)
 pcpm8002b.dsk: $(CPM8000B)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000B)
 
-# samples/arith/fmandel.c in Z8070 instructions, fmandel.hex, runs on
-# Zilog's emulator, FPE.O, which takes the extended instruction trap:
+# samples/arith/fmandel.c in Z8070 instructions, fmandel_z8070.hex,
+# runs on Zilog's emulator, FPE.O, which takes the extended instruction trap:
 # z8070_fpe.hex, which L loads off the SD card, is z8070_fpe.asm, the
 # trap shim, assembled to z8070_fpe.ihx and linked by xout-link.py with
-# FPE.O at 5000H, fixed by fpefix.hex. `make fmandel` makes both,
-# fetching DRI's files once.
+# FPE.O at 5000H, fixed by fpefix.hex. `make fmandel_z8070` makes
+# both, fetching DRI's files once.
 FPE_ORG = 0x5000
 FPE_PROVIDES = $(addprefix --provide ,gettext getmem putmem stareg staevnt \
 	stafcw stapcsg)
 
-fmandel: fmandel.hex z8070_fpe.hex
+fmandel_z8070: fmandel_z8070.hex z8070_fpe.hex
 
 # FPE's entry and the instruction fpefix.hex replaces, remade only once
 # DRI's files are fetched.

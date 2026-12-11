@@ -1,7 +1,7 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
 ;;; samples/arith/fmandel.c in Z8070 instructions, which Zilog's
 ;;; emulator, FPE.O of CP/M-8000, runs: z8070_fpe.hex, which `make
-;;; fmandel` links at 5000H, above DATA, and L loads off the SD card.
+;;; fmandel_z8070` links at 5000H, above DATA, and L loads off the SD card.
         include "z8002.inc"
         fpu     on
         include "usart.inc"
