@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001) or the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), or the HC11FP package (MC68HC11) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -32,7 +32,10 @@ A few directories carry real vintage software as well:
 [`samples/mc6809/mc6839.inc`](../samples/mc6809/mc6839.inc), Motorola's MC6839
 floating-point ROM converted from its public-domain sources, which `fmandel` calls;
 [`samples/hd6309/mc6839_hd6309.inc`](../samples/hd6309/mc6839_hd6309.inc) is it rewritten
-with HD6309 instructions, MULD and DIVQ among them.
+with HD6309 instructions, MULD and DIVQ among them;
+[`samples/mc68hc11/hc11fp.inc`](../samples/mc68hc11/hc11fp.inc) is HC11FP, the
+floating-point package of Motorola's application note AN974, converted from its
+freely distributed source for the MC68HC11 `fmandel`.
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).
