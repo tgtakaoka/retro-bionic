@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16), the MC68343 Fast Floating-Point Firmware (MC68000), or Zilog's Z8 floating point library (Z86C91) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16), the MC68343 Fast Floating-Point Firmware (MC68000), or Zilog's Z8 floating point library (Z86C91 and Z88C00) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -43,9 +43,9 @@ assembles unchanged;
 it ported to the CPU16, whose JSR stacks the CCR with the return address;
 [`samples/z8/z8fp.inc`](../samples/z8/z8fp.inc) is the Z8 floating point library of
 Zilog's technical notes TN0001-TN0004, converted from their source archives with three
-fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) assembles it
-alone at 3000 behind a jump table, the firmware the Z86C91 `fmandel` cast loads from
-the SD card. The 68000's `fmandel` calls Motorola's
+fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) and
+[`samples/z88`](../samples/z88) assembles it alone at 3000 behind a jump table, the
+firmware the Z86C91 and Z88C00 `fmandel` casts load from the SD card. The 68000's `fmandel` calls Motorola's
 MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel` downloads
 its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
 converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
