@@ -1,14 +1,14 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
 ;;; samples/arith/fmandel.c in Z8070 instructions, which Zilog's
-;;; emulator, FPE.O of CP/M-8000, runs: `make fmandel` links it in at
-;;; 5000H, above DATA, into fmandel.hex.
+;;; emulator, FPE.O of CP/M-8000, runs: z8070_fpe.hex, which `make
+;;; fmandel` links at 5000H, above DATA, and L loads off the SD card.
         include "z8002.inc"
         fpu     on
         include "usart.inc"
-        include "fpesys.inc"
 
 stack:  equ     1000H           ; system mode
 ustack: equ     3000H           ; normal mode
+FPE_ENTRY:      equ     6400H   ; z8070_fpe.hex: the shim, past FPE.O
 ;;; The Program Status Area in a page of its own: at 0000H the extended
 ;;; instruction trap's FCW would be the reset PC, at 0004H.
 PSA:    equ     0100H
@@ -20,7 +20,7 @@ PSA:    equ     0100H
 
         org     PSA+PSA_EPA
         word    FCW_SN          ; FPE runs with interrupts disabled
-        word    fpe_trap
+        word    FPE_ENTRY
 
         org     PSA+PSA_SC
         word    FCW_SN          ; I/O for the program in normal mode
@@ -60,7 +60,6 @@ user_ps:
         word    start
 
         include "fmandel8070.inc"
-        include "fpe.inc"
         include "io.inc"
         include "queue_wait.inc"
 

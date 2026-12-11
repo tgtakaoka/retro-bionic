@@ -7,7 +7,7 @@ ASM=asm
 # their disks are `make cpm8000` and `make pcpm8000`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	cpm8000.lst cpm8000bios.hex cpm8000glue.hex pcpm8000bios.hex fpefix.hex \
-	fmandel.ihx cpm8002.hex pcpm8002.hex
+	fmandel.hex z8070_fpe.ihx cpm8002.hex pcpm8002.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
@@ -137,16 +137,17 @@ pcpm8002a.dsk: $(CPM8000)/.fetched $(SYS12)
 pcpm8002b.dsk: $(CPM8000B)
 	../../scripts/cpm-disk.py make $@ --format hd8 $(CPM8000B)
 
-# samples/arith/fmandel.c in Z8070 instructions for L fmandel.hex:
-# fmandel.asm, assembled to fmandel.ihx, linked by xout-link.py with
-# Zilog's emulator, FPE.O, at 5000H, which takes the extended
-# instruction trap, fixed by fpefix.hex. `make fmandel` makes it,
+# samples/arith/fmandel.c in Z8070 instructions, fmandel.hex, runs on
+# Zilog's emulator, FPE.O, which takes the extended instruction trap:
+# z8070_fpe.hex, which L loads off the SD card, is z8070_fpe.asm, the
+# trap shim, assembled to z8070_fpe.ihx and linked by xout-link.py with
+# FPE.O at 5000H, fixed by fpefix.hex. `make fmandel` makes both,
 # fetching DRI's files once.
 FPE_ORG = 0x5000
 FPE_PROVIDES = $(addprefix --provide ,gettext getmem putmem stareg staevnt \
 	stafcw stapcsg)
 
-fmandel: fmandel.hex
+fmandel: fmandel.hex z8070_fpe.hex
 
 # FPE's entry and the instruction fpefix.hex replaces, remade only once
 # DRI's files are fetched.
@@ -154,14 +155,14 @@ fpesys.inc: $(if $(wildcard $(CPM8000)/.fetched),$(CPM8000)/.fetched $(LINK))
 	$(LINK) --org $(FPE_ORG) $(FPE_PROVIDES) --map $@.map $(CPM8000)/FPE.O
 	grep -e '^;;; [Ms]' -e '^fp_epu:' -e '^fpepu553:' $@.map > $@
 	rm -f $@.map
-fmandel.ihx fpefix.hex: fpesys.inc
+z8070_fpe.ihx fpefix.hex: fpesys.inc
 
-fmandel.ihx: fmandel.asm fmandel8070.inc fpe.inc z8002.inc usart.inc io.inc queue_wait.inc
-	$(ASM) -l fmandel.lst -o $@ $<
+z8070_fpe.ihx: z8070_fpe.asm fpe.inc z8002.inc
+	$(ASM) -l z8070_fpe.lst -o $@ $<
 
-fmandel.hex: fmandel.ihx fpefix.hex $(CPM8000)/.fetched $(LINK)
-	$(LINK) --symbols fmandel.lst --org $(FPE_ORG) --patch fpefix.hex \
-	    --overlay fmandel.ihx -o $@ $(CPM8000)/FPE.O
+z8070_fpe.hex: z8070_fpe.ihx fpefix.hex $(CPM8000)/.fetched $(LINK)
+	$(LINK) --symbols z8070_fpe.lst --org $(FPE_ORG) --patch fpefix.hex \
+	    --overlay z8070_fpe.ihx -o $@ $(CPM8000)/FPE.O
 
 clean:
 	-rm -f *.lst *.hex *.ihx
@@ -170,7 +171,8 @@ clean:
 # disks, the build tree, DRI's files the fetch downloaded and the
 # objects the board built.
 distclean:
-	-rm -f bld8002.hex fmandel.hex fmandel.ihx *.dsk imandel.inc fmandel.inc
+	-rm -f bld8002.hex z8070_fpe.hex z8070_fpe.ihx \
+	    *.dsk imandel.inc fmandel.inc
 	-rm -rf bld8002 $(CPM8000) $(CPM8012)
 
 include ../deps.mk

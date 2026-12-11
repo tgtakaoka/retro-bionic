@@ -1,7 +1,7 @@
           0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
           0 :                    ;;; samples/arith/fmandel.c in Z8070 instructions, which Zilog's
-          0 :                    ;;; emulator, FPE.O of CP/M-8000, runs: `make fmandel` links it in at
-          0 :                    ;;; <<0>>5000H into fmandel.hex.
+          0 :                    ;;; emulator, FPE.O of CP/M-8000, runs: z8070_fpe.hex, which `make
+          0 :                    ;;; fmandel` links in segment 0, and L loads off the SD card.
           0 :                            cpu     z8001
           0 :                            include "z8001.inc"
 (1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
@@ -103,13 +103,9 @@
 (1)       0 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
 (1)       0 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm|CMD_TxEN_bm
 (1)       0 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm
-          0 :                            include "../z8002/fpesys.inc"
-(1)       0 :                    ;;; Made by xout-link.py from cpm8000.fetch/FPE.O: the
-(1)       0 :                    ;;; symbols of the system linked at 5000H, ending at 638CH.
-(1)       0 : =59EA              fp_epu:	equ	059EAH
-(1)       0 : =5B90              fpepu553:	equ	05B90H
           0 : =20000             DATA:           equ     SEGDATA
           0 : =1000              FPE_STACK:      equ     00001000H ; RR14: segment 0, with FPE
+          0 : =100               FPE_ENTRY:      equ     0100H     ; z8070_fpe.hex: the shim, below FPE.O
           0 :
           0 :                            org     ORG_RESET
           0 : 0000                       word    0
@@ -119,7 +115,7 @@
           8 :                            org     PSA_EPA
           8 : 0000                       word    0
           A : C000                       word    FCW_SEG|FCW_SN  ; FPE runs with interrupts disabled
-          C : 0000 0100                  word    0, fpe_trap
+          C : 0000 0100                  word    0, FPE_ENTRY
          10 :
          18 :                            org     PSA_SC
          18 : 0000                       word    0
@@ -134,92 +130,6 @@
          44 :                            org     PSA_VI+4+2*TX_ID
          44 : 0100 035A                  word    CODE_SEG, isr_tx-CODE
          48 :
-        100 :                            org     0100H
-        100 :                            include "fpe.inc"
-(1)     100 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(1)     100 :                    ;;; Zilog's Z8070 emulator, FPE.O of CP/M-8000, on the bare Z8001. The
-(1)     100 :                    ;;; extended instruction trap enters segmented with the frame FPE takes
-(1)     100 :                    ;;; at fp_epu, the Olivetti M20's, already partly pushed: the trap's
-(1)     100 :                    ;;; identifier (the instruction's first word), the FCW and the PC's
-(1)     100 :                    ;;; segment and offset; R0-R13 and the normal stack pointer go below.
-(1)     100 :                    ;;; FPE runs nonsegmented, so it, this file, its data and the system
-(1)     100 :                    ;;; stack are in segment 0, where its addresses go; what it needs of the
-(1)     100 :                    ;;; system copies between there and the program's segments.
-(1)     100 : =0                 FPE_R0:         equ     0
-(1)     100 : =1C                FPE_NR14:       equ     28
-(1)     100 : =1E                FPE_NR15:       equ     30      ; FPE fills it in
-(1)     100 : =20                FPE_ID:         equ     32
-(1)     100 : =22                FPE_FCW:        equ     34
-(1)     100 : =24                FPE_PCSEG:      equ     36
-(1)     100 : =4                 FPE_CO:         equ     4       ; the segmented call above the frame
-(1)     100 :
-(1)     100 :                            cpu     z8001
-(1)     100 :                    fpe_trap:
-(1)     100 : 030F 0020                  sub     r15, #FPE_ID
-(1)     104 : 1CE9 000D                  ldm     @rr14, r0, #14
-(1)     108 : 7D06                       ldctl   r0, nspseg
-(1)     10A : 33E0 001C                  ld      rr14(#FPE_NR14), r0
-(1)     10E : 5F00 8000 59EA             call    fp_epu          ; runs the instruction, the PC past it
-(1)     114 : 1CE1 000D                  ldm     r0, @rr14, #14
-(1)     118 : 010F 0020                  add     r15, #FPE_ID
-(1)     11C : 7B00                       iret
-(1)     11E :
-(1)     11E :                    ;;; Where the frame keeps R0, the identifier, the FCW and the PC's
-(1)     11E :                    ;;; segment, as offsets from FPE's stack.
-(1)     11E :                            cpu     z8002
-(1)     11E : 0004               stareg:         word    FPE_R0+FPE_CO
-(1)     120 : 0024               staevnt:        word    FPE_ID+FPE_CO
-(1)     122 : 0026               stafcw:         word    FPE_FCW+FPE_CO
-(1)     124 : 0028               stapcsg:        word    FPE_PCSEG+FPE_CO
-(1)     126 :
-(1)     126 :                    ;;; R3=the instruction word at RR6, the trapped program's PC.
-(1)     126 :                    gettext:
-(1)     126 : 7D22                       ldctl   r2, fcw
-(1)     128 : A52F                       set     r2, #15
-(1)     12A : 7D2A                       ldctl   fcw, r2
-(1)     12C :                            cpu     z8001
-(1)     12C : 2163                       ld      r3, @rr6
-(1)     12E : 7D22                       ldctl   r2, fcw
-(1)     130 : A32F                       res     r2, #15
-(1)     132 : 7D2A                       ldctl   fcw, r2
-(1)     134 :                            cpu     z8002
-(1)     134 : 8CA8                       clrb    rl2
-(1)     136 : 9E08                       ret
-(1)     138 :
-(1)     138 :                    ;;; R3 bytes from the program's RR6 to FPE's R5, in segment 0.
-(1)     138 :                    getmem:
-(1)     138 : 8D34                       test    r3
-(1)     13A : 9E06                       ret     z
-(1)     13C : 93F3                       push    @r15, r3
-(1)     13E : 91F4                       pushl   @r15, rr4
-(1)     140 : 91F6                       pushl   @r15, rr6
-(1)     142 : 8D48                       clr     r4
-(1)     144 : E806                       jr      fpe_copy
-(1)     146 :
-(1)     146 :                    ;;; R3 bytes from FPE's R7, in segment 0, to the program's RR4.
-(1)     146 :                    putmem:
-(1)     146 : 8D34                       test    r3
-(1)     148 : 9E06                       ret     z
-(1)     14A : 93F3                       push    @r15, r3
-(1)     14C : 91F4                       pushl   @r15, rr4
-(1)     14E : 91F6                       pushl   @r15, rr6
-(1)     150 : 8D68                       clr     r6
-(1)     152 :                    fpe_copy:
-(1)     152 : 7D22                       ldctl   r2, fcw
-(1)     154 : A52F                       set     r2, #15
-(1)     156 : 7D2A                       ldctl   fcw, r2
-(1)     158 :                            cpu     z8001
-(1)     158 : BA61 0340                  ldirb   @rr4, @rr6, r3
-(1)     15C : 7D22                       ldctl   r2, fcw
-(1)     15E : A32F                       res     r2, #15
-(1)     160 : 7D2A                       ldctl   fcw, r2
-(1)     162 :                            cpu     z8002
-(1)     162 : 95F6                       popl    rr6, @r15
-(1)     164 : 95F4                       popl    rr4, @r15
-(1)     166 : 97F3                       pop     r3, @r15
-(1)     168 : 9E08                       ret
-        16A :
-        16A :                            cpu     z8001
       10100 :                            org     CODE+0100H
       10100 :                    init:
       10100 : 140E 0000 1000             ldl     sp, #FPE_STACK

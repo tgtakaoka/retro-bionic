@@ -1,7 +1,7 @@
           0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
           0 :                    ;;; samples/arith/fmandel.c in Z8070 instructions, which Zilog's
-          0 :                    ;;; emulator, FPE.O of CP/M-8000, runs: `make fmandel` links it in at
-          0 :                    ;;; 5000H, above DATA, into fmandel.hex.
+          0 :                    ;;; emulator, FPE.O of CP/M-8000, runs: z8070_fpe.hex, which `make
+          0 :                    ;;; fmandel` links at 5000H, above DATA, and L loads off the SD card.
           0 :                            include "z8002.inc"
 (1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
 (1)       0 :                    ;;; Z8002
@@ -91,14 +91,10 @@
 (1)       0 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
 (1)       0 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm|CMD_TxEN_bm
 (1)       0 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm
-          0 :                            include "fpesys.inc"
-(1)       0 :                    ;;; Made by xout-link.py from cpm8000.fetch/FPE.O: the
-(1)       0 :                    ;;; symbols of the system linked at 5000H, ending at 638CH.
-(1)       0 : =59EA              fp_epu:	equ	059EAH
-(1)       0 : =5B90              fpepu553:	equ	05B90H
           0 :
           0 : =1000              stack:  equ     1000H           ; system mode
           0 : =3000              ustack: equ     3000H           ; normal mode
+          0 : =6400              FPE_ENTRY:      equ     6400H   ; z8070_fpe.hex: the shim, past FPE.O
           0 :                    ;;; The Program Status Area in a page of its own: at 0000H the extended
           0 :                    ;;; instruction trap's FCW would be the reset PC, at 0004H.
           0 : =100               PSA:    equ     0100H
@@ -110,18 +106,18 @@
           6 :
         104 :                            org     PSA+PSA_EPA
         104 : 4000                       word    FCW_SN          ; FPE runs with interrupts disabled
-        106 : 0388                       word    fpe_trap
+        106 : 6400                       word    FPE_ENTRY
         108 :
         10C :                            org     PSA+PSA_SC
         10C : 4000                       word    FCW_SN          ; I/O for the program in normal mode
-        10E : 04C2                       word    isr_sc
+        10E : 0458                       word    isr_sc
         110 :
         11C :                            org     PSA+PSA_VI
         11C : 4000                       word    FCW_SN          ; the handlers run with interrupts disabled
         122 :                            org     PSA+PSA_VI+2+2*RX_ID
-        122 : 0478                       word    isr_rx
+        122 : 040E                       word    isr_rx
         126 :                            org     PSA+PSA_VI+2+2*TX_ID
-        126 : 0498                       word    isr_tx
+        126 : 042E                       word    isr_tx
         128 :
         200 :                            org     0200H
         200 :                    init:
@@ -130,7 +126,7 @@
         208 : 7D0D                       ldctl   psap, r0
         20A : 2100 3000                  ld      r0, #ustack
         20E : 7D0F                       ldctl   nsp, r0
-        210 : 5F00 03F2                  call    init_io
+        210 : 5F00 0388                  call    init_io
         214 : 7900 0234                  ldps    user_ps         ; on in normal mode, which does I/O by SC
         218 :
         218 :                    start:
@@ -142,7 +138,7 @@
         224 : 5F00 0238                  call    fmandel
         228 : 7F03                       sc      #SC_NEWLINE
         22A : 2101 2080                  ld      r1, #tx_queue
-        22E : 5F00 057E                  call    queue_wait_empty
+        22E : 5F00 0514                  call    queue_wait_empty
         232 : E8F8                       jr      loop
         234 :
         234 :                    user_ps:
@@ -263,307 +259,241 @@
 (1)     388 : =401C              vY:     equ     DATA+1CH
 (1)     388 : =401E              vX:     equ     DATA+1EH
 (1)     388 : =4020              vI:     equ     DATA+20H
-        388 :                            include "fpe.inc"
+        388 :                            include "io.inc"
 (1)     388 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(1)     388 :                    ;;; Zilog's Z8070 emulator, FPE.O of CP/M-8000, on the bare Z8002: the
-(1)     388 :                    ;;; extended instruction trap builds the frame FPE takes at fp_epu, the
-(1)     388 :                    ;;; Olivetti M20's, below what the CPU pushed, and what FPE needs of the
-(1)     388 :                    ;;; system follows. One address space: the program's addresses are
-(1)     388 :                    ;;; FPE's.
+(1)     388 :                    ;;; Console through the USART's interrupts: received characters queue
+(1)     388 :                    ;;; at rx_queue, characters to send at tx_queue. The USART interrupts on
+(1)     388 :                    ;;; VI with identifier RX_ID or TX_ID, which usart.inc defines. The queues
+(1)     388 :                    ;;; are offsets in the data area DATA.
+(1)     388 : =2000              rx_queue:       equ     2000H
+(1)     388 : =80                rx_queue_size:  equ     128
+(1)     388 : =2080              tx_queue:       equ     2080H
+(1)     388 : =80                tx_queue_size:  equ     128
 (1)     388 :
-(1)     388 :                    ;;; The frame: R0-R13, the normal R14 and R15, the trap's identifier
-(1)     388 :                    ;;; (the instruction's first word), the FCW, the PC's segment and the PC.
-(1)     388 : =0                 FPE_R0:         equ     0
-(1)     388 : =1C                FPE_NR14:       equ     28
-(1)     388 : =1E                FPE_NR15:       equ     30
-(1)     388 : =20                FPE_ID:         equ     32
-(1)     388 : =22                FPE_FCW:        equ     34
-(1)     388 : =24                FPE_PCSEG:      equ     36
-(1)     388 : =26                FPE_PC:         equ     38
-(1)     388 : =4                 FPE_CO:         equ     4       ; FPE's stack above the frame: a word and the call
-(1)     388 :
-(1)     388 :                    fpe_trap:
-(1)     388 : 030F 0022                  sub     r15, #FPE_ID+2  ; the CPU's identifier, FCW and PC at FPE_ID+2
-(1)     38C : 1CF9 000D                  ldm     @r15, r0, #14
-(1)     390 : 6FFE 001C                  ld      FPE_NR14(r15), r14
-(1)     394 : 7D07                       ldctl   r0, nsp
-(1)     396 : 6FF0 001E                  ld      FPE_NR15(r15), r0
-(1)     39A : 61F0 0022                  ld      r0, FPE_ID+2(r15)
-(1)     39E : 6FF0 0020                  ld      FPE_ID(r15), r0
-(1)     3A2 : 61F0 0024                  ld      r0, FPE_FCW+2(r15)
-(1)     3A6 : 6FF0 0022                  ld      FPE_FCW(r15), r0
-(1)     3AA : 4DF8 0024                  clr     FPE_PCSEG(r15)
-(1)     3AE : 0DF9 0000                  push    @r15, #0
-(1)     3B2 : 5F00 59EA                  call    fp_epu          ; runs the instruction, the PC past it
-(1)     3B6 : A9F1                       inc     r15, #2
-(1)     3B8 : 61F0 0022                  ld      r0, FPE_FCW(r15)
-(1)     3BC : 6FF0 0024                  ld      FPE_FCW+2(r15), r0      ; the flags a comparison set
-(1)     3C0 : 1CF1 000D                  ldm     r0, @r15, #14
-(1)     3C4 : 61FE 001C                  ld      r14, FPE_NR14(r15)
-(1)     3C8 : 010F 0022                  add     r15, #FPE_ID+2
-(1)     3CC : 7B00                       iret
-(1)     3CE :
-(1)     3CE :                    ;;; Where the frame keeps R0, the identifier, the FCW and the PC's
-(1)     3CE :                    ;;; segment, as offsets from FPE's stack.
-(1)     3CE : 0004               stareg:         word    FPE_R0+FPE_CO
-(1)     3D0 : 0024               staevnt:        word    FPE_ID+FPE_CO
-(1)     3D2 : 0026               stafcw:         word    FPE_FCW+FPE_CO
-(1)     3D4 : 0028               stapcsg:        word    FPE_PCSEG+FPE_CO
-(1)     3D6 :
-(1)     3D6 :                    ;;; R3=the instruction word at R7, the trapped program's PC.
-(1)     3D6 :                    gettext:
-(1)     3D6 : 2173                       ld      r3, @r7
-(1)     3D8 : 8CA8                       clrb    rl2
-(1)     3DA : 9E08                       ret
-(1)     3DC :
-(1)     3DC :                    ;;; R3 bytes from the program's R7 to FPE's R5, and back.
-(1)     3DC :                    getmem:
-(1)     3DC :                    putmem:
-(1)     3DC : 8D34                       test    r3
-(1)     3DE : 9E06                       ret     z
-(1)     3E0 : 93F3                       push    @r15, r3
-(1)     3E2 : 93F5                       push    @r15, r5
-(1)     3E4 : 93F7                       push    @r15, r7
-(1)     3E6 : BA71 0350                  ldirb   @r5, @r7, r3
-(1)     3EA : 97F7                       pop     r7, @r15
-(1)     3EC : 97F5                       pop     r5, @r15
-(1)     3EE : 97F3                       pop     r3, @r15
-(1)     3F0 : 9E08                       ret
-        3F2 :                            include "io.inc"
-(1)     3F2 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(1)     3F2 :                    ;;; Console through the USART's interrupts: received characters queue
-(1)     3F2 :                    ;;; at rx_queue, characters to send at tx_queue. The USART interrupts on
-(1)     3F2 :                    ;;; VI with identifier RX_ID or TX_ID, which usart.inc defines. The queues
-(1)     3F2 :                    ;;; are offsets in the data area DATA.
-(1)     3F2 : =2000              rx_queue:       equ     2000H
-(1)     3F2 : =80                rx_queue_size:  equ     128
-(1)     3F2 : =2080              tx_queue:       equ     2080H
-(1)     3F2 : =80                tx_queue_size:  equ     128
-(1)     3F2 :
-(1)     3F2 :                    ;;; Initialize the queues and the USART
-(1)     3F2 :                    ;;; @clobber R0 R1
-(1)     3F2 :                    init_io:
-(1)     3F2 : 2101 2000                  ld      r1, #rx_queue
-(1)     3F6 : C880                       ldb     rl0, #rx_queue_size
-(1)     3F8 : 5F00 04FE                  call    queue_init
-(1)     3FC : 2101 2080                  ld      r1, #tx_queue
-(1)     400 : C880                       ldb     rl0, #tx_queue_size
-(1)     402 : 5F00 04FE                  call    queue_init
-(1)     406 : 8C88                       clrb    rl0
-(1)     408 : 3A86 0141                  outb    USARTC, rl0
-(1)     40C : 3A86 0141                  outb    USARTC, rl0
-(1)     410 : 3A86 0141                  outb    USARTC, rl0     ; safest way to sync mode
-(1)     414 : C840                       ldb     rl0, #CMD_IR_bm
-(1)     416 : 3A86 0141                  outb    USARTC, rl0     ; reset
-(1)     41A : 8D07                       nop
-(1)     41C : 8D07                       nop
-(1)     41E : C84E                       ldb     rl0, #ASYNC_MODE
-(1)     420 : 3A86 0141                  outb    USARTC, rl0
-(1)     424 : 8D07                       nop
-(1)     426 : 8D07                       nop
-(1)     428 : C836                       ldb     rl0, #RX_EN_TX_DIS
-(1)     42A : 3A86 0141                  outb    USARTC, rl0
-(1)     42E : C802                       ldb     rl0, #RX_ID
-(1)     430 : 3A86 0142                  outb    USARTRV, rl0    ; RxRDY interrupt identifier
-(1)     434 : C804                       ldb     rl0, #TX_ID
-(1)     436 : 3A86 0143                  outb    USARTTV, rl0    ; TxRDY interrupt identifier
-(1)     43A : 9E08                       ret
-(1)     43C :
-(1)     43C :                    ;;; Get character
-(1)     43C :                    ;;; @return RL0
-(1)     43C :                    ;;; @return FLAGS.C 0 if no character
-(1)     43C :                    getchar:
-(1)     43C : 93F1                       push    @sp, r1
-(1)     43E : 2101 2000                  ld      r1, #rx_queue
-(1)     442 : 7C01                       di      vi
-(1)     444 : 5F00 054C                  call    queue_remove
-(1)     448 : 7C05                       ei      vi
-(1)     44A : 97F1                       pop     r1, @sp
-(1)     44C : 9E08                       ret
-(1)     44E :
-(1)     44E :                    ;;; Put newline
-(1)     44E :                    ;;; @clobber RL0
-(1)     44E :                    newline:
-(1)     44E : C80D                       ldb     rl0, #0DH
-(1)     450 : 5F00 0456                  call    putchar
-(1)     454 : C80A                       ldb     rl0, #0AH
-(1)     456 :                    ;;; Put character
-(1)     456 :                    ;;; @param RL0
-(1)     456 :                    putchar:
-(1)     456 : 93F1                       push    @sp, r1
-(1)     458 : 2101 2080                  ld      r1, #tx_queue
-(1)     45C :                    putchar_retry:
-(1)     45C : 7C01                       di      vi
-(1)     45E : 5F00 0514                  call    queue_add
-(1)     462 : 7C05                       ei      vi
-(1)     464 : EFFB                       jr      nc, putchar_retry ; branch if queue is full
-(1)     466 : 97F1                       pop     r1, @sp
-(1)     468 : 93F0                       push    @sp, r0
-(1)     46A : C837                       ldb     rl0, #RX_EN_TX_EN ; enable Tx
-(1)     46C : 3A86 0141                  outb    USARTC, rl0
-(1)     470 : 97F0                       pop     r0, @sp
-(1)     472 : 9E08                       ret
-(1)     474 :
-(1)     474 :                    ;;; Put space
-(1)     474 :                    ;;; @clobber RL0
-(1)     474 :                    putspace:
-(1)     474 : C820                       ldb     rl0, #' '
-(1)     476 : E8EF                       jr      putchar
-(1)     478 :
-(1)     478 :                    ;;; RxRDY interrupt: queue the received character
-(1)     478 :                    isr_rx:
-(1)     478 : 93F0                       push    @sp, r0
-(1)     47A : 93F1                       push    @sp, r1
-(1)     47C : 3A84 0141                  inb     rl0, USARTS
-(1)     480 : A681                       bitb    rl0, #ST_RxRDY_bp
-(1)     482 : E606                       jr      z, isr_rx_exit
-(1)     484 : 3A84 0140                  inb     rl0, USARTD     ; receive character
-(1)     488 : 2101 2000                  ld      r1, #rx_queue
-(1)     48C : 5F00 0514                  call    queue_add
-(1)     490 :                    isr_rx_exit:
-(1)     490 : 97F1                       pop     r1, @sp
-(1)     492 : 97F0                       pop     r0, @sp
-(1)     494 : 5E08 0586                  jp      isr_return
-(1)     498 :
-(1)     498 :                    ;;; TxRDY interrupt: send the next queued character, or disable Tx
-(1)     498 :                    isr_tx:
-(1)     498 : 93F0                       push    @sp, r0
-(1)     49A : 93F1                       push    @sp, r1
-(1)     49C : 3A84 0141                  inb     rl0, USARTS
-(1)     4A0 : A680                       bitb    rl0, #ST_TxRDY_bp
-(1)     4A2 : E60B                       jr      z, isr_tx_exit
-(1)     4A4 : 2101 2080                  ld      r1, #tx_queue
-(1)     4A8 : 5F00 054C                  call    queue_remove
-(1)     4AC : EF03                       jr      nc, isr_tx_empty
-(1)     4AE : 3A86 0140                  outb    USARTD, rl0     ; send character
-(1)     4B2 : E803                       jr      isr_tx_exit
-(1)     4B4 :                    isr_tx_empty:
-(1)     4B4 : C836                       ldb     rl0, #RX_EN_TX_DIS
-(1)     4B6 : 3A86 0141                  outb    USARTC, rl0     ; disable Tx
-(1)     4BA :                    isr_tx_exit:
-(1)     4BA : 97F1                       pop     r1, @sp
-(1)     4BC : 97F0                       pop     r0, @sp
-(1)     4BE : 5E08 0586                  jp      isr_return
-(1)     4C2 :
-(1)     4C2 :                    ;;; System calls for a program in normal mode, which may not do I/O:
-(1)     4C2 :                    ;;; SC #n with the arguments and results of the routine n names.
-(1)     4C2 : =1                 SC_GETCHAR:     equ     1       ; getchar
-(1)     4C2 : =2                 SC_PUTCHAR:     equ     2       ; putchar
-(1)     4C2 : =3                 SC_NEWLINE:     equ     3       ; newline
-(1)     4C2 :
-(1)     4C2 :                    ;;; The frame lies above R1 pushed here: the SC's identifier at 2, the
-(1)     4C2 :                    ;;; caller's FCW at 4, which getchar's carry goes back in.
-(1)     4C2 :                    isr_sc:
-(1)     4C2 : 93F1                       push    @sp, r1
-(1)     4C4 : 31F1 0002                  ld      r1, sp(#2)      ; SC #n: 7F00H|n
-(1)     4C8 : 0A09 0101                  cpb     rl1, #SC_GETCHAR
-(1)     4CC : E60C                       jr      eq, isr_sc_getchar
-(1)     4CE : 0A09 0202                  cpb     rl1, #SC_PUTCHAR
-(1)     4D2 : E606                       jr      eq, isr_sc_putchar
-(1)     4D4 : 0A09 0303                  cpb     rl1, #SC_NEWLINE
-(1)     4D8 : EE0F                       jr      ne, isr_sc_exit
-(1)     4DA : 5F00 044E                  call    newline
-(1)     4DE : E80C                       jr      isr_sc_exit
-(1)     4E0 :                    isr_sc_putchar:
-(1)     4E0 : 5F00 0456                  call    putchar
-(1)     4E4 : E809                       jr      isr_sc_exit
-(1)     4E6 :                    isr_sc_getchar:
-(1)     4E6 : 5F00 043C                  call    getchar
-(1)     4EA : 31F1 0004                  ld      r1, sp(#4)
-(1)     4EE : A317                       res     r1, #7          ; FCW C
-(1)     4F0 : EF01                       jr      nc, isr_sc_return
-(1)     4F2 : A517                       set     r1, #7
-(1)     4F4 :                    isr_sc_return:
-(1)     4F4 : 33F1 0004                  ld      sp(#4), r1
-(1)     4F8 :                    isr_sc_exit:
-(1)     4F8 : 97F1                       pop     r1, @sp
-(1)     4FA : 5E08 0586                  jp      isr_return
-(1)     4FE :
-(1)     4FE :                            include "queue.inc"
-(2)     4FE :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
-(2)     4FE :                    ;;; [queue] queue structure: the queues live in the data area DATA, a
-(2)     4FE :                    ;;; pointer their offset there
-(2)     4FE : =0                 queue_len:      equ     0       ; queue length
-(2)     4FE : =1                 queue_size:     equ     1       ; buffer size
-(2)     4FE : =2                 queue_put:      equ     2       ; queue put index
-(2)     4FE : =3                 queue_get:      equ     3       ; queue get index
-(2)     4FE : =4                 queue_buf:      equ     4       ; buffer start offset
-(2)     4FE :
-(2)     4FE :                    ;;; [queue] Initialize queue
-(2)     4FE :                    ;;; @param R1 queue work space pointer
-(2)     4FE :                    ;;; @param RL0 queue work space size
-(2)     4FE :                    ;;; @clobber RL0
-(2)     4FE :                    queue_init:
-(2)     4FE : 4C18 4000                  clrb    DATA+queue_len(r1)
-(2)     502 : 0208 0404                  subb    rl0, #queue_buf
-(2)     506 : 6E18 4001                  ldb     DATA+queue_size(r1), rl0
-(2)     50A : 4C18 4002                  clrb    DATA+queue_put(r1)
-(2)     50E : 4C18 4003                  clrb    DATA+queue_get(r1)
+(1)     388 :                    ;;; Initialize the queues and the USART
+(1)     388 :                    ;;; @clobber R0 R1
+(1)     388 :                    init_io:
+(1)     388 : 2101 2000                  ld      r1, #rx_queue
+(1)     38C : C880                       ldb     rl0, #rx_queue_size
+(1)     38E : 5F00 0494                  call    queue_init
+(1)     392 : 2101 2080                  ld      r1, #tx_queue
+(1)     396 : C880                       ldb     rl0, #tx_queue_size
+(1)     398 : 5F00 0494                  call    queue_init
+(1)     39C : 8C88                       clrb    rl0
+(1)     39E : 3A86 0141                  outb    USARTC, rl0
+(1)     3A2 : 3A86 0141                  outb    USARTC, rl0
+(1)     3A6 : 3A86 0141                  outb    USARTC, rl0     ; safest way to sync mode
+(1)     3AA : C840                       ldb     rl0, #CMD_IR_bm
+(1)     3AC : 3A86 0141                  outb    USARTC, rl0     ; reset
+(1)     3B0 : 8D07                       nop
+(1)     3B2 : 8D07                       nop
+(1)     3B4 : C84E                       ldb     rl0, #ASYNC_MODE
+(1)     3B6 : 3A86 0141                  outb    USARTC, rl0
+(1)     3BA : 8D07                       nop
+(1)     3BC : 8D07                       nop
+(1)     3BE : C836                       ldb     rl0, #RX_EN_TX_DIS
+(1)     3C0 : 3A86 0141                  outb    USARTC, rl0
+(1)     3C4 : C802                       ldb     rl0, #RX_ID
+(1)     3C6 : 3A86 0142                  outb    USARTRV, rl0    ; RxRDY interrupt identifier
+(1)     3CA : C804                       ldb     rl0, #TX_ID
+(1)     3CC : 3A86 0143                  outb    USARTTV, rl0    ; TxRDY interrupt identifier
+(1)     3D0 : 9E08                       ret
+(1)     3D2 :
+(1)     3D2 :                    ;;; Get character
+(1)     3D2 :                    ;;; @return RL0
+(1)     3D2 :                    ;;; @return FLAGS.C 0 if no character
+(1)     3D2 :                    getchar:
+(1)     3D2 : 93F1                       push    @sp, r1
+(1)     3D4 : 2101 2000                  ld      r1, #rx_queue
+(1)     3D8 : 7C01                       di      vi
+(1)     3DA : 5F00 04E2                  call    queue_remove
+(1)     3DE : 7C05                       ei      vi
+(1)     3E0 : 97F1                       pop     r1, @sp
+(1)     3E2 : 9E08                       ret
+(1)     3E4 :
+(1)     3E4 :                    ;;; Put newline
+(1)     3E4 :                    ;;; @clobber RL0
+(1)     3E4 :                    newline:
+(1)     3E4 : C80D                       ldb     rl0, #0DH
+(1)     3E6 : 5F00 03EC                  call    putchar
+(1)     3EA : C80A                       ldb     rl0, #0AH
+(1)     3EC :                    ;;; Put character
+(1)     3EC :                    ;;; @param RL0
+(1)     3EC :                    putchar:
+(1)     3EC : 93F1                       push    @sp, r1
+(1)     3EE : 2101 2080                  ld      r1, #tx_queue
+(1)     3F2 :                    putchar_retry:
+(1)     3F2 : 7C01                       di      vi
+(1)     3F4 : 5F00 04AA                  call    queue_add
+(1)     3F8 : 7C05                       ei      vi
+(1)     3FA : EFFB                       jr      nc, putchar_retry ; branch if queue is full
+(1)     3FC : 97F1                       pop     r1, @sp
+(1)     3FE : 93F0                       push    @sp, r0
+(1)     400 : C837                       ldb     rl0, #RX_EN_TX_EN ; enable Tx
+(1)     402 : 3A86 0141                  outb    USARTC, rl0
+(1)     406 : 97F0                       pop     r0, @sp
+(1)     408 : 9E08                       ret
+(1)     40A :
+(1)     40A :                    ;;; Put space
+(1)     40A :                    ;;; @clobber RL0
+(1)     40A :                    putspace:
+(1)     40A : C820                       ldb     rl0, #' '
+(1)     40C : E8EF                       jr      putchar
+(1)     40E :
+(1)     40E :                    ;;; RxRDY interrupt: queue the received character
+(1)     40E :                    isr_rx:
+(1)     40E : 93F0                       push    @sp, r0
+(1)     410 : 93F1                       push    @sp, r1
+(1)     412 : 3A84 0141                  inb     rl0, USARTS
+(1)     416 : A681                       bitb    rl0, #ST_RxRDY_bp
+(1)     418 : E606                       jr      z, isr_rx_exit
+(1)     41A : 3A84 0140                  inb     rl0, USARTD     ; receive character
+(1)     41E : 2101 2000                  ld      r1, #rx_queue
+(1)     422 : 5F00 04AA                  call    queue_add
+(1)     426 :                    isr_rx_exit:
+(1)     426 : 97F1                       pop     r1, @sp
+(1)     428 : 97F0                       pop     r0, @sp
+(1)     42A : 5E08 051C                  jp      isr_return
+(1)     42E :
+(1)     42E :                    ;;; TxRDY interrupt: send the next queued character, or disable Tx
+(1)     42E :                    isr_tx:
+(1)     42E : 93F0                       push    @sp, r0
+(1)     430 : 93F1                       push    @sp, r1
+(1)     432 : 3A84 0141                  inb     rl0, USARTS
+(1)     436 : A680                       bitb    rl0, #ST_TxRDY_bp
+(1)     438 : E60B                       jr      z, isr_tx_exit
+(1)     43A : 2101 2080                  ld      r1, #tx_queue
+(1)     43E : 5F00 04E2                  call    queue_remove
+(1)     442 : EF03                       jr      nc, isr_tx_empty
+(1)     444 : 3A86 0140                  outb    USARTD, rl0     ; send character
+(1)     448 : E803                       jr      isr_tx_exit
+(1)     44A :                    isr_tx_empty:
+(1)     44A : C836                       ldb     rl0, #RX_EN_TX_DIS
+(1)     44C : 3A86 0141                  outb    USARTC, rl0     ; disable Tx
+(1)     450 :                    isr_tx_exit:
+(1)     450 : 97F1                       pop     r1, @sp
+(1)     452 : 97F0                       pop     r0, @sp
+(1)     454 : 5E08 051C                  jp      isr_return
+(1)     458 :
+(1)     458 :                    ;;; System calls for a program in normal mode, which may not do I/O:
+(1)     458 :                    ;;; SC #n with the arguments and results of the routine n names.
+(1)     458 : =1                 SC_GETCHAR:     equ     1       ; getchar
+(1)     458 : =2                 SC_PUTCHAR:     equ     2       ; putchar
+(1)     458 : =3                 SC_NEWLINE:     equ     3       ; newline
+(1)     458 :
+(1)     458 :                    ;;; The frame lies above R1 pushed here: the SC's identifier at 2, the
+(1)     458 :                    ;;; caller's FCW at 4, which getchar's carry goes back in.
+(1)     458 :                    isr_sc:
+(1)     458 : 93F1                       push    @sp, r1
+(1)     45A : 31F1 0002                  ld      r1, sp(#2)      ; SC #n: 7F00H|n
+(1)     45E : 0A09 0101                  cpb     rl1, #SC_GETCHAR
+(1)     462 : E60C                       jr      eq, isr_sc_getchar
+(1)     464 : 0A09 0202                  cpb     rl1, #SC_PUTCHAR
+(1)     468 : E606                       jr      eq, isr_sc_putchar
+(1)     46A : 0A09 0303                  cpb     rl1, #SC_NEWLINE
+(1)     46E : EE0F                       jr      ne, isr_sc_exit
+(1)     470 : 5F00 03E4                  call    newline
+(1)     474 : E80C                       jr      isr_sc_exit
+(1)     476 :                    isr_sc_putchar:
+(1)     476 : 5F00 03EC                  call    putchar
+(1)     47A : E809                       jr      isr_sc_exit
+(1)     47C :                    isr_sc_getchar:
+(1)     47C : 5F00 03D2                  call    getchar
+(1)     480 : 31F1 0004                  ld      r1, sp(#4)
+(1)     484 : A317                       res     r1, #7          ; FCW C
+(1)     486 : EF01                       jr      nc, isr_sc_return
+(1)     488 : A517                       set     r1, #7
+(1)     48A :                    isr_sc_return:
+(1)     48A : 33F1 0004                  ld      sp(#4), r1
+(1)     48E :                    isr_sc_exit:
+(1)     48E : 97F1                       pop     r1, @sp
+(1)     490 : 5E08 051C                  jp      isr_return
+(1)     494 :
+(1)     494 :                            include "queue.inc"
+(2)     494 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)     494 :                    ;;; [queue] queue structure: the queues live in the data area DATA, a
+(2)     494 :                    ;;; pointer their offset there
+(2)     494 : =0                 queue_len:      equ     0       ; queue length
+(2)     494 : =1                 queue_size:     equ     1       ; buffer size
+(2)     494 : =2                 queue_put:      equ     2       ; queue put index
+(2)     494 : =3                 queue_get:      equ     3       ; queue get index
+(2)     494 : =4                 queue_buf:      equ     4       ; buffer start offset
+(2)     494 :
+(2)     494 :                    ;;; [queue] Initialize queue
+(2)     494 :                    ;;; @param R1 queue work space pointer
+(2)     494 :                    ;;; @param RL0 queue work space size
+(2)     494 :                    ;;; @clobber RL0
+(2)     494 :                    queue_init:
+(2)     494 : 4C18 4000                  clrb    DATA+queue_len(r1)
+(2)     498 : 0208 0404                  subb    rl0, #queue_buf
+(2)     49C : 6E18 4001                  ldb     DATA+queue_size(r1), rl0
+(2)     4A0 : 4C18 4002                  clrb    DATA+queue_put(r1)
+(2)     4A4 : 4C18 4003                  clrb    DATA+queue_get(r1)
+(2)     4A8 : 9E08                       ret
+(2)     4AA :
+(2)     4AA :                    ;;; [queue] Add an element to queue
+(2)     4AA :                    ;;; @param R1 queue work space pointer
+(2)     4AA :                    ;;; @param RL0 an element
+(2)     4AA :                    ;;; @return FLAGS.C 0 if queue is full
+(2)     4AA :                    queue_add:
+(2)     4AA : 93F2                       push    @sp, r2
+(2)     4AC : 601A 4000                  ldb     rl2, DATA+queue_len(r1)
+(2)     4B0 : 4A1A 4001                  cpb     rl2, DATA+queue_size(r1)
+(2)     4B4 : E703                       jr      c, queue_add_store ; queue_len < queue_size
+(2)     4B6 : 97F2                       pop     r2, @sp
+(2)     4B8 : 8D83                       resflg  c
+(2)     4BA : 9E08                       ret
+(2)     4BC :                    queue_add_store:
+(2)     4BC : 6810 4000                  incb    DATA+queue_len(r1), #1
+(2)     4C0 : 8D28                       clr     r2
+(2)     4C2 : 601A 4002                  ldb     rl2, DATA+queue_put(r1)
+(2)     4C6 : 8112                       add     r2, r1
+(2)     4C8 : 6E28 4004                  ldb     DATA+queue_buf(r2), rl0 ; store an element
+(2)     4CC : 8312                       sub     r2, r1
+(2)     4CE : A8A0                       incb    rl2, #1            ; queue_put++
+(2)     4D0 : 4A1A 4001                  cpb     rl2, DATA+queue_size(r1)
+(2)     4D4 : E701                       jr      c, queue_add_update ; queue_put < queue_size
+(2)     4D6 : 8CA8                       clrb    rl2                 ; wrap around
+(2)     4D8 :                    queue_add_update:
+(2)     4D8 : 6E1A 4002                  ldb     DATA+queue_put(r1), rl2
+(2)     4DC : 97F2                       pop     r2, @sp
+(2)     4DE : 8D81                       setflg  c
+(2)     4E0 : 9E08                       ret
+(2)     4E2 :
+(2)     4E2 :                    ;;; [queue] Remove an element from queue
+(2)     4E2 :                    ;;; @param R1 queue work space pointer
+(2)     4E2 :                    ;;; @return RL0 an element
+(2)     4E2 :                    ;;; @return FLAGS.C 0 if queue is empty
+(2)     4E2 :                    queue_remove:
+(2)     4E2 : 4C14 4000                  testb   DATA+queue_len(r1)
+(2)     4E6 : EE02                       jr      nz, queue_remove_elem
+(2)     4E8 : 8D83                       resflg  c
+(2)     4EA : 9E08                       ret
+(2)     4EC :                    queue_remove_elem:
+(2)     4EC : 93F2                       push    @sp, r2
+(2)     4EE : 6A10 4000                  decb    DATA+queue_len(r1), #1
+(2)     4F2 : 8D28                       clr     r2
+(2)     4F4 : 601A 4003                  ldb     rl2, DATA+queue_get(r1)
+(2)     4F8 : 8112                       add     r2, r1
+(2)     4FA : 6028 4004                  ldb     rl0, DATA+queue_buf(r2) ; read an element
+(2)     4FE : 8312                       sub     r2, r1
+(2)     500 : A8A0                       incb    rl2, #1            ; queue_get++
+(2)     502 : 4A1A 4001                  cpb     rl2, DATA+queue_size(r1)
+(2)     506 : E701                       jr      c, queue_remove_update ; queue_get < queue_size
+(2)     508 : 8CA8                       clrb    rl2                    ; wrap around
+(2)     50A :                    queue_remove_update:
+(2)     50A : 6E1A 4003                  ldb     DATA+queue_get(r1), rl2
+(2)     50E : 97F2                       pop     r2, @sp
+(2)     510 : 8D81                       setflg  c
 (2)     512 : 9E08                       ret
-(2)     514 :
-(2)     514 :                    ;;; [queue] Add an element to queue
-(2)     514 :                    ;;; @param R1 queue work space pointer
-(2)     514 :                    ;;; @param RL0 an element
-(2)     514 :                    ;;; @return FLAGS.C 0 if queue is full
-(2)     514 :                    queue_add:
-(2)     514 : 93F2                       push    @sp, r2
-(2)     516 : 601A 4000                  ldb     rl2, DATA+queue_len(r1)
-(2)     51A : 4A1A 4001                  cpb     rl2, DATA+queue_size(r1)
-(2)     51E : E703                       jr      c, queue_add_store ; queue_len < queue_size
-(2)     520 : 97F2                       pop     r2, @sp
-(2)     522 : 8D83                       resflg  c
-(2)     524 : 9E08                       ret
-(2)     526 :                    queue_add_store:
-(2)     526 : 6810 4000                  incb    DATA+queue_len(r1), #1
-(2)     52A : 8D28                       clr     r2
-(2)     52C : 601A 4002                  ldb     rl2, DATA+queue_put(r1)
-(2)     530 : 8112                       add     r2, r1
-(2)     532 : 6E28 4004                  ldb     DATA+queue_buf(r2), rl0 ; store an element
-(2)     536 : 8312                       sub     r2, r1
-(2)     538 : A8A0                       incb    rl2, #1            ; queue_put++
-(2)     53A : 4A1A 4001                  cpb     rl2, DATA+queue_size(r1)
-(2)     53E : E701                       jr      c, queue_add_update ; queue_put < queue_size
-(2)     540 : 8CA8                       clrb    rl2                 ; wrap around
-(2)     542 :                    queue_add_update:
-(2)     542 : 6E1A 4002                  ldb     DATA+queue_put(r1), rl2
-(2)     546 : 97F2                       pop     r2, @sp
-(2)     548 : 8D81                       setflg  c
-(2)     54A : 9E08                       ret
-(2)     54C :
-(2)     54C :                    ;;; [queue] Remove an element from queue
-(2)     54C :                    ;;; @param R1 queue work space pointer
-(2)     54C :                    ;;; @return RL0 an element
-(2)     54C :                    ;;; @return FLAGS.C 0 if queue is empty
-(2)     54C :                    queue_remove:
-(2)     54C : 4C14 4000                  testb   DATA+queue_len(r1)
-(2)     550 : EE02                       jr      nz, queue_remove_elem
-(2)     552 : 8D83                       resflg  c
-(2)     554 : 9E08                       ret
-(2)     556 :                    queue_remove_elem:
-(2)     556 : 93F2                       push    @sp, r2
-(2)     558 : 6A10 4000                  decb    DATA+queue_len(r1), #1
-(2)     55C : 8D28                       clr     r2
-(2)     55E : 601A 4003                  ldb     rl2, DATA+queue_get(r1)
-(2)     562 : 8112                       add     r2, r1
-(2)     564 : 6028 4004                  ldb     rl0, DATA+queue_buf(r2) ; read an element
-(2)     568 : 8312                       sub     r2, r1
-(2)     56A : A8A0                       incb    rl2, #1            ; queue_get++
-(2)     56C : 4A1A 4001                  cpb     rl2, DATA+queue_size(r1)
-(2)     570 : E701                       jr      c, queue_remove_update ; queue_get < queue_size
-(2)     572 : 8CA8                       clrb    rl2                    ; wrap around
-(2)     574 :                    queue_remove_update:
-(2)     574 : 6E1A 4003                  ldb     DATA+queue_get(r1), rl2
-(2)     578 : 97F2                       pop     r2, @sp
-(2)     57A : 8D81                       setflg  c
-(2)     57C : 9E08                       ret
-        57E :                            include "queue_wait.inc"
-(1)     57E :                    ;;; [queue] Wait until queue is empty
-(1)     57E :                    ;;; @param R1 queue work space pointer
-(1)     57E :                    queue_wait_empty:
-(1)     57E : 4C14 4000                  testb   DATA+queue_len(r1)
-(1)     582 : EEFD                       jr      nz, queue_wait_empty
-(1)     584 : 9E08                       ret
-        586 :
-        586 :                    ;;; Return from an interrupt handler.
-        586 :                    isr_return:
-        586 : 7B00                       iret
+        514 :                            include "queue_wait.inc"
+(1)     514 :                    ;;; [queue] Wait until queue is empty
+(1)     514 :                    ;;; @param R1 queue work space pointer
+(1)     514 :                    queue_wait_empty:
+(1)     514 : 4C14 4000                  testb   DATA+queue_len(r1)
+(1)     518 : EEFD                       jr      nz, queue_wait_empty
+(1)     51A : 9E08                       ret
+        51C :
+        51C :                    ;;; Return from an interrupt handler.
+        51C :                    isr_return:
+        51C : 7B00                       iret

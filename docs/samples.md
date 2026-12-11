@@ -45,7 +45,9 @@ MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fman
 its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
 converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
 `samples/mc68000/mc68343.inc`, and makes `mc68343.s19`, the firmware to load like the ROMs it
-came in, beside `fmandel.s19`.
+came in, beside `fmandel.s19`. The Z8002 and Z8001 `fmandel`s trap into Zilog's Z8070
+emulator, `FPE.O` of CP/M-8000, which is not in the repository either: `make fmandel` links it
+with its trap shim into `z8070_fpe.hex`, loaded the same way beside `fmandel.hex`.
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).
