@@ -1,0 +1,203 @@
+;;; -*- mode: asm; mode: flyspell-prog; -*-
+        cpu     1802
+        option  "smart-branch", "on"
+        include "cdp1802.inc"
+        include "mpm207fp_entry.inc"
+
+        org     ORG_RESET
+        dis                     ; disable interrupt
+        dc      X'00'           ; X:P=0:0
+        br      scrt_init
+        include "scrt.inc"
+
+;;; MC6850 Asynchronous Communication Interface Adapter
+ACIA:   equ     4
+        include "mc6850.inc"
+
+        org     X'2000'
+
+rx_queue_size:  equ     128
+tx_queue_size:  equ     128
+RX_INT_TX_NO:   equ     WSB_8N1_gc|RIEB_bm
+RX_INT_TX_INT:  equ     WSB_8N1_gc|RIEB_bm|TCB_EI_gc
+
+rx_queue:
+        org     *+rx_queue_size
+tx_queue:
+        org     *+tx_queue_size
+
+stack:  equ     X'1000'-1
+
+        org     X'1000'
+main:
+        sep     R5
+        dc      A(queue_init)   ; call queue_init
+        dc      A(rx_queue)
+        dc      rx_queue_size
+        sep     R5
+        dc      A(queue_init)   ; call queue_init
+        dc      A(tx_queue)
+        dc      tx_queue_size
+        ;; initialize ACIA
+        ldi     A.1(ACIA_config)
+        phi     R8
+        ldi     A.0(ACIA_config)
+        plo     R8
+        sex     R8              ; R8 for out
+        out     ACIA_control    ; Master reset
+        out     ACIA_control    ; Set mode
+        sex     R3              ; RET/DIS take X:P from the inline byte
+        ret
+        dc      X'33'           ; enable interrupt
+        sex     R2
+        br      loop
+
+ACIA_config:
+        dc      CDS_RESET_gc    ; Master reset
+        dc      RX_INT_TX_NO
+
+loop:
+        sep     R5              ; call fmandel
+        dc      A(fmandel)
+        sep     R5
+        dc      A(newline)
+        br      loop
+
+;;; Get character
+;;; @return R7.0 char
+;;; @return D 0 if no char received
+;;; @clobber R15
+getchar:
+        sex     R3
+        dis                     ; disable interrupt
+        dc      X'33'
+        sex     R2
+        sep     R5              ; call queue_remove
+        dc      A(queue_remove)
+        dc      A(rx_queue)
+        sex     R3
+        ret                     ; enable interrupt
+        dc      X'33'
+        sex     R2
+        sep     R6              ; return
+
+;;; Put character
+;;; @param D char
+;;; @unchanged D
+;;; @clobber R15
+putchar:
+        stxd                    ; save D
+        plo     R15             ; save D to scratch pad
+        glo     R7              ; save R7.0
+        stxd
+        glo     R15             ; restore D
+        ;;
+        plo     R7              ; R7.0=char
+putchar_loop:
+        sex     R3
+        dis                     ; disable interrupt
+        dc      X'33'
+        sex     R2
+        sep     R5              ; call queue_add
+        dc      A(queue_add)
+        dc      A(tx_queue)
+        sex     R3
+        ret                     ; enable interrupt
+        dc      X'33'
+        sex     R2
+        bz      putchar_loop    ; retry if queue is full
+        ldi     A.1(putchar_txint)
+        phi     R15
+        ldi     A.0(putchar_txint)
+        plo     R15
+        sex     R15             ; R15 for out
+        out     ACIA_control
+putchar_exit:
+        sex     R2
+        irx
+        ldxa                    ; restore R7.0
+        plo     R7
+        ldx                     ; restore D
+        sep     R6              ; return
+putchar_txint:
+        dc      RX_INT_TX_INT   ; enable Tx interrupt
+
+;;; Print out newline
+;;; @clobber D R15.0
+newline:
+        ldi     X'0D'
+        sep     R5              ; call
+        dc      A(putchar)
+        ldi     X'0A'
+        br      putchar
+
+;;; Print out space
+;;; @clobber D R15.0
+putspace:
+        ldi     T' '
+        br      putchar
+
+;;; From scrt_isr, X=2, P=3
+isr_char:
+        dc      0
+isr:
+        glo     R8              ; save R8
+        stxd
+        ghi     R8
+        stxd
+        glo     R7              ; save R7
+        stxd
+        ghi     R7
+        stxd
+        ;;
+        ldi     A.1(isr_char)
+        phi     R8
+        ldi     A.0(isr_char)
+        plo     R8
+        sex     R8              ; R8 for inp/out
+        inp     ACIA_status
+        ani     IRQF_bm
+        bz      isr_exit
+        inp     ACIA_status
+        ani     RDRF_bm
+        bz      isr_send        ; no data is received
+        inp     ACIA_data
+        plo     R7
+        sep     R5              ; call queue_add
+        dc      A(queue_add)
+        dc      A(rx_queue)
+isr_send:
+        inp     ACIA_status
+        ani     TDRE_bm
+        bz      isr_exit
+        sep     R5              ; call queue_remove
+        dc      A(queue_remove)
+        dc      A(tx_queue)
+        bz      isr_send_empty
+        glo     R7
+        str     R8              ; send character
+        sex     R8              ; R8 for out
+        out     ACIA_data
+        br      isr_exit
+isr_send_empty:
+        ldi     RX_INT_TX_NO    ; disable Tx interrupt
+        str     R8
+        sex     R8              ; R8 for out
+        out     ACIA_control
+isr_exit:
+        sex     R2
+        irx
+        ldxa                    ; restore R7
+        phi     R7
+        ldxa
+        plo     R7
+        ldxa                    ; restore R8
+        phi     R8
+        ldx
+        plo     R8
+        sep     R1              ; return to scrt_isr
+
+        include "queue.inc"
+        include "fmandel.inc"
+
+        end
