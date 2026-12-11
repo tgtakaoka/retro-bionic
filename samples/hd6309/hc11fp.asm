@@ -1,5 +1,6 @@
 ;;; HC11FP behind the MC6839 interface for the HD6309, to load at 4000
-;;; in place of mc6839_hd6309.s19: the same fmandel.s19 runs with either.
+;;; in place of mc6839_hd6309.s19: the same fmandel_mc6839.s19 runs with
+;;; either.
         cpu     6309
 FPACC1EX:       equ     0
 FPACC1MN:       equ     1
