@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809), the HC11FP package (MC68HC11), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080 and 8085), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, tuned for the MC68HC11, and MC6800; MC146805E2, and with MUL for the MC68HC05C0; H16; DCT11; Z80 and KL5C80, with MLT for the Z180 and MULTUW for the Z280 and Z380; MC68HC12 and MC68HC16; MN1610 code on the MN1613; TMS9900, and tuned for the TMS99105) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809), the HC11FP package (MC68HC11), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080 and 8085), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, tuned for the MC68HC11, and MC6800; MC146805E2, and with MUL for the MC68HC05C0; H16; DCT11; Z80 and KL5C80, with MLT for the Z180 and MULTUW for the Z280 and Z380; MC68HC12 and MC68HC16; MN1610 code on the MN1613; TMS9900, and tuned for the TMS9995 and TMS99105) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -137,9 +137,10 @@ The TMS9900's `fmandel_ffp` calls [`ffp.inc`](../samples/tms9900/ffp.inc), the s
 single precision in TMS9900 code, products from three 16-bit MPYs, two for a square, run in
 the caller's workspace. `ffp.asm` assembles it alone behind a jump table at `>3000`, below the
 TMS9980's 16 KB, the firmware the cast loads from the SD card as `tms9900/ffp.hex`; the same
-image runs on the TMS9980, TMS9981, TMS9995 and TMS99105. The TMS99105's own
-[`ffp.inc`](../samples/tms99105/ffp.inc) adds and shifts mantissas with AM, SM, SLAM and SRAM,
-behind the same jump table, as `tms99105/ffp.hex`.
+image runs on the TMS9980, TMS9981, TMS9995 and TMS99105. The TMS9995's own `ffp.hex`, which
+its `fmandel_ffp` loads, moves FMUL's bytes through its on-chip workspace instead of the slow
+SWPB, and the TMS99105's own [`ffp.inc`](../samples/tms99105/ffp.inc) adds and shifts
+mantissas with AM, SM, SLAM and SRAM, both behind the same jump table.
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).
