@@ -4,7 +4,8 @@ ASM=asm
 
 # The samples and the CP/M 2.2 cold boot; the system's disks are
 # `make cpm80`.
-all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex cpm80.hex
+all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex cpm80.hex \
+     fmandel_ffp.hex ffp.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<

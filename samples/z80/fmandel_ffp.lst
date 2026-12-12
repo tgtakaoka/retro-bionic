@@ -1,0 +1,549 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; samples/arith/fmandel.c in float, by calls to our own fast floating
+          0 :                    ;;; point, ffp.hex, which L loads off the SD card.
+          0 :                            include "z80.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; z80
+(1)       0 :                            cpu     z80
+(1)       0 :                    ;;; FLAGS Register
+(1)       0 : =80                F_SIGN:         equ     10000000B ; set to 1 if negative
+(1)       0 : =40                F_ZERO:         equ     01000000B ; set to 1 if zero
+(1)       0 : =10                F_HALF_CARRY:   equ     00010000B ; set to 1 if carry from bit-3
+(1)       0 : =4                 F_PARITY:       equ     00000100B ; set to 1 if even parity
+(1)       0 : =4                 F_OVERFLOW:     equ     00000100B ; set to 1 if overflow
+(1)       0 : =2                 F_NBCD:         equ     00000010B ; set to 1 if subtraction
+(1)       0 : =1                 F_CARRY:        equ     00000001B ; set to 1 if carry
+(1)       0 :                    ;;; Interrupt origin
+(1)       0 : =0                 ORG_RESET:      equ     0000H   ; RESET
+(1)       0 : =0                 ORG_RST00:      equ     0000H   ; RST 00H
+(1)       0 : =8                 ORG_RST08:      equ     0008H   ; RST 08H
+(1)       0 : =10                ORG_RST10:      equ     0010H   ; RST 10H
+(1)       0 : =18                ORG_RST18:      equ     0018H   ; RST 18H
+(1)       0 : =20                ORG_RST20:      equ     0020H   ; RST 20H
+(1)       0 : =28                ORG_RST28:      equ     0028H   ; RST 28H
+(1)       0 : =30                ORG_RST30:      equ     0030H   ; RST 30H
+(1)       0 : =38                ORG_RST38:      equ     0038H   ; RST 38H
+(1)       0 : =38                ORG_INT:        equ     0038H   ; Mode 1 INT
+(1)       0 : =66                ORG_NMI:        equ     0066H   ; NMI
+          0 :                            include "usart.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; i8251 Universal Synchronous/Asynchronous Receiver/Transmitter
+(1)       0 : =40                USART:  equ     40H
+(1)       0 : =40                USARTD: equ     USART+0         ; Data register
+(1)       0 : =41                USARTS: equ     USART+1         ; Status register
+(1)       0 : =41                USARTC: equ     USART+1         ; Control register
+(1)       0 : =42                USARTRV:        equ     USART+2 ; Receive interrupt vector (ORG_*)
+(1)       0 : =43                USARTTV:        equ     USART+3 ; Transmit interrupt vector (ORG_*)
+(1)       0 :                            include "i8251.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :
+(2)       0 :                    ;;; i8251 USART device emulator.
+(2)       0 :                    ;;; Bit definition of mode register
+(2)       0 : =6                 MODE_STOP_gp:   equ     6
+(2)       0 : =C0                MODE_STOP_gm:   equ     11000000B
+(2)       0 : =40                MODE_STOP1_gc:  equ     (1 << MODE_STOP_gp)
+(2)       0 : =80                MODE_STOP15_gc: equ     (2 << MODE_STOP_gp)
+(2)       0 : =C0                MODE_STOP2_gc:  equ     (3 << MODE_STOP_gp)
+(2)       0 : =20                MODE_EVEN_bm:   equ     00100000B
+(2)       0 : =10                MODE_PARITY_bm: equ     00010000B
+(2)       0 : =2                 MODE_LEN_gp:    equ     2
+(2)       0 : =C                 MODE_LEN_gm:    equ     00001100B
+(2)       0 : =0                 MODE_LEN5_gc:   equ     (0 << MODE_LEN_gp)
+(2)       0 : =4                 MODE_LEN6_gc:   equ     (1 << MODE_LEN_gp)
+(2)       0 : =8                 MODE_LEN7_gc:   equ     (2 << MODE_LEN_gp)
+(2)       0 : =C                 MODE_LEN8_gc:   equ     (3 << MODE_LEN_gp)
+(2)       0 : =0                 MODE_BAUD_gp:   equ     0
+(2)       0 : =3                 MODE_BAUD_gm:   equ     00000011B
+(2)       0 : =1                 MODE_BAUD_X1:   equ     (1 << MODE_BAUD_gp)
+(2)       0 : =2                 MODE_BAUD_X16:  equ (2 << MODE_BAUD_gp)
+(2)       0 : =3                 MODE_BAUD_X64:  equ (3 << MODE_BAUD_gp)
+(2)       0 :                    ;;; Bit Definition of command register
+(2)       0 : =80                CMD_EH_bm:      equ     10000000B   ; Enter hunt mode
+(2)       0 : =40                CMD_IR_bm:      equ     01000000B   ; Internal Reset
+(2)       0 : =20                CMD_RTS_bm:     equ     00100000B   ; Request To Send
+(2)       0 : =10                CMD_ER_bm:      equ     00010000B   ; Error Reset
+(2)       0 : =8                 CMD_SBRK_bm:    equ     00001000B   ; Send Break
+(2)       0 : =4                 CMD_RxEN_bm:    equ     00000100B   ; Receive Enable
+(2)       0 : =2                 CMD_DTR_bm:     equ     00000010B   ; Data Terminal Ready
+(2)       0 : =1                 CMD_TxEN_bm:    equ     00000001B   ; Transmit enable
+(2)       0 :
+(2)       0 :                    ;;; Bit definition of status register
+(2)       0 : =80                ST_DSR_bm:      equ     10000000B   ; Data Set Ready
+(2)       0 : =40                ST_BRK_bm:      equ     01000000B   ; BREAK detected
+(2)       0 : =20                ST_FE_bm:       equ     00100000B   ; Framing Error
+(2)       0 : =10                ST_OE_bm:       equ     00010000B   ; Overrun Error
+(2)       0 : =8                 ST_PE_bm:       equ     00001000B   ; Parity Error
+(2)       0 : =2                 ST_TxEMPTY_bp:  equ     2           ; Transmitter empty
+(2)       0 : =1                 ST_RxRDY_bp:    equ     1           ; Receiver ready
+(2)       0 : =0                 ST_TxRDY_bp:    equ     0           ; Transmitter ready
+(1)       0 :                    ;;; Async 1stop 8data x16
+(1)       0 : =4E                ASYNC_MODE:     equ     MODE_STOP1_gc|MODE_LEN8_gc|MODE_BAUD_X16
+(1)       0 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
+(1)       0 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm|CMD_TxEN_bm
+(1)       0 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm
+          0 :                            include "kl5c80a12.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; KL5C80A12 internal I/O
+(1)       0 :                    ;;; MMU
+(1)       0 : =0                 BBR1:   equ     00H
+(1)       0 : =1                 BR1:    equ     01H
+(1)       0 : =2                 BBR2:   equ     02H
+(1)       0 : =3                 BR2:    equ     03H
+(1)       0 : =4                 BBR3:   equ     04H
+(1)       0 : =5                 BR3:    equ     05H
+(1)       0 : =6                 BBR4:   equ     06H
+(1)       0 : =7                 BR4:    equ     07H
+(1)       0 :                    ;;; Interrupt controller
+(1)       0 : =34                LERL:   equ     34H        ; W/_: Level/Edge Register (LER0~LER7)
+(1)       0 : =35                LERH:   equ     35H        ; W/_: Level/Edge Register (LER8~LER15)
+(1)       0 : =34                PGRL:   equ     LERL       ; W/_: Priority Group Register (PGR0~PGR7)
+(1)       0 : =35                PGRH:   equ     LERH       ; W/_: Priority Group Register (PGR8~PGR15)
+(1)       0 : =34                ISRL:   equ     LERL       ; R/_: In Service Register (ISR0~ISR7)
+(1)       0 : =35                ISRH:   equ     LERH       ; R/_: In Service Register (ISR8~ISR15)
+(1)       0 : =36                IMRL:   equ     36H        ; R/W: Interrupt Mask Register (IMR0~IMR7)
+(1)       0 : =37                IMRH:   equ     37H        ; R/W: Interrupt Mask Register (IMR8~IMR15)
+(1)       0 : =37                IVR:    equ     IMRH       ; _/W: Interrupt Vector Register (IVR5~IVR7)
+          0 :                            include "ffp_entry.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(1)       0 :                    ;;; through its jump table at FFP, 4 bytes a slot. A and the result are
+(1)       0 :                    ;;; in DE:HL, B is the float IX points to; see ffp.inc.
+(1)       0 : =4000              FFP:            equ     4000H
+(1)       0 : =4000              ffpAdd:         equ     FFP+0   ; A=A+B
+(1)       0 : =4004              ffpSub:         equ     FFP+4   ; A=A-B
+(1)       0 : =4008              ffpMul:         equ     FFP+8   ; A=A*B
+(1)       0 : =400C              ffpDiv:         equ     FFP+12  ; A=A/B
+(1)       0 : =4010              ffpCmp:         equ     FFP+16  ; F.Z=(A=B), F.C=(A<B)
+(1)       0 : =4014              ffpFlti:        equ     FFP+20  ; A=float(HL)
+(1)       0 : =4018              ffpFltl:        equ     FFP+24  ; A=float(DE:HL)
+(1)       0 : =401C              ffpFixi:        equ     FFP+28  ; HL=int(A)
+(1)       0 : =4020              ffpFixl:        equ     FFP+32  ; DE:HL=int(A)
+          0 :
+       2000 :                            org     2000H
+       2000 : =80                rx_queue_size:  equ     128
+       2000 :                    rx_queue:       ds      rx_queue_size
+       2080 : =80                tx_queue_size:  equ     128
+       2080 :                    tx_queue:       ds      tx_queue_size
+       2100 :
+       1000 :                            org     1000H
+       1000 : =1000              stack:          equ     $
+       1000 :
+          0 :                            org     ORG_RESET
+          0 : C3 00 01                   jp      init
+          3 :
+          3 :                            ;; Mode 2 vector for both the USART's Rx and Tx, and for the
+          3 :                            ;; KL5C80A12's IR0
+         80 :                            org     0080H
+         80 :                    vector:
+         80 : 54 03                      dw      isr_intr
+         82 :
+        100 :                            org     0100H
+        100 :                    init:
+        100 : 31 00 10                   ld      SP, stack
+        103 : 21 00 20                   ld      HL, rx_queue
+        106 : 06 80                      ld      B, rx_queue_size
+        108 : CD E9 02                   call    queue_init
+        10B : 21 80 20                   ld      HL, tx_queue
+        10E : 06 80                      ld      B, tx_queue_size
+        110 : CD E9 02                   call    queue_init
+        113 :                    init_usart:
+        113 :                            ;; IN/OUT (C) put B on A8-A15. Boards decoding 16-bit I/O
+        113 :                            ;; addresses find the USART at 0140H, clear of on-chip I/O; the
+        113 :                            ;; others decode A0-A7 alone and find it at 40H.
+        113 : 01 41 01                   ld      BC, 0100H|USARTC
+        116 : AF                         xor     A               ; clear A
+        117 : ED 79                      out     (C), A
+        119 : ED 79                      out     (C), A
+        11B : ED 79                      out     (C), A          ; safest way to sync mode
+        11D : 3E 40                      ld      A, CMD_IR_bm
+        11F : ED 79                      out     (C), A          ; reset
+        121 : 00                         nop
+        122 : 00                         nop
+        123 : 3E 4E                      ld      A, ASYNC_MODE
+        125 : ED 79                      out     (C), A
+        127 : 00                         nop
+        128 : 00                         nop
+        129 : 3E 36                      ld      A, RX_EN_TX_DIS
+        12B : ED 79                      out     (C), A
+        12D :
+        12D : 3E 80                      ld      A, LOW vector
+        12F : 0E 42                      ld      C, USARTRV
+        131 : ED 79                      out     (C), A          ; set RxRDY interrupt vector
+        133 : 0E 43                      ld      C, USARTTV
+        135 : ED 79                      out     (C), A          ; set TxRDY interrupt vector
+        137 :                            ;; IR0 is left level triggered as reset leaves it.
+        137 :                            include "mode2.inc"
+(1)     137 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     137 :                    ;;; Take interrupts in mode 2 through |vector|, the KL5C80A12's IR0
+(1)     137 :                    ;;; included. OUT (n),A puts A on A8-A15, so a Z180 doesn't take the
+(1)     137 :                    ;;; interrupt controller's ports for its on-chip I/O.
+(1)     137 :                            cpu     z80
+(1)     137 : 3E 00                      ld      A, HIGH vector
+(1)     139 : ED 47                      ld      I, A
+(1)     13B : 3E 80                      ld      A, LOW vector
+(1)     13D : D3 37                      out     (IVR), A        ; vector register
+(1)     13F : 3E FE                      ld      A, ~1           ; disable mask for IR0
+(1)     141 : D3 36                      out     (IMRL), A
+(1)     143 : ED 5E                      im      2
+        145 :
+        145 : FB                         ei
+        146 :
+        146 :                    loop:
+        146 : CD AA 01                   call    fmandel
+        149 : CD 59 01                   call    newline
+        14C : 18 F8                      jr      loop
+        14E :
+        14E :                    ;;; Get character
+        14E :                    ;;; @return A
+        14E :                    ;;; @return F.C 0 if no character
+        14E :                    getchar:
+        14E : E5                         push    HL
+        14F : 21 00 20                   ld      HL, rx_queue
+        152 : F3                         di
+        153 : CD 2E 03                   call    queue_remove
+        156 : FB                         ei
+        157 : E1                         pop     HL
+        158 : C9                         ret
+        159 :
+        159 :                    ;;; Put newline
+        159 :                    ;;; @clobber A
+        159 :                    newline:
+        159 : 3E 0D                      ld      A, 0DH
+        15B : CD 60 01                   call    putchar
+        15E : 3E 0A                      ld      A, 0AH
+        160 :
+        160 :                    ;;; Put character
+        160 :                    ;;; @param A
+        160 :                    putchar:
+        160 : F5                         push    AF
+        161 : E5                         push    HL
+        162 : 21 80 20                   ld      HL, tx_queue
+        165 :                    putchar_retry:
+        165 : F3                         di
+        166 : CD FD 02                   call    queue_add
+        169 : FB                         ei
+        16A : 30 F9                      jr      NC, putchar_retry ; branch if queue is full
+        16C : E1                         pop     HL
+        16D : C5                         push    BC
+        16E : 01 41 01                   ld      BC, 0100H|USARTC
+        171 : 3E 37                      ld      a, RX_EN_TX_EN  ; enable Tx
+        173 : ED 79                      out     (C), A
+        175 : C1                         pop     BC
+        176 :                    putchar_exit:
+        176 : F1                         pop     AF
+        177 : C9                         ret
+        178 :
+        178 :                    ;;; Put space
+        178 :                    ;;; @clobber A
+        178 :                    putspace:
+        178 : 3E 20                      ld      A, ' '
+        17A : 18 E4                      jr      putchar
+        17C :
+        17C :                    ;;; Halt to system
+        17C :                    halt_to_system:
+        17C : 21 38 00                   ld      HL, ORG_RST38
+        17F : 36 FF                      ld      (HL), 0FFH      ; RST 38H at its vector: exit to the debugger
+        181 : FF                         rst     38H
+        182 :
+        182 :                            include "fmandel_ffp.inc"
+(1)     182 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     182 :
+(1)     182 :                    ;;; samples/arith/fmandel.c in single precision by calls to our own
+(1)     182 :                    ;;; fast floating point firmware (ffp.asm), in the order of
+(1)     182 :                    ;;; ../mc68000's calls to MC68343 FFP: 2*A*B is A*B added to itself.
+(1)     182 :                    ;;; A is DE:HL and B the float IX points to, each float 4 bytes in
+(1)     182 :                    ;;; memory, the low byte first. Z80 code, which the Z180, Z280 and Z380
+(1)     182 :                    ;;; harnesses share; a NUL from the console halts to the debugger.
+(1)     182 :
+(1)     182 :                            align   2
+(1)     182 :                    ;;; 32-bit float variables
+(1)     182 :                    vCA:    ds      4
+(1)     186 :                    vCB:    ds      4
+(1)     18A :                    vA:     ds      4
+(1)     18E :                    vB:     ds      4
+(1)     192 :                    vQ:     ds      4
+(1)     196 :                    vT:     ds      4
+(1)     19A :                    ;;; 8-bit integer variables
+(1)     19A :                    vY:     ds      1
+(1)     19B :                    vX:     ds      1
+(1)     19C :                    vI:     ds      1
+(1)     19D :
+(1)     19E :                            align   2
+(1)     19E : C8 98 3B 3D        kCA:    dw      98C8H, 3D3BH    ; 0.0458
+(1)     1A2 : EB A8 AA 3D        kCB:    dw      0A8EBH, 3DAAH   ; 0.08333
+(1)     1A6 : 00 00 80 40        k4:     dw      0000H, 4080H    ; 4.0
+(1)     1AA :
+(1)     1AA :                            align   2
+(1)     1AA :                    fmandel:
+(1)     1AA : 3E F4                      ld      A, -12
+(1)     1AC : 32 9A 01                   ld      (vY), A         ; Y=-12
+(1)     1AF :                    fmandel_y:
+(1)     1AF : 3E CF                      ld      A, -49
+(1)     1B1 : 32 9B 01                   ld      (vX), A         ; X=-49
+(1)     1B4 :                    fmandel_x:
+(1)     1B4 : 3A 9B 01                   ld      A, (vX)
+(1)     1B7 : CD E2 02                   call    fp_int8
+(1)     1BA : DD 21 9E 01                ld      IX, kCA
+(1)     1BE : CD 08 40                   call    ffpMul
+(1)     1C1 : 22 82 01                   ld      (vCA), HL
+(1)     1C4 : ED 53 84 01                ld      (vCA+2), DE     ; CA=X*0.0458
+(1)     1C8 : 22 8A 01                   ld      (vA), HL
+(1)     1CB : ED 53 8C 01                ld      (vA+2), DE      ; A=CA
+(1)     1CF : 3A 9A 01                   ld      A, (vY)
+(1)     1D2 : CD E2 02                   call    fp_int8
+(1)     1D5 : DD 21 A2 01                ld      IX, kCB
+(1)     1D9 : CD 08 40                   call    ffpMul
+(1)     1DC : 22 86 01                   ld      (vCB), HL
+(1)     1DF : ED 53 88 01                ld      (vCB+2), DE     ; CB=Y*0.08333
+(1)     1E3 : 22 8E 01                   ld      (vB), HL
+(1)     1E6 : ED 53 90 01                ld      (vB+2), DE      ; B=CB
+(1)     1EA : AF                         xor     A
+(1)     1EB : 32 9C 01                   ld      (vI), A         ; I=0
+(1)     1EE :                    fmandel_i:
+(1)     1EE : 2A 8E 01                   ld      HL, (vB)
+(1)     1F1 : ED 5B 90 01                ld      DE, (vB+2)
+(1)     1F5 : DD 21 8E 01                ld      IX, vB
+(1)     1F9 : CD 08 40                   call    ffpMul
+(1)     1FC : 22 92 01                   ld      (vQ), HL
+(1)     1FF : ED 53 94 01                ld      (vQ+2), DE      ; Q=B*B
+(1)     203 : 2A 8A 01                   ld      HL, (vA)
+(1)     206 : ED 5B 8C 01                ld      DE, (vA+2)
+(1)     20A : DD 21 8A 01                ld      IX, vA
+(1)     20E : CD 08 40                   call    ffpMul          ; A*A
+(1)     211 : DD 21 92 01                ld      IX, vQ
+(1)     215 : CD 04 40                   call    ffpSub          ; A*A-B*B
+(1)     218 : DD 21 82 01                ld      IX, vCA
+(1)     21C : CD 00 40                   call    ffpAdd
+(1)     21F : 22 96 01                   ld      (vT), HL
+(1)     222 : ED 53 98 01                ld      (vT+2), DE      ; T=A*A-B*B+CA
+(1)     226 : 2A 8A 01                   ld      HL, (vA)
+(1)     229 : ED 5B 8C 01                ld      DE, (vA+2)
+(1)     22D : DD 21 8E 01                ld      IX, vB
+(1)     231 : CD 08 40                   call    ffpMul
+(1)     234 : 22 92 01                   ld      (vQ), HL
+(1)     237 : ED 53 94 01                ld      (vQ+2), DE      ; Q=A*B
+(1)     23B : DD 21 92 01                ld      IX, vQ
+(1)     23F : CD 00 40                   call    ffpAdd          ; 2*A*B
+(1)     242 : DD 21 86 01                ld      IX, vCB
+(1)     246 : CD 00 40                   call    ffpAdd
+(1)     249 : 22 8E 01                   ld      (vB), HL
+(1)     24C : ED 53 90 01                ld      (vB+2), DE      ; B=2*A*B+CB
+(1)     250 : 2A 96 01                   ld      HL, (vT)
+(1)     253 : 22 8A 01                   ld      (vA), HL
+(1)     256 : 2A 98 01                   ld      HL, (vT+2)
+(1)     259 : 22 8C 01                   ld      (vA+2), HL      ; A=T
+(1)     25C : 2A 8E 01                   ld      HL, (vB)
+(1)     25F : ED 5B 90 01                ld      DE, (vB+2)
+(1)     263 : DD 21 8E 01                ld      IX, vB
+(1)     267 : CD 08 40                   call    ffpMul
+(1)     26A : 22 92 01                   ld      (vQ), HL
+(1)     26D : ED 53 94 01                ld      (vQ+2), DE      ; Q=B*B
+(1)     271 : 2A 8A 01                   ld      HL, (vA)
+(1)     274 : ED 5B 8C 01                ld      DE, (vA+2)
+(1)     278 : DD 21 8A 01                ld      IX, vA
+(1)     27C : CD 08 40                   call    ffpMul          ; A*A
+(1)     27F : DD 21 92 01                ld      IX, vQ
+(1)     283 : CD 00 40                   call    ffpAdd          ; A*A+B*B
+(1)     286 : DD 21 A6 01                ld      IX, k4
+(1)     28A : CD 10 40                   call    ffpCmp
+(1)     28D : 28 02                      jr      Z, fmandel_next_i
+(1)     28F : 30 0E                      jr      NC, fmandel_print_i ; if A*A+B*B>4
+(1)     291 :                    fmandel_next_i:
+(1)     291 : 21 9C 01                   ld      HL, vI
+(1)     294 : 34                         inc     (HL)            ; I+=1
+(1)     295 : 7E                         ld      A, (HL)
+(1)     296 : FE 10                      cp      16
+(1)     298 : DA EE 01                   jp      C, fmandel_i    ; if I<16
+(1)     29B : 3E 20                      ld      A, ' '
+(1)     29D : 18 0D                      jr      fmandel_print_char
+(1)     29F :                    fmandel_print_i:
+(1)     29F : 3A 9C 01                   ld      A, (vI)
+(1)     2A2 : 21 D2 02                   ld      HL, fmandel_table
+(1)     2A5 : 85                         add     A, L
+(1)     2A6 : 6F                         ld      L, A
+(1)     2A7 : 7C                         ld      A, H
+(1)     2A8 : CE 00                      adc     A, 0
+(1)     2AA : 67                         ld      H, A
+(1)     2AB : 7E                         ld      A, (HL)
+(1)     2AC :                    fmandel_print_char:
+(1)     2AC : CD 60 01                   call    putchar
+(1)     2AF : CD 4E 01                   call    getchar
+(1)     2B2 : 30 06                      jr      NC, fmandel_next_x ; no input
+(1)     2B4 : B7                         or      A
+(1)     2B5 : 20 03                      jr      NZ, fmandel_next_x
+(1)     2B7 : C3 7C 01                   jp      halt_to_system  ; NUL received
+(1)     2BA :                    fmandel_next_x:
+(1)     2BA : 21 9B 01                   ld      HL, vX
+(1)     2BD : 34                         inc     (HL)            ; X+=1
+(1)     2BE : 7E                         ld      A, (HL)
+(1)     2BF : FE 1E                      cp      30
+(1)     2C1 : C2 B4 01                   jp      NZ, fmandel_x   ; if X<30
+(1)     2C4 : CD 59 01                   call    newline
+(1)     2C7 : 21 9A 01                   ld      HL, vY
+(1)     2CA : 34                         inc     (HL)            ; Y+=1
+(1)     2CB : 7E                         ld      A, (HL)
+(1)     2CC : FE 0D                      cp      13
+(1)     2CE : C2 AF 01                   jp      NZ, fmandel_y   ; if Y<13
+(1)     2D1 : C9                         ret
+(1)     2D2 :
+(1)     2D2 :                    fmandel_table:
+(1)     2D2 : 30 31 32 33 34 35          db      '0123456789ABCDEF'
+        2D8 : 36 37 38 39 41 42
+        2DE : 43 44 45 46
+(1)     2E2 :
+(1)     2E2 :                            align   2
+(1)     2E2 :                    ;;; Float of an 8-bit integer
+(1)     2E2 :                    ;;; @param A integer
+(1)     2E2 :                    ;;; @return DE:HL float
+(1)     2E2 :                    fp_int8:
+(1)     2E2 : 6F                         ld      L, A
+(1)     2E3 : 17                         rla
+(1)     2E4 : 9F                         sbc     A, A
+(1)     2E5 : 67                         ld      H, A
+(1)     2E6 : C3 14 40                   jp      ffpFlti
+        2E9 :                            include "queue.inc"
+(1)     2E9 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     2E9 :                    ;;; [queue] queue structure
+(1)     2E9 : =0                 queue_len:      equ     0       ; queue length
+(1)     2E9 : =1                 queue_size:     equ     1       ; buffer size
+(1)     2E9 : =2                 queue_put:      equ     2       ; queue put index
+(1)     2E9 : =3                 queue_get:      equ     3       ; queue get index
+(1)     2E9 : =4                 queue_buf:      equ     4       ; buffer start offset
+(1)     2E9 :
+(1)     2E9 :                    ;;; [queue] Initialize queue
+(1)     2E9 :                    ;;; @param HL queue work space pointer
+(1)     2E9 :                    ;;; @param B queue work space size
+(1)     2E9 :                    queue_init:
+(1)     2E9 : F5                         push    AF
+(1)     2EA : E5                         push    HL
+(1)     2EB : 36 00                      ld      (HL), 0         ; queue_len
+(1)     2ED : 78                         ld      A, B
+(1)     2EE : D6 04                      sub     queue_buf
+(1)     2F0 : 23                         inc     HL
+(1)     2F1 : 77                         ld      (HL), A         ; queue_size
+(1)     2F2 : C6 02                      add     A, 2            ; for queue_put and queue_get
+(1)     2F4 :                    queue_init_loop:
+(1)     2F4 : 23                         inc     HL
+(1)     2F5 : 36 00                      ld      (HL), 0
+(1)     2F7 : 3D                         dec     A
+(1)     2F8 : 20 FA                      jr      NZ, queue_init_loop
+(1)     2FA : E1                         pop     HL
+(1)     2FB : F1                         pop     AF
+(1)     2FC : C9                         ret
+(1)     2FD :
+(1)     2FD :                    ;;; [queue] Add an element to queue
+(1)     2FD :                    ;;; @param HL queue work space pointer
+(1)     2FD :                    ;;; @param A an element
+(1)     2FD :                    ;;; @return F.C 0 if queue is full
+(1)     2FD :                    queue_add:
+(1)     2FD : D5                         push    DE
+(1)     2FE : E5                         push    HL
+(1)     2FF : DD E3                      ex      (SP), IX        ; IX points queue structure
+(1)     301 : 57                         ld      D, A            ; save an element
+(1)     302 : DD 7E 00                   ld      A, (IX+queue_len)
+(1)     305 : DD BE 01                   cp      (IX+queue_size)
+(1)     308 : 7A                         ld      A, D               ; restore an element
+(1)     309 : 38 05                      jr      C, queue_add_store ; queue_len < queue_size
+(1)     30B : DD E3                      ex      (SP), IX           ; F.C=0
+(1)     30D : E1                         pop     HL
+(1)     30E : D1                         pop     DE
+(1)     30F : C9                         ret
+(1)     310 :                    queue_add_store:
+(1)     310 : DD 34 00                   inc     (IX+queue_len)
+(1)     313 : 11 04 00                   ld      DE, queue_buf
+(1)     316 : 19                         add     HL, DE
+(1)     317 : DD 5E 02                   ld      E, (IX+queue_put)
+(1)     31A : 19                         add     HL, DE          ; HL=&queue_buf[queue_put]
+(1)     31B : 77                         ld      (HL), A         ; store an element
+(1)     31C : 7B                         ld      A, E
+(1)     31D : 3C                         inc     A               ; queue_put++
+(1)     31E : DD BE 01                   cp      (IX+queue_size)
+(1)     321 : 38 01                      jr      C, queue_add_update ; queue_put < queue_size
+(1)     323 : AF                         xor     A                   ; wrap around
+(1)     324 :                    queue_add_update:
+(1)     324 : DD 77 02                   ld      (IX+queue_put), A
+(1)     327 : 7E                         ld      A, (HL)         ; restore an element
+(1)     328 : DD E3                      ex      (SP), IX
+(1)     32A : E1                         pop     HL
+(1)     32B : D1                         pop     DE
+(1)     32C : 37                         scf                     ; set carry
+(1)     32D : C9                         ret
+(1)     32E :
+(1)     32E :                    ;;; [queue] Remove an element from queue
+(1)     32E :                    ;;; @param HL queue work space pointer
+(1)     32E :                    ;;; @return A an element
+(1)     32E :                    ;;; @return F.C 0 if queue is empty
+(1)     32E :                    queue_remove:
+(1)     32E : 7E                         ld      A, (HL)               ; queue_len
+(1)     32F : B7                         or      A                     ; clear carry
+(1)     330 : 20 01                      jr      NZ, queue_remove_elem ; queue_len > 0
+(1)     332 : C9                         ret
+(1)     333 :                    queue_remove_elem:
+(1)     333 : D5                         push    DE
+(1)     334 : E5                         push    HL
+(1)     335 : DD E3                      ex      (SP), IX        ; IX points queue structure
+(1)     337 : DD 35 00                   dec     (IX+queue_len)
+(1)     33A : 11 04 00                   ld      DE, queue_buf
+(1)     33D : 19                         add     HL, DE
+(1)     33E : DD 5E 03                   ld      E, (IX+queue_get)
+(1)     341 : 19                         add     HL, DE          ; HL=&queue_buf[queue_get]
+(1)     342 : 7B                         ld      A, E
+(1)     343 : 3C                         inc     A               ; queue_get++
+(1)     344 : DD BE 01                   cp      (IX+queue_size)
+(1)     347 : 38 01                      jr      C, queue_remove_update ; queue_get < queue_size
+(1)     349 : AF                         xor     A                      ; wrap around
+(1)     34A :                    queue_remove_update:
+(1)     34A : DD 77 03                   ld      (IX+queue_get), A
+(1)     34D : 7E                         ld      A, (HL)         ; read an element
+(1)     34E : DD E3                      ex      (SP), IX
+(1)     350 : E1                         pop     HL
+(1)     351 : D1                         pop     DE
+(1)     352 : 37                         scf                     ; set carry
+(1)     353 : C9                         ret
+        354 :
+        354 :                    ;;; Rx and Tx share the vector: receive if RxRDY, then send if TxRDY
+        354 :                            include "usart_mode2.inc"
+(1)     354 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     354 :                    ;;; Mode 2 RxRDY and TxRDY interrupt of the i8251, sharing one vector:
+(1)     354 :                    ;;; queue the received character, then send the next queued one, or
+(1)     354 :                    ;;; disable Tx when the queue is empty. IN/OUT (C) put B on A8-A15, so
+(1)     354 :                    ;;; boards decoding 16-bit I/O addresses find the USART at 0140H.
+(1)     354 :                            cpu     z80
+(1)     354 :                    isr_intr:
+(1)     354 : F5                         push    AF
+(1)     355 : C5                         push    BC
+(1)     356 : 01 41 01                   ld      BC, 0100H|USARTS
+(1)     359 : ED 78                      in      A, (C)
+(1)     35B : CB 4F                      bit     ST_RxRDY_bp, A
+(1)     35D : 28 10                      jr      Z, isr_intr_tx
+(1)     35F :                    isr_intr_rx:
+(1)     35F : 0E 40                      ld      C, USARTD
+(1)     361 : ED 78                      in      A, (C)          ; receive character
+(1)     363 : E5                         push    HL
+(1)     364 : 21 00 20                   ld      HL, rx_queue
+(1)     367 : CD FD 02                   call    queue_add
+(1)     36A : E1                         pop     HL
+(1)     36B : 0E 41                      ld      C, USARTS
+(1)     36D : ED 78                      in      A, (C)
+(1)     36F :                    isr_intr_tx:
+(1)     36F : CB 47                      bit     ST_TxRDY_bp, A
+(1)     371 : 28 0E                      jr      Z, isr_intr_exit
+(1)     373 : E5                         push    HL
+(1)     374 : 21 80 20                   ld      HL, tx_queue
+(1)     377 : CD 2E 03                   call    queue_remove
+(1)     37A : E1                         pop     HL
+(1)     37B : 30 09                      jr      NC, isr_intr_send_empty
+(1)     37D : 0E 40                      ld      C, USARTD
+(1)     37F : ED 79                      out     (C), A          ; send character
+(1)     381 :                    isr_intr_exit:
+(1)     381 : C1                         pop     BC
+(1)     382 : F1                         pop     AF
+(1)     383 : FB                         ei
+(1)     384 : ED 4D                      reti
+(1)     386 :                    isr_intr_send_empty:
+(1)     386 : 3E 36                      ld      A, RX_EN_TX_DIS
+(1)     388 : 0E 41                      ld      C, USARTC
+(1)     38A : ED 79                      out     (C), A          ; disable Tx
+(1)     38C : 18 F3                      jr      isr_intr_exit
+(1)     38E :
+        38E :                            end

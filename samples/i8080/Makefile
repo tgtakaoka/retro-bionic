@@ -15,12 +15,11 @@ all: echo.hex echoir.hex echoitr.hex \
 # FPAL.LIB it downloads into $(FPAL)/, nor fmandel's outputs are in the
 # repository. `make fmandel_fpal` makes them: fpal.hex, FPAL at 4000H,
 # loaded like the ROM it could be, and fmandel_fpal.hex, the program
-# calling it, and fmandel_fpal_kl5c80.hex, its build for the KL5C80A12,
-# which has no interrupt mode 0.
+# calling it.
 FPAL ?= fpal.fetch
 CONV = ../../debugger/i8080/tools/fpal-conv.py
 
-fmandel_fpal: fmandel_fpal.hex fmandel_fpal_kl5c80.hex fpal.hex
+fmandel_fpal: fmandel_fpal.hex fpal.hex
 
 fmandel_fpal.hex fpal.hex &: fmandel_fpal.asm fpal.inc
 	$(ASM) -l fmandel_fpal.lst -o fmandel_fpal.all fmandel_fpal.asm
@@ -29,13 +28,6 @@ fmandel_fpal.hex fpal.hex &: fmandel_fpal.asm fpal.inc
 	awk 'substr($$0, 8, 2) != "00" || substr($$0, 4, 4) >= "4000"' \
 	    fmandel_fpal.all > fpal.hex
 	rm -f fmandel_fpal.all
-
-fmandel_fpal_kl5c80.hex: fmandel_fpal_kl5c80.asm fpal.inc
-	$(ASM) -l fmandel_fpal_kl5c80.lst -o fmandel_fpal_kl5c80.all \
-	    fmandel_fpal_kl5c80.asm
-	awk 'substr($$0, 8, 2) != "00" || substr($$0, 4, 4) < "4000"' \
-	    fmandel_fpal_kl5c80.all > fmandel_fpal_kl5c80.hex
-	rm -f fmandel_fpal_kl5c80.all
 
 fpal.inc: $(CONV)
 	$(CONV) --asm $(ASM) $(FPAL) $@
@@ -96,8 +88,7 @@ clean:
 # and fmandel's outputs.
 distclean:
 	-rm -f *.dsk fpal.inc fmandel_fpal.all fmandel_fpal.lst \
-	    fmandel_fpal.hex fpal.hex fmandel_fpal_kl5c80.all \
-	    fmandel_fpal_kl5c80.lst fmandel_fpal_kl5c80.hex
+	    fmandel_fpal.hex fpal.hex
 	-rm -rf $(CPM80) $(FPAL)
 
 include ../deps.mk
