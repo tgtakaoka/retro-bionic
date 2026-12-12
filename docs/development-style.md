@@ -1074,3 +1074,4 @@ read them before touching its code.
 - [DCT11](arch/dct11.md)
 - [DCJ11](arch/dcj11.md)
 - [CP1600](arch/cp1600.md)
+- [MN1610 family (MN1613)](arch/mn1610.md)
