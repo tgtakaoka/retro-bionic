@@ -65,31 +65,45 @@ namespace tms9995 {
 
 using tms9900::Signals;
 
+// The firmware drives CLKIN and serves one bus cycle per CLKOUT period of
+// four CLKIN periods. Every signal is read at the CLKOUT edge the data
+// sheet times it from, never by counting CLKIN alone. READY is high
+// while the CPU runs and low while the debugger holds a cycle.
 struct PinsTms9995 final : tms9900::PinsTms9900Base {
     PinsTms9995();
 
     void resetPins() override;
+    void idle() override;
     void assertInt(uint8_t name) override;
     void negateInt(uint8_t name) override;
 
     void injectReads(const uint16_t *data, uint_fast8_t len) override;
     void captureWrites(uint16_t *buf, uint_fast8_t len) override;
 
-    bool is_internal(uint16_t addr) const;
+    // On-chip RAM at F000-F0FB, the decrementer at FFFA-FFFB and the NMI
+    // vector's RAM at FFFC-FFFF: the CPU shows these cycles on the bus
+    // but neither reads its data bus nor writes real data on it.
+    static bool is_internal(uint16_t addr) {
+        return (addr >= 0xF000 && addr < 0xF0FC) || addr >= 0xFFFA;
+    }
     uint8_t internal_read(uint16_t addr);
     void internal_write(uint16_t addr, uint8_t data);
     uint16_t internal_read16(uint16_t addr);
     void internal_write16(uint16_t addr, uint16_t data);
 
 private:
-    void cycle();
-    void inject(uint8_t data);
-    uint8_t capture();
-
+    Signals *pauseCycle() override;
     Signals *resumeCycle(uint16_t pc = 0) override;
     Signals *prepareCycle() override;
     Signals *completeCycle(Signals *s) override;
     uint_fast8_t busBytes() const override { return 1; }
+
+    void cycle();
+    void inject(uint8_t data);
+    uint8_t capture();
+
+    // Whether a device answers the address prepareCycle() read.
+    bool _device;
 };
 
 }  // namespace tms9995
