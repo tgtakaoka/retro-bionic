@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00, and ported to the 8086), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080, 8085, Z180, Z280 and Z380, and translated for the 8086), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, and MC6800; MC146805E2, and with MUL for the MC68HC05C0; H16; DCT11; Z80 and KL5C80) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809, and rewritten for the HD6309), the HC11FP package (MC68HC11, assembled unchanged for the MC68HC12, and ported to the MC68HC16, and to the MC6809 and HD6309 behind the MC6839 interface), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00, and ported to the 8086), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080, 8085, Z280 and Z380, and translated for the 8086), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, and MC6800; MC146805E2, and with MUL for the MC68HC05C0; H16; DCT11; Z80 and KL5C80, with MLT for the Z180) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -131,8 +131,11 @@ precision in base PDP-11 code, products by shift and add with no MUL, assembled 
 jump table at 20000, the firmware the cast loads from the SD card as `pdp11/ffp.hex`.
 The Z80's `fmandel_ffp` calls [`ffp.inc`](../samples/z80/ffp.inc), the same fast single
 precision in Z80 code, without the alternate registers, products from 16x8 shift-and-add
-multiplies, which the KL5C80A12 cast runs unchanged. `ffp.asm` assembles the library behind
-a jump table at 4000H, the firmware the cast loads from the SD card as `z80/ffp.hex`.
+multiplies, which the KL5C80A12 cast runs unchanged; `samples/z180` assembles it with an
+`ffp_mul.inc` of its own, products from MLTs, eight or five for a square, and runs the same
+[`fmandel_ffp.inc`](../samples/z80/fmandel_ffp.inc) in a harness of its own. Each `ffp.asm`
+assembles the library behind a jump table at 4000H, the firmware the cast loads from the SD
+card as `<arch>/ffp.hex`.
 
 A few boards boot an operating system from disk images on the SD card: see
 [operating-systems.md](operating-systems.md).
