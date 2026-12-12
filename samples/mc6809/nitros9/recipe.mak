@@ -134,7 +134,11 @@ DW = dwio scdwv n_scdwv.dd n1_scdwv.dd n2_scdwv.dd n3_scdwv.dd n4_scdwv.dd
 CLOCK = clock_bionic clock2_dw
 CMDS += inetd telnet nslookup sntp
 SYS_FILES += $(PORTDIR)/inetd.conf
+ifeq ($(CPU),6309)
+STARTUP = $(PORTDIR)/startup_net_6309
+else
 STARTUP = $(PORTDIR)/startup_net
+endif
 DD_IMAGE = $(OUT)/nitros9netd0.dsk
 D1_IMAGE =
 endif

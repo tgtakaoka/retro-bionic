@@ -29,7 +29,8 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td>Z8001</td><td><code>z8001/pcpm8001.hex</code></td><td>A: and B:, sector disk at 0150H</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/z8001/pcpm8000.cast">Z8001</a></td></tr>
 <tr><td rowspan="2"><a href="#nitros-9-on-the-6809">NitrOS-9 Level 1</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_mc6809.cast">MC6809</a></td></tr>
 <tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD and /D1, RAM disk at DF10</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_hd6309.cast">HD6309</a></td></tr>
-<tr><td><a href="#nitros-9-on-the-network">NitrOS-9 Level 1 on the network</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD of <code>nitros9netd0.dsk</code>; /N on ACIA2 at DF04</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_net_mc6809.cast">DriveWire</a></td></tr>
+<tr><td rowspan="2"><a href="#nitros-9-on-the-network">NitrOS-9 Level 1 on the network</a></td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9.s19</code></td><td>/DD of <code>nitros9netd0.dsk</code>; /N on ACIA2 at DF04</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9_net_mc6809.cast">MC6809</a></td></tr>
+<tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9.s19</code></td><td>/DD of <code>nitros9netd0.dsk</code>; /N on ACIA2 at DF04</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/hd6309/nitros9_net_hd6309.cast">HD6309</a></td></tr>
 <tr><td rowspan="2"><a href="#nitros-9-level-2-on-the-mc6829">NitrOS-9 Level 2</a>, on the MC6829 MMUs</td><td>MC6809, MC6809E, HD6309, HD6309E</td><td><code>mc6809/nitros9l2.s19</code></td><td>/DD and /D1, RAM disk at FF10 of the kernel block; <code>I MMU</code></td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/mc6809/nitros9l2_mc6809.cast">MC6809</a></td></tr>
 <tr><td>HD6309, HD6309E, in native mode</td><td><code>hd6309/nitros9l2.s19</code></td><td>/DD and /D1, RAM disk at FF10 of the kernel block; <code>I MMU</code></td><td></td></tr>
 <tr><td><a href="#unix-v6-on-the-dcj11">Unix V6</a></td><td>DCJ11</td><td><code>dcj11/unix_v6.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v6.cast">V6</a></td></tr>
@@ -353,8 +354,9 @@ too, as native mode's RTI pulls them.
 NitrOS-9 has no IP of its own: its network is DriveWire's virtual channels, `/N` and
 `/N1`-`/N4`, on ACIA2, the second MC6850, at DF04 on the Teensy's third USB serial.
 `make nitros9net-dsk` in `samples/mc6809` builds the port with them, `NET=1`, into
-`nitros9netd0.dsk`, a /DD that `nitros9.s19` boots as it does `nitros9d0.dsk`; Level 2
-has them in its own build, ACIA2 at FF04 of the kernel block. On the host,
+`nitros9netd0.dsk`, a /DD that `nitros9.s19` boots as it does `nitros9d0.dsk`, and in
+`samples/hd6309` the HD6309 build in native mode; Level 2 has them in its own build, ACIA2
+at FF04 of the kernel block. On the host,
 
 ```sh
 scripts/bionic-net.py --name nitros9.home.arpa,nitros9 --address 10.211.0.6 --drivewire -f 2325:nitros9:23

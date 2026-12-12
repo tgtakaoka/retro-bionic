@@ -1,6 +1,7 @@
 ASM=asm
 
-.PHONY: clean distclean nitros9 nitros9-dsk nitros9l2 nitros9l2-dsk
+.PHONY: clean distclean nitros9 nitros9-dsk nitros9net nitros9net-dsk \
+	nitros9l2 nitros9l2-dsk
 
 # The samples and NitrOS-9's bootstrap; its disks are `make nitros9`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
@@ -54,6 +55,23 @@ nitros9d0.dsk nitros9d1.dsk &: $(NITROS9)/.fetched \
 	mkdir -p $(BUILD)
 	$(RECIPE)
 
+# NitrOS-9 Level 1 on the network, nitros9netd0.dsk: the same port
+# with NET=1 in $(BUILDNET), a /DD that nitros9.s19 boots as it does
+# nitros9d0.dsk. `make nitros9net` makes it.
+nitros9net: nitros9netd0.dsk
+
+nitros9net-dsk: nitros9net
+
+BUILDNET = $(NITROS9)/buildnet6309
+RECIPENET = SOURCE_DATE_EPOCH=1795613622 $(MAKE) -C $(BUILDNET) \
+	-f $(PORT)/recipe.mak CPU=6309 NET=1 \
+	NITROS9DIR=$(abspath $(NITROS9))/nitros9 PORTDIR=$(PORT) OUT=$(CURDIR) \
+	PATH=$(abspath $(NITROS9))/bin:$$PATH
+
+nitros9netd0.dsk: $(NITROS9)/.fetched $(wildcard $(PORT)/* $(PORT)/*/*)
+	mkdir -p $(BUILDNET)
+	$(RECIPENET)
+
 # NitrOS-9 Level 2 for the MC6829 MMUs (I MMU), for the bootstrap
 # nitros9l2.s19: ../mc6809/nitros9l2/ assembled with CPU=6309, the
 # fetched kernel with its kernel.patch in $(NITROS9)/buildl2_6309/kernel.
@@ -86,6 +104,6 @@ clean:
 # is ../mc6809's, and so is its distclean.
 distclean:
 	-rm -f *.dsk
-	-rm -rf $(BUILD) $(BUILDL2)
+	-rm -rf $(BUILD) $(BUILDNET) $(BUILDL2)
 
 include ../deps.mk
