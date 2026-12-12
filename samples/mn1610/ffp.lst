@@ -1,0 +1,1376 @@
+          0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "mn1610.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    *** MN1610
+(1)       0 :                            cpu     mn1610
+(1)       0 :                    *** Status Register
+(1)       0 : =0                 STR_E:          equ     0       Extension
+(1)       0 : =2                 STR_OV:         equ     2       Overflow
+(1)       0 : =5                 STR_IRQ0:       equ     5       IRQ0 Mask, 1=enabled
+(1)       0 : =6                 STR_IRQ1:       equ     6       IRQ1 Mask, 1=enabled
+(1)       0 : =7                 STR_IRQ2:       equ     7       IRQ2 Mask, 1=enabled
+(1)       0 :                    *** Interrupt vector and save area
+(1)       0 : =0                 OPSW0:          equ     X'0000' IRQ0 old STR:IC
+(1)       0 : =2                 OPSW1:          equ     X'0002' IRQ1 old STR:IC
+(1)       0 : =4                 OPSW2:          equ     X'0004' IRQ2 old STR:IC
+(1)       0 : =6                 OPSW3:          equ     X'0006'
+(1)       0 : =100               NPSW0:          equ     X'0100' IRQ0 vector STR:IC
+(1)       0 : =102               NPSW1:          equ     X'0102' IRQ1 vector STR:IC
+(1)       0 : =104               NPSW2:          equ     X'0104' IRQ2 vector STR:IC
+(1)       0 : =106               NPSW3:          equ     X'0106'
+(1)       0 :                    *** Reset PSW (see debugger RegsMn1613::reset)
+(1)       0 : =108               RESET_PSW:      equ     X'0108'
+(1)       0 :                    *** Zero page
+(1)       0 : =8                 ZERO_PAGE:      equ     X'0008'
+(1)       0 :
+(1)       0 :                    hi:     function        v, (v >> 8)
+(1)       0 :                    lo:     function        v, (v & X'FF')
+          0 :                            include "ffp_entry.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    *** Entry points of our own fast floating point firmware, ffp.asm. A
+(1)       0 :                    *** float is two words, the high word first; A and the result are R0:R1,
+(1)       0 :                    *** B the two words X1 points to, an integer R0 and a long R0:R1; see
+(1)       0 :                    *** ffp.asm.
+(1)       0 :                    ***
+(1)       0 :                    *** The firmware owns the zero page from FFPZ to X'FF': ffp.hex loads
+(1)       0 :                    *** its entry vectors and constants there, so a program must not use it.
+(1)       0 :                    *** A program calls an entry through its vector, BAL (ffpMul), or through
+(1)       0 :                    *** the jump table at FFP, two words a slot.
+(1)       0 : =4000              FFP:    equ     X'4000'
+(1)       0 : =C0                FFPZ:   equ     X'00C0'
+(1)       0 : =C0                ffpAdd: equ     FFPZ+0          A=A+B
+(1)       0 : =C1                ffpSub: equ     FFPZ+1          A=A-B
+(1)       0 : =C2                ffpMul: equ     FFPZ+2          A=A*B
+(1)       0 : =C3                ffpDiv: equ     FFPZ+3          A=A/B
+(1)       0 : =C4                ffpCmp: equ     FFPZ+4          R2=-1, 0 or 1 as A<B, A=B or A>B
+(1)       0 : =C5                ffpFlti:        equ     FFPZ+5  A=float(R0)
+(1)       0 : =C6                ffpFltl:        equ     FFPZ+6  A=float(R0:R1)
+(1)       0 : =C7                ffpFixi:        equ     FFPZ+7  R0=int(A)
+(1)       0 : =C8                ffpFixl:        equ     FFPZ+8  R0:R1=int(A)
+          0 :
+          0 :                    *** Our own fast floating point, in the spirit of MC68343 FFP: single
+          0 :                    *** precision in the IEEE layout, but no rounding (mantissas truncate),
+          0 :                    *** no NaN, infinity or denormals (a biased exponent of 0 is zero) and
+          0 :                    *** no flags. A zero result is +0, overflow clamps to the largest float
+          0 :                    *** of the sign (7F7F FFFF), so no result has exponent FF and no
+          0 :                    *** operand should, and underflow gives +0. FMUL drops the low by low
+          0 :                    *** partial product.
+          0 :                    ***
+          0 :                    *** In MN1610 code, which has no multiply: 8x8 products come from a
+          0 :                    *** table of quarter squares (qsquare.inc). An indexed load costs two
+          0 :                    *** register operations, but a skip taken or a shift that may skip
+          0 :                    *** costs four, so the table beats shift and add. Alignments go a byte
+          0 :                    *** at a time and then a bit, through a jump into an unrolled chain.
+          0 :                    ***
+          0 :                    *** A float is two words, its high word (sign, exponent and the
+          0 :                    *** mantissa's top 7 bits) first, as the MN1613 keeps DR0: A and the
+          0 :                    *** result in R0:R1, R0 the high word, B the two words X1 points to. An
+          0 :                    *** integer is R0, a long R0:R1. Each entry may change R2, X0 and X1
+          0 :                    *** and the work words in the zero page; FCMP keeps R0, R1 and X1.
+          0 :                    ***
+          0 :                    *** Firmware at FFP, entered through a jump table in ffp_entry.inc's
+          0 :                    *** order, two words a slot, or through the vectors at FFPZ. The
+          0 :                    *** fmandel_ffp cast loads it from the SD card as mn1610/ffp.hex.
+          0 :
+          0 :                    *** Zero page: vectors, constants, the alignment chains' entries and
+          0 :                    *** work words
+         C0 :                            loc     FFPZ
+         C0 : 4020 401B 40E1             dc      fadd, fsub, fmul, fdiv, fcmp, flti, fltl, fixi, fixl
+         C3 : 4204 4258 4289
+         C6 : 428D 42C0 42EF
+         C9 : 442B               kQSQ:   dc      QSQ
+         CA : 7F80               kEM:    dc      X'7F80'         exponent mask
+         CB : 8000               k8000:  dc      X'8000'
+         CC : 0080               k0080:  dc      X'0080'         an exponent's 1
+         CD : 3F80               k3F80:  dc      X'3F80'
+         CE : 4000               k4000:  dc      X'4000'
+         CF : 7E80               k7E80:  dc      X'7E80'
+         D0 : 7F7F               k7F7F:  dc      X'7F7F'
+         D1 : 0018               k24:    dc      24
+         D2 : 0019               k25:    dc      25
+         D3 : 0400               k0400:  dc      X'0400'         an exponent's 8
+         D4 : 4080               k4080:  dc      X'4080'
+         D5 : 4F00               k4F00:  dc      X'4F00'         158*128
+         D6 : 4700               k4700:  dc      X'4700'         142*128
+         D7 : 0100               k0100:  dc      X'0100'
+         D8 : 7F00               k7F00:  dc      X'7F00'
+         D9 : 4012               iZero:  dc      ffp_zero        far branch targets
+         DA : 4015               iClamp: dc      ffp_clamp
+         DB : 4155               iPack:  dc      fmul_pack
+         DC : 4182               iAb:    dc      fmul_ab
+         DD :                    kAddEnt:
+         DD : 406A 4068 4066             dc      fadd_add_0, fadd_add_1, fadd_add_2, fadd_add_3
+         E0 : 4064
+         E1 : 4062 4060 405E             dc      fadd_add_4, fadd_add_5, fadd_add_6, fadd_add_7
+         E4 : 405C
+         E5 :                    kSubEnt:
+         E5 : 40B1 40AE 40AB             dc      fadd_sub_0, fadd_sub_1, fadd_sub_2, fadd_sub_3
+         E8 : 40A8
+         E9 : 40A5 40A2 409F             dc      fadd_sub_4, fadd_sub_5, fadd_sub_6, fadd_sub_7
+         EC : 409C
+         ED :                    vAh:    ds      1               A's high word
+         EE :                    vAl:    ds      1               A's low word
+         EF :                    vBh:    ds      1               B's high word
+         F0 :                    vBl:    ds      1               B's low word
+         F1 :                    vE:     ds      1               an exponent*128
+         F2 :                    vS:     ds      1               the sign of the result in bit 15
+         F3 :                    va2:    ds      1               A's mantissa bytes, QSQ added
+         F4 :                    va1:    ds      1
+         F5 :                    va0:    ds      1
+         F6 :                    vQ:     ds      1               a quotient's high byte
+         F7 :                    vT:     ds      1               a saved X1
+         F8 :                    vD:     ds      1               a count
+         F9 :
+       4000 :                            loc     FFP
+       4000 : DF01                       b       (*+1)
+       4001 : 4020                       dc      fadd
+       4002 : DF01                       b       (*+1)
+       4003 : 401B                       dc      fsub
+       4004 : DF01                       b       (*+1)
+       4005 : 40E1                       dc      fmul
+       4006 : DF01                       b       (*+1)
+       4007 : 4204                       dc      fdiv
+       4008 : DF01                       b       (*+1)
+       4009 : 4258                       dc      fcmp
+       400A : DF01                       b       (*+1)
+       400B : 4289                       dc      flti
+       400C : DF01                       b       (*+1)
+       400D : 428D                       dc      fltl
+       400E : DF01                       b       (*+1)
+       400F : 42C0                       dc      fixi
+       4010 : DF01                       b       (*+1)
+       4011 : 42EF                       dc      fixl
+       4012 :
+       4012 :                    *** Results shared by the entries
+       4012 :                    *** +0
+       4012 :                    ffp_zero:
+       4012 : 6000                       eor     R0, R0
+       4013 : 6101                       eor     R1, R1
+       4014 : 2003                       ret
+       4015 :                    *** The largest float of X1's sign, bit 15
+       4015 :                    ffp_clamp:
+       4015 : C0D0                       l       R0, k7F7F
+       4016 : 6101                       eor     R1, R1
+       4017 : 4101                       si      R1, 1           R1=FFFF
+       4018 : 2C40                       tbit    X1, 0, z        skip if positive
+       4019 : 3800                       sbit    R0, 0
+       401A : 2003                       ret
+       401B :
+       401B :                    *** A=A-B
+       401B :                    fsub:
+       401B : EA00                       l       R2, 0(X1)
+       401C : EB01                       l       X0, 1(X1)
+       401D : C4CB                       l       X1, k8000
+       401E : 6204                       eor     R2, X1          B negated
+       401F : CF03                       b       fadd_go
+       4020 :                    *** A=A+B
+       4020 :                    *** Mantissas add as 24 bits; a difference keeps a guard byte for what
+       4020 :                    *** B loses to its alignment, as the high byte of R1, since it may
+       4020 :                    *** borrow from it and shift it in.
+       4020 :                    fadd:
+       4020 : EA00                       l       R2, 0(X1)
+       4021 : EB01                       l       X0, 1(X1)
+       4022 :                    fadd_go:
+       4022 : 80F2                       st      R0, vS          A's sign: the result's unless B is larger
+       4023 : 82EF                       st      R2, vBh
+       4024 : 7C08                       mv      X1, R0
+       4025 : 6402                       eor     X1, R2
+       4026 : 84F8                       st      X1, vD          bit 15: the signs differ
+       4027 : 3000                       rbit    R0, 0           A's magnitude
+       4028 : 3200                       rbit    R2, 0           B's magnitude
+       4029 : 504A                       c       R0, R2, e       skip if the high words match
+       402A : CF04                       b       fadd_hi
+       402B : 51FB                       c       R1, X0, lm      skip if |A|<|B|
+       402C : CF0C                       b       fadd_ordered
+       402D : CF03                       b       fadd_swap
+       402E :                    fadd_hi:
+       402E : 50FA                       c       R0, R2, lm      skip if |A|<|B|
+       402F : CF09                       b       fadd_ordered
+       4030 :                    fadd_swap:
+       4030 : 6002                       eor     R0, R2
+       4031 : 6200                       eor     R2, R0
+       4032 : 6002                       eor     R0, R2
+       4033 : 6103                       eor     R1, X0
+       4034 : 6301                       eor     X0, R1
+       4035 : 6103                       eor     R1, X0
+       4036 : C4EF                       l       X1, vBh
+       4037 : 84F2                       st      X1, vS          B's sign
+       4038 :                    *** R0:R1=|larger|, R2:X0=|smaller|
+       4038 :                    fadd_ordered:
+       4038 : 81EE                       st      R1, vAl
+       4039 : C4CA                       l       X1, kEM
+       403A : 790A                       mv      R1, R2
+       403B : 695C                       and     R1, X1, nz      the smaller's exponent*128, skip unless 0
+       403C : CF44                       b       fadd_small_zero
+       403D : 6C08                       and     X1, R0          the larger's
+       403E : 84F1                       st      X1, vE
+       403F : 5C01                       s       X1, R1          exponent difference*128
+       4040 : 240D                       sl      X1, re
+       4041 : 740C                       bswp    X1, X1          X1=the difference
+       4042 : 6101                       eor     R1, R1
+       4043 : 7900                       mvb     R1, R0
+       4044 : 3908                       sbit    R1, 8
+       4045 : 7809                       mv      R0, R1          R0=the larger's mantissa, its top 8 bits
+       4046 : 6101                       eor     R1, R1
+       4047 : 7902                       mvb     R1, R2
+       4048 : 3908                       sbit    R1, 8
+       4049 : 7A09                       mv      R2, R1          R2=the smaller's
+       404A : C1F8                       l       R1, vD
+       404B : 7939                       mv      R1, R1, pz      skip unless the signs differ
+       404C : CF3F                       b       fadd_sub
+       404D :                    *** |A|+|B|, X1=exponent difference
+       404D : C1D1                       l       R1, k24
+       404E : 54F9                       c       X1, R1, lm      skip if the difference<24
+       404F : CF39                       b       fadd_larger     B is lost: A
+       4050 : C1EE                       l       R1, vAl         R0:R1=the larger's mantissa
+       4051 :                    fadd_add_byte:
+       4051 : 4428                       si      X1, 8, m        skip if the difference<8
+       4052 : CF04                       b       fadd_add_move
+       4053 : 4C08                       ai      X1, 8
+       4054 : ECDD                       l       X1, kAddEnt(X1)
+       4055 : EF00                       b       0(X1)
+       4056 :                    fadd_add_move:
+       4056 : 730B                       bswp    X0, X0
+       4057 : 720A                       bswp    R2, R2
+       4058 : 7A03                       mvb     R2, X0
+       4059 : 7B0A                       mv      X0, R2
+       405A : 6202                       eor     R2, R2          R2:X0>>=8
+       405B : CFF6                       b       fadd_add_byte
+       405C :                    fadd_add_7:
+       405C : 2209                       sr      R2, re
+       405D : 2308                       sr      X0
+       405E :                    fadd_add_6:
+       405E : 2209                       sr      R2, re
+       405F : 2308                       sr      X0
+       4060 :                    fadd_add_5:
+       4060 : 2209                       sr      R2, re
+       4061 : 2308                       sr      X0
+       4062 :                    fadd_add_4:
+       4062 : 2209                       sr      R2, re
+       4063 : 2308                       sr      X0
+       4064 :                    fadd_add_3:
+       4064 : 2209                       sr      R2, re
+       4065 : 2308                       sr      X0
+       4066 :                    fadd_add_2:
+       4066 : 2209                       sr      R2, re
+       4067 : 2308                       sr      X0
+       4068 :                    fadd_add_1:
+       4068 : 2209                       sr      R2, re
+       4069 : 2308                       sr      X0
+       406A :                    fadd_add_0:
+       406A : 598B                       a       R1, X0, ez      skip unless a carry
+       406B : 4801                       ai      R0, 1
+       406C : 580A                       a       R0, R2
+       406D : C4F1                       l       X1, vE
+       406E : 2857                       tbit    R0, 7, nz       skip if the sum carried out of 24 bits
+       406F : CF08                       b       fadd_pack
+       4070 : 2009                       sr      R0, re
+       4071 : 2108                       sr      R1              one place right
+       4072 : C3CC                       l       X0, k0080
+       4073 : 5C0B                       a       X1, X0
+       4074 : C3CA                       l       X0, kEM
+       4075 : 54FB                       c       X1, X0, lm      skip if the exponent<255
+       4076 : CF08                       b       fadd_clamp
+       4077 :                    *** R0:R1=mantissa, X1=exponent*128, vS=sign
+       4077 :                    fadd_pack:
+       4077 : 3008                       rbit    R0, 8
+       4078 : 5C08                       a       X1, R0
+       4079 : C0F2                       l       R0, vS
+       407A : 2840                       tbit    R0, 0, z        skip if positive
+       407B : 3C00                       sbit    X1, 0
+       407C : 780C                       mv      R0, X1
+       407D : 2003                       ret
+       407E :                    fadd_clamp:
+       407E : C4F2                       l       X1, vS
+       407F : D7DA                       b       (iClamp)
+       4080 :                    *** The smaller is 0: the larger, or +0 if it is too
+       4080 :                    fadd_small_zero:
+       4080 : C4CA                       l       X1, kEM
+       4081 : 6C58                       and     X1, R0, nz      skip unless the larger's exponent is 0
+       4082 : D7D9                       b       (iZero)
+       4083 : C1EE                       l       R1, vAl
+       4084 : C4F2                       l       X1, vS
+       4085 : 2C40                       tbit    X1, 0, z        skip if positive
+       4086 : 3800                       sbit    R0, 0
+       4087 : 2003                       ret
+       4088 :                    *** The larger, its mantissa in R0 and vAl
+       4088 :                    fadd_larger:
+       4088 : C1EE                       l       R1, vAl
+       4089 : C4F1                       l       X1, vE
+       408A : CFED                       b       fadd_pack
+       408B :
+       408B :                    *** |A|-|B|, X1=exponent difference
+       408B :                    fadd_sub:
+       408B : C1D2                       l       R1, k25
+       408C : 54F9                       c       X1, R1, lm      skip if the difference<25
+       408D : CFFB                       b       fadd_larger     B is lost: A
+       408E : 6101                       eor     R1, R1          the guard
+       408F :                    fadd_sub_byte:
+       408F : 4428                       si      X1, 8, m        skip if the difference<8
+       4090 : CF04                       b       fadd_sub_move
+       4091 : 4C08                       ai      X1, 8
+       4092 : ECE5                       l       X1, kSubEnt(X1)
+       4093 : EF00                       b       0(X1)
+       4094 :                    fadd_sub_move:
+       4094 : 730B                       bswp    X0, X0
+       4095 : 790B                       mv      R1, X0
+       4096 : 720A                       bswp    R2, R2
+       4097 : 7902                       mvb     R1, R2          the guard: B's low byte
+       4098 : 7A03                       mvb     R2, X0
+       4099 : 7B0A                       mv      X0, R2
+       409A : 6202                       eor     R2, R2          R2:X0>>=8
+       409B : CFF4                       b       fadd_sub_byte
+       409C :                    fadd_sub_7:
+       409C : 2209                       sr      R2, re
+       409D : 2308                       sr      X0
+       409E : 2108                       sr      R1
+       409F :                    fadd_sub_6:
+       409F : 2209                       sr      R2, re
+       40A0 : 2308                       sr      X0
+       40A1 : 2108                       sr      R1
+       40A2 :                    fadd_sub_5:
+       40A2 : 2209                       sr      R2, re
+       40A3 : 2308                       sr      X0
+       40A4 : 2108                       sr      R1
+       40A5 :                    fadd_sub_4:
+       40A5 : 2209                       sr      R2, re
+       40A6 : 2308                       sr      X0
+       40A7 : 2108                       sr      R1
+       40A8 :                    fadd_sub_3:
+       40A8 : 2209                       sr      R2, re
+       40A9 : 2308                       sr      X0
+       40AA : 2108                       sr      R1
+       40AB :                    fadd_sub_2:
+       40AB : 2209                       sr      R2, re
+       40AC : 2308                       sr      X0
+       40AD : 2108                       sr      R1
+       40AE :                    fadd_sub_1:
+       40AE : 2209                       sr      R2, re
+       40AF : 2308                       sr      X0
+       40B0 : 2108                       sr      R1
+       40B1 :                    fadd_sub_0:
+       40B1 : 6404                       eor     X1, X1
+       40B2 : 7904                       mvb     R1, X1          the guard is a byte
+       40B3 : 5CE1                       s       X1, R1, lpz     X1=-guard, skip unless it borrows
+       40B4 : CF06                       b       fadd_sub_guard
+       40B5 : C4EE                       l       X1, vAl
+       40B6 : 5CE3                       s       X1, X0, lpz     skip unless a borrow
+       40B7 : 4001                       si      R0, 1
+       40B8 : 5802                       s       R0, R2          R0:X1:R1=the difference
+       40B9 : CF09                       b       fadd_norm
+       40BA :                    fadd_sub_guard:
+       40BA : 790C                       mv      R1, X1
+       40BB : C4EE                       l       X1, vAl
+       40BC : 5CE3                       s       X1, X0, lpz     skip unless a borrow
+       40BD : 4001                       si      R0, 1
+       40BE : 7C5C                       mv      X1, X1, nz      skip unless the guard's borrow goes on
+       40BF : 4001                       si      R0, 1
+       40C0 : 4401                       si      X1, 1
+       40C1 : 5802                       s       R0, R2          R0:X1:R1=the difference
+       40C2 :                    *** Normalize R0:X1:R1, R0 the top 8 bits, R1 the guard's
+       40C2 :                    fadd_norm:
+       40C2 : C3F1                       l       X0, vE
+       40C3 : C2CC                       l       R2, k0080
+       40C4 : 7858                       mv      R0, R0, nz      skip unless the top byte is 0
+       40C5 : CF0E                       b       fadd_norm_byte
+       40C6 :                    fadd_norm_bit:
+       40C6 : 2848                       tbit    R0, 8, z        skip unless normalized
+       40C7 : CF06                       b       fadd_norm_done
+       40C8 : 210D                       sl      R1, re
+       40C9 : 240C                       sl      X1
+       40CA : 200C                       sl      R0              one place left
+       40CB : 5B02                       s       X0, R2
+       40CC : CFFA                       b       fadd_norm_bit
+       40CD :                    fadd_norm_done:
+       40CD : 532A                       c       X0, R2, m       skip if the exponent<1
+       40CE : CF02                       b       fadd_norm_pack
+       40CF : D7D9                       b       (iZero)
+       40D0 :                    fadd_norm_pack:
+       40D0 : 790C                       mv      R1, X1
+       40D1 : 7C0B                       mv      X1, X0
+       40D2 : CFA5                       b       fadd_pack
+       40D3 :                    fadd_norm_byte:
+       40D3 : 7A0C                       mv      R2, X1
+       40D4 : 6259                       or      R2, R1, nz      skip unless the difference is 0
+       40D5 : D7D9                       b       (iZero)
+       40D6 : 740C                       bswp    X1, X1
+       40D7 : 7804                       mvb     R0, X1
+       40D8 : 7109                       bswp    R1, R1
+       40D9 : 7C01                       mvb     X1, R1
+       40DA : 6101                       eor     R1, R1          a byte left
+       40DB : C2D3                       l       R2, k0400
+       40DC : 5B02                       s       X0, R2
+       40DD : C2CC                       l       R2, k0080
+       40DE : 7858                       mv      R0, R0, nz      skip unless the top byte is 0
+       40DF : CFF4                       b       fadd_norm_byte
+       40E0 : CFE6                       b       fadd_norm_bit
+       40E1 :
+       40E1 :                    *** A=A*B
+       40E1 :                    *** With A's mantissa bytes a2:a1:a0 and B's b2:b1:b0, the product is
+       40E1 :                    *** a2:a1*b2:b1 + (a2:a1*b0)/2^8 + (a0*b2:b1)/2^8, each of the last two
+       40E1 :                    *** truncated: a2*b2*2^16 + (a2*b1+a1*b2)*2^8 + a1*b1 + a2*b0 + a0*b2 +
+       40E1 :                    *** (a1*b0)/2^8 + (a0*b1)/2^8, eight products from quarter squares, or
+       40E1 :                    *** five for a square. They sum into R0:R1 a byte at a time: the first
+       40E1 :                    *** a byte left, then the next two, and all a byte left again.
+       40E1 :                    fmul:
+       40E1 : EA00                       l       R2, 0(X1)
+       40E2 : EB01                       l       X0, 1(X1)
+       40E3 : 504A                       c       R0, R2, e       skip if the high words match
+       40E4 : D7DC                       b       (iAb)
+       40E5 : 514B                       c       R1, X0, e       skip if the low words do too
+       40E6 : D7DC                       b       (iAb)
+       40E7 :                    *** A*A: a2*a2*2^16 + 2*a2*a1*2^8 + a1*a1 + 2*a2*a0 + 2*(a1*a0/2^8)
+       40E7 : 81EE                       st      R1, vAl
+       40E8 : C4CA                       l       X1, kEM
+       40E9 : 6C58                       and     X1, R0, nz      the exponent*128, skip unless 0
+       40EA : D7D9                       b       (iZero)
+       40EB : 5C0C                       a       X1, X1
+       40EC : 84F1                       st      X1, vE          the sum of the exponents*128
+       40ED : C3C9                       l       X0, kQSQ
+       40EE : 6202                       eor     R2, R2
+       40EF : 7A00                       mvb     R2, R0
+       40F0 : 3A08                       sbit    R2, 8           R2=a2
+       40F1 : 7C0A                       mv      X1, R2
+       40F2 : 5C0B                       a       X1, X0
+       40F3 : 84F3                       st      X1, va2
+       40F4 : 5C0A                       a       X1, R2
+       40F5 : EC00                       l       X1, 0(X1)       a2*a2
+       40F6 : 710C                       bswp    R1, X1
+       40F7 : 6000                       eor     R0, R0
+       40F8 : 7801                       mvb     R0, R1
+       40F9 : 6404                       eor     X1, X1
+       40FA : 7904                       mvb     R1, X1          R0:R1=a2*a2*2^8
+       40FB : C3EE                       l       X0, vAl
+       40FC : 730B                       bswp    X0, X0
+       40FD : 6202                       eor     R2, R2
+       40FE : 7A03                       mvb     R2, X0          R2=a1
+       40FF : C3F3                       l       X0, va2
+       4100 : 7C0B                       mv      X1, X0
+       4101 : 5B0A                       a       X0, R2          a2+a1
+       4102 : 5C02                       s       X1, R2          a2-a1
+       4103 : E300                       l       X0, 0(X0)
+       4104 : EC00                       l       X1, 0(X1)
+       4105 : 5B04                       s       X0, X1          X0=a2*a1
+       4106 : 598B                       a       R1, X0, ez      skip unless a carry
+       4107 : 4801                       ai      R0, 1
+       4108 : 598B                       a       R1, X0, ez      skip unless a carry
+       4109 : 4801                       ai      R0, 1
+       410A : 7008                       bswp    R0, R0
+       410B : 7109                       bswp    R1, R1
+       410C : 7801                       mvb     R0, R1
+       410D : 6404                       eor     X1, X1
+       410E : 7904                       mvb     R1, X1          R0:R1<<=8
+       410F : C3C9                       l       X0, kQSQ
+       4110 : 5B0A                       a       X0, R2
+       4111 : 83F4                       st      X0, va1
+       4112 : 5B0A                       a       X0, R2
+       4113 : E300                       l       X0, 0(X0)       a1*a1
+       4114 : 598B                       a       R1, X0, ez      skip unless a carry
+       4115 : 4801                       ai      R0, 1
+       4116 : C3EE                       l       X0, vAl
+       4117 : 6202                       eor     R2, R2
+       4118 : 7A03                       mvb     R2, X0          R2=a0
+       4119 : C3F3                       l       X0, va2
+       411A : 7C0B                       mv      X1, X0
+       411B : 5B0A                       a       X0, R2          a2+a0
+       411C : 5C02                       s       X1, R2          a2-a0
+       411D : E300                       l       X0, 0(X0)
+       411E : EC00                       l       X1, 0(X1)
+       411F : 5B04                       s       X0, X1          X0=a2*a0
+       4120 : 598B                       a       R1, X0, ez      skip unless a carry
+       4121 : 4801                       ai      R0, 1
+       4122 : 598B                       a       R1, X0, ez      skip unless a carry
+       4123 : 4801                       ai      R0, 1
+       4124 : C3F4                       l       X0, va1
+       4125 : 7C0B                       mv      X1, X0
+       4126 : 5B0A                       a       X0, R2          a1+a0
+       4127 : 5C02                       s       X1, R2          a1-a0
+       4128 : E300                       l       X0, 0(X0)
+       4129 : EC00                       l       X1, 0(X1)
+       412A : 5B04                       s       X0, X1          X0=a1*a0
+       412B : 730B                       bswp    X0, X0
+       412C : 6404                       eor     X1, X1
+       412D : 7C03                       mvb     X1, X0          X1=a1*a0/2^8
+       412E : 598C                       a       R1, X1, ez      skip unless a carry
+       412F : 4801                       ai      R0, 1
+       4130 : 598C                       a       R1, X1, ez      skip unless a carry
+       4131 : 4801                       ai      R0, 1
+       4132 :                    *** R0:R1=the product of the mantissas, vE=the sum of the exponents*128:
+       4132 :                    *** the exponent is that-126 for a product from 2^31, else that-127 and
+       4132 :                    *** the product one place left. A square is positive.
+       4132 :                    fmul_pack_sq:
+       4132 : C3F1                       l       X0, vE
+       4133 : 7828                       mv      R0, R0, m       skip if the product is from 2^31
+       4134 : CF10                       b       fmul_pack_sq_30
+       4135 : C2CD                       l       R2, k3F80
+       4136 : 5BE2                       s       X0, R2, lpz     X0=(exponent-1)*128, skip unless below 1
+       4137 : D7D9                       b       (iZero)
+       4138 : C2CF                       l       R2, k7E80
+       4139 : 53CA                       c       X0, R2, lmz     skip unless the exponent is above 254
+       413A : CF44                       b       fmul_clamp_sq
+       413B : 7208                       bswp    R2, R0
+       413C : 6404                       eor     X1, X1
+       413D : 7C02                       mvb     X1, R2          X1=the mantissa's top 8 bits
+       413E : 5B0C                       a       X0, X1          the exponent*128 and the top 7 bits
+       413F : 7109                       bswp    R1, R1
+       4140 : 7A01                       mvb     R2, R1
+       4141 : 790A                       mv      R1, R2          the low 16 bits
+       4142 : 780B                       mv      R0, X0
+       4143 : 2003                       ret
+       4144 :                    fmul_pack_sq_30:
+       4144 : 210D                       sl      R1, re
+       4145 : 200C                       sl      R0              one place left
+       4146 : C2CE                       l       R2, k4000
+       4147 : 5BE2                       s       X0, R2, lpz     X0=(exponent-1)*128, skip unless below 1
+       4148 : D7D9                       b       (iZero)
+       4149 : C2CF                       l       R2, k7E80
+       414A : 53CA                       c       X0, R2, lmz     skip unless the exponent is above 254
+       414B : CF33                       b       fmul_clamp_sq
+       414C : 7208                       bswp    R2, R0
+       414D : 6404                       eor     X1, X1
+       414E : 7C02                       mvb     X1, R2          X1=the mantissa's top 8 bits
+       414F : 5B0C                       a       X0, X1          the exponent*128 and the top 7 bits
+       4150 : 7109                       bswp    R1, R1
+       4151 : 7A01                       mvb     R2, R1
+       4152 : 790A                       mv      R1, R2          the low 16 bits
+       4153 : 780B                       mv      R0, X0
+       4154 : 2003                       ret
+       4155 :                    fmul_pack:
+       4155 : C3F1                       l       X0, vE
+       4156 : 7828                       mv      R0, R0, m       skip if the product is from 2^31
+       4157 : CF13                       b       fmul_pack_30
+       4158 : C2CD                       l       R2, k3F80
+       4159 : 5BE2                       s       X0, R2, lpz     X0=(exponent-1)*128, skip unless below 1
+       415A : D7D9                       b       (iZero)
+       415B : C2CF                       l       R2, k7E80
+       415C : 53CA                       c       X0, R2, lmz     skip unless the exponent is above 254
+       415D : CF23                       b       fmul_clamp
+       415E : 7208                       bswp    R2, R0
+       415F : 6404                       eor     X1, X1
+       4160 : 7C02                       mvb     X1, R2          X1=the mantissa's top 8 bits
+       4161 : 5B0C                       a       X0, X1          the exponent*128 and the top 7 bits
+       4162 : 7109                       bswp    R1, R1
+       4163 : 7A01                       mvb     R2, R1
+       4164 : 790A                       mv      R1, R2          the low 16 bits
+       4165 : C2F2                       l       R2, vS
+       4166 : 780B                       mv      R0, X0
+       4167 : 2A40                       tbit    R2, 0, z        skip if positive
+       4168 : 3800                       sbit    R0, 0
+       4169 : 2003                       ret
+       416A :                    fmul_pack_30:
+       416A : 210D                       sl      R1, re
+       416B : 200C                       sl      R0              one place left
+       416C : C2CE                       l       R2, k4000
+       416D : 5BE2                       s       X0, R2, lpz     X0=(exponent-1)*128, skip unless below 1
+       416E : D7D9                       b       (iZero)
+       416F : C2CF                       l       R2, k7E80
+       4170 : 53CA                       c       X0, R2, lmz     skip unless the exponent is above 254
+       4171 : CF0F                       b       fmul_clamp
+       4172 : 7208                       bswp    R2, R0
+       4173 : 6404                       eor     X1, X1
+       4174 : 7C02                       mvb     X1, R2          X1=the mantissa's top 8 bits
+       4175 : 5B0C                       a       X0, X1          the exponent*128 and the top 7 bits
+       4176 : 7109                       bswp    R1, R1
+       4177 : 7A01                       mvb     R2, R1
+       4178 : 790A                       mv      R1, R2          the low 16 bits
+       4179 : C2F2                       l       R2, vS
+       417A : 780B                       mv      R0, X0
+       417B : 2A40                       tbit    R2, 0, z        skip if positive
+       417C : 3800                       sbit    R0, 0
+       417D : 2003                       ret
+       417E :                    fmul_clamp_sq:
+       417E : 6404                       eor     X1, X1          positive
+       417F : D7DA                       b       (iClamp)
+       4180 :                    fmul_clamp:
+       4180 : C4F2                       l       X1, vS
+       4181 : D7DA                       b       (iClamp)
+       4182 :
+       4182 :                    *** A*B
+       4182 :                    fmul_ab:
+       4182 : 81EE                       st      R1, vAl
+       4183 : 82EF                       st      R2, vBh
+       4184 : 83F0                       st      X0, vBl
+       4185 : C4CA                       l       X1, kEM
+       4186 : 6C5A                       and     X1, R2, nz      B's exponent*128, skip unless 0
+       4187 : D7D9                       b       (iZero)
+       4188 : 6200                       eor     R2, R0
+       4189 : 82F2                       st      R2, vS          bit 15: the product's sign
+       418A : C2CA                       l       R2, kEM
+       418B : 6A58                       and     R2, R0, nz      A's exponent*128, skip unless 0
+       418C : D7D9                       b       (iZero)
+       418D : 5A0C                       a       R2, X1
+       418E : 82F1                       st      R2, vE          the sum of the exponents*128
+       418F : C2C9                       l       R2, kQSQ
+       4190 : 6404                       eor     X1, X1
+       4191 : 7C00                       mvb     X1, R0
+       4192 : 3C08                       sbit    X1, 8           a2
+       4193 : 5C0A                       a       X1, R2
+       4194 : 84F3                       st      X1, va2
+       4195 : 7409                       bswp    X1, R1
+       4196 : 6303                       eor     X0, X0
+       4197 : 7B04                       mvb     X0, X1          a1
+       4198 : 5B0A                       a       X0, R2
+       4199 : 83F4                       st      X0, va1
+       419A : 6303                       eor     X0, X0
+       419B : 7B01                       mvb     X0, R1          a0
+       419C : 5B0A                       a       X0, R2
+       419D : 83F5                       st      X0, va0
+       419E : C3EF                       l       X0, vBh
+       419F : 6202                       eor     R2, R2
+       41A0 : 7A03                       mvb     R2, X0
+       41A1 : 3A08                       sbit    R2, 8           R2=b2
+       41A2 : C3F3                       l       X0, va2
+       41A3 : 7C0B                       mv      X1, X0
+       41A4 : 5B0A                       a       X0, R2          a2+b2
+       41A5 : 5C02                       s       X1, R2          a2-b2
+       41A6 : E300                       l       X0, 0(X0)
+       41A7 : EC00                       l       X1, 0(X1)
+       41A8 : 5B04                       s       X0, X1          X0=a2*b2
+       41A9 : 710B                       bswp    R1, X0
+       41AA : 6000                       eor     R0, R0
+       41AB : 7801                       mvb     R0, R1
+       41AC : 6404                       eor     X1, X1
+       41AD : 7904                       mvb     R1, X1          R0:R1=a2*b2*2^8
+       41AE : C3F4                       l       X0, va1
+       41AF : 7C0B                       mv      X1, X0
+       41B0 : 5B0A                       a       X0, R2          a1+b2
+       41B1 : 5C02                       s       X1, R2          a1-b2
+       41B2 : E300                       l       X0, 0(X0)
+       41B3 : EC00                       l       X1, 0(X1)
+       41B4 : 5B04                       s       X0, X1          X0=a1*b2
+       41B5 : 598B                       a       R1, X0, ez      skip unless a carry
+       41B6 : 4801                       ai      R0, 1
+       41B7 : C3F0                       l       X0, vBl
+       41B8 : 730B                       bswp    X0, X0
+       41B9 : 6202                       eor     R2, R2
+       41BA : 7A03                       mvb     R2, X0          R2=b1
+       41BB : C3F3                       l       X0, va2
+       41BC : 7C0B                       mv      X1, X0
+       41BD : 5B0A                       a       X0, R2          a2+b1
+       41BE : 5C02                       s       X1, R2          a2-b1
+       41BF : E300                       l       X0, 0(X0)
+       41C0 : EC00                       l       X1, 0(X1)
+       41C1 : 5B04                       s       X0, X1          X0=a2*b1
+       41C2 : 598B                       a       R1, X0, ez      skip unless a carry
+       41C3 : 4801                       ai      R0, 1
+       41C4 : 7008                       bswp    R0, R0
+       41C5 : 7109                       bswp    R1, R1
+       41C6 : 7801                       mvb     R0, R1
+       41C7 : 6404                       eor     X1, X1
+       41C8 : 7904                       mvb     R1, X1          R0:R1<<=8
+       41C9 : C3F4                       l       X0, va1
+       41CA : 7C0B                       mv      X1, X0
+       41CB : 5B0A                       a       X0, R2          a1+b1
+       41CC : 5C02                       s       X1, R2          a1-b1
+       41CD : E300                       l       X0, 0(X0)
+       41CE : EC00                       l       X1, 0(X1)
+       41CF : 5B04                       s       X0, X1          X0=a1*b1
+       41D0 : 598B                       a       R1, X0, ez      skip unless a carry
+       41D1 : 4801                       ai      R0, 1
+       41D2 : C3F5                       l       X0, va0
+       41D3 : 7C0B                       mv      X1, X0
+       41D4 : 5B0A                       a       X0, R2          a0+b1
+       41D5 : 5C02                       s       X1, R2          a0-b1
+       41D6 : E300                       l       X0, 0(X0)
+       41D7 : EC00                       l       X1, 0(X1)
+       41D8 : 5B04                       s       X0, X1          X0=a0*b1
+       41D9 : 730B                       bswp    X0, X0
+       41DA : 6404                       eor     X1, X1
+       41DB : 7C03                       mvb     X1, X0          X1=a0*b1/2^8
+       41DC : 598C                       a       R1, X1, ez      skip unless a carry
+       41DD : 4801                       ai      R0, 1
+       41DE : C3F0                       l       X0, vBl
+       41DF : 6202                       eor     R2, R2
+       41E0 : 7A03                       mvb     R2, X0          R2=b0
+       41E1 : C3F3                       l       X0, va2
+       41E2 : 7C0B                       mv      X1, X0
+       41E3 : 5B0A                       a       X0, R2          a2+b0
+       41E4 : 5C02                       s       X1, R2          a2-b0
+       41E5 : E300                       l       X0, 0(X0)
+       41E6 : EC00                       l       X1, 0(X1)
+       41E7 : 5B04                       s       X0, X1          X0=a2*b0
+       41E8 : 598B                       a       R1, X0, ez      skip unless a carry
+       41E9 : 4801                       ai      R0, 1
+       41EA : C3F4                       l       X0, va1
+       41EB : 7C0B                       mv      X1, X0
+       41EC : 5B0A                       a       X0, R2          a1+b0
+       41ED : 5C02                       s       X1, R2          a1-b0
+       41EE : E300                       l       X0, 0(X0)
+       41EF : EC00                       l       X1, 0(X1)
+       41F0 : 5B04                       s       X0, X1          X0=a1*b0
+       41F1 : 730B                       bswp    X0, X0
+       41F2 : 6404                       eor     X1, X1
+       41F3 : 7C03                       mvb     X1, X0          X1=a1*b0/2^8
+       41F4 : 598C                       a       R1, X1, ez      skip unless a carry
+       41F5 : 4801                       ai      R0, 1
+       41F6 : C3EF                       l       X0, vBh
+       41F7 : 6202                       eor     R2, R2
+       41F8 : 7A03                       mvb     R2, X0
+       41F9 : 3A08                       sbit    R2, 8           R2=b2
+       41FA : C3F5                       l       X0, va0
+       41FB : 7C0B                       mv      X1, X0
+       41FC : 5B0A                       a       X0, R2          a0+b2
+       41FD : 5C02                       s       X1, R2          a0-b2
+       41FE : E300                       l       X0, 0(X0)
+       41FF : EC00                       l       X1, 0(X1)
+       4200 : 5B04                       s       X0, X1          X0=a0*b2
+       4201 : 598B                       a       R1, X0, ez      skip unless a carry
+       4202 : 4801                       ai      R0, 1
+       4203 : D7DB                       b       (iPack)
+       4204 :
+       4204 :                    *** A=A/B
+       4204 :                    *** The quotient of the mantissas, A's doubled if it is below B's so
+       4204 :                    *** that the quotient is from 2^23, one bit a step, restoring: its high
+       4204 :                    *** byte to vQ, then its low 16 bits in X1. A bit set in X1 counts the
+       4204 :                    *** steps: it carries out when the chunk is done.
+       4204 :                    fdiv:
+       4204 : EA00                       l       R2, 0(X1)
+       4205 : EB01                       l       X0, 1(X1)
+       4206 : 7C08                       mv      X1, R0
+       4207 : 6402                       eor     X1, R2
+       4208 : 84F2                       st      X1, vS          bit 15: the quotient's sign
+       4209 : 83F0                       st      X0, vBl
+       420A : C4CA                       l       X1, kEM
+       420B : 6C5A                       and     X1, R2, nz      B's exponent*128, skip unless 0
+       420C : CF4A                       b       fdiv_clamp      by 0: the largest
+       420D : C3CA                       l       X0, kEM
+       420E : 5B04                       s       X0, X1          255-B's exponent, *128
+       420F : C4CA                       l       X1, kEM
+       4210 : 6C58                       and     X1, R0, nz      A's exponent*128, skip unless 0
+       4211 : D7D9                       b       (iZero)
+       4212 : 5C0B                       a       X1, X0
+       4213 : 84F1                       st      X1, vE          A's-B's+255, *128
+       4214 : C3F0                       l       X0, vBl
+       4215 : 6404                       eor     X1, X1
+       4216 : 7C00                       mvb     X1, R0
+       4217 : 3C08                       sbit    X1, 8
+       4218 : 780C                       mv      R0, X1          R0:R1=A's mantissa
+       4219 : 6404                       eor     X1, X1
+       421A : 7C02                       mvb     X1, R2
+       421B : 3C08                       sbit    X1, 8
+       421C : 7A0C                       mv      R2, X1          R2:X0=B's
+       421D : 504A                       c       R0, R2, e       skip if the high parts match
+       421E : CF04                       b       fdiv_high
+       421F : 51FB                       c       R1, X0, lm      skip if A's<B's
+       4220 : CF0C                       b       fdiv_divide
+       4221 : CF03                       b       fdiv_double
+       4222 :                    fdiv_high:
+       4222 : 50FA                       c       R0, R2, lm      skip if A's<B's
+       4223 : CF09                       b       fdiv_divide
+       4224 :                    fdiv_double:
+       4224 : 210D                       sl      R1, re
+       4225 : 200C                       sl      R0              A's mantissa doubled
+       4226 : 83F0                       st      X0, vBl
+       4227 : C4F1                       l       X1, vE
+       4228 : C3CC                       l       X0, k0080
+       4229 : 5C03                       s       X1, X0
+       422A : 84F1                       st      X1, vE          the exponent one less
+       422B : C3F0                       l       X0, vBl
+       422C :                    fdiv_divide:
+       422C : 6404                       eor     X1, X1
+       422D : 4401                       si      X1, 1
+       422E : 84F8                       st      X1, vD          the first chunk: -1
+       422F : C4D7                       l       X1, k0100       8 steps
+       4230 :                    fdiv_step:
+       4230 : 504A                       c       R0, R2, e       skip if the high parts match
+       4231 : CF04                       b       fdiv_step_high
+       4232 : 51EB                       c       R1, X0, lpz     skip unless the remainder<B's
+       4233 : CF0A                       b       fdiv_zero_bit
+       4234 : CF03                       b       fdiv_one_bit
+       4235 :                    fdiv_step_high:
+       4235 : 50DA                       c       R0, R2, lp      skip unless the remainder<B's
+       4236 : CF07                       b       fdiv_zero_bit
+       4237 :                    fdiv_one_bit:
+       4237 : 59E3                       s       R1, X0, lpz     skip unless a borrow
+       4238 : 4001                       si      R0, 1
+       4239 : 5802                       s       R0, R2          E=1: no borrow
+       423A : 249C                       sl      X1, enz         the bit in, skip if the chunk is done
+       423B : CF09                       b       fdiv_next
+       423C : CF03                       b       fdiv_chunk
+       423D :                    fdiv_zero_bit:
+       423D : 249D                       sl      X1, re, enz     the bit in, skip if the chunk is done
+       423E : CF06                       b       fdiv_next
+       423F :                    fdiv_chunk:
+       423F : C6F8                       ims     vD              skip if it was the first
+       4240 : CF07                       b       fdiv_pack
+       4241 : 84F6                       st      X1, vQ          the quotient's high byte
+       4242 : 6404                       eor     X1, X1
+       4243 : 4C01                       ai      X1, 1           X1=1: 16 steps
+       4244 :                    fdiv_next:
+       4244 : 210D                       sl      R1, re
+       4245 : 200C                       sl      R0              the remainder doubled
+       4246 : CFEA                       b       fdiv_step
+       4247 :                    *** vQ:X1=the quotient's mantissa, vE=(exponent+128)*128
+       4247 :                    fdiv_pack:
+       4247 : C3F1                       l       X0, vE
+       4248 : C2D4                       l       R2, k4080
+       4249 : 5BE2                       s       X0, R2, lpz     X0=(exponent-1)*128, skip unless below 1
+       424A : D7D9                       b       (iZero)
+       424B : C2CF                       l       R2, k7E80
+       424C : 53CA                       c       X0, R2, lmz     skip unless the exponent is above 254
+       424D : CF09                       b       fdiv_clamp
+       424E : C2F6                       l       R2, vQ
+       424F : 5B0A                       a       X0, R2          the exponent*128 and the top 7 bits
+       4250 : 790C                       mv      R1, X1
+       4251 : C4F2                       l       X1, vS
+       4252 : 780B                       mv      R0, X0
+       4253 : 2C40                       tbit    X1, 0, z        skip if positive
+       4254 : 3800                       sbit    R0, 0
+       4255 : 2003                       ret
+       4256 :                    fdiv_clamp:
+       4256 : C4F2                       l       X1, vS
+       4257 : D7DA                       b       (iClamp)
+       4258 :
+       4258 :                    *** R2=-1, 0 or 1 as A<B, A=B or A>B; keeps R0, R1 and X1
+       4258 :                    fcmp:
+       4258 : 80ED                       st      R0, vAh
+       4259 : 81EE                       st      R1, vAl
+       425A : 84F7                       st      X1, vT
+       425B : EA00                       l       R2, 0(X1)
+       425C : EB01                       l       X0, 1(X1)
+       425D : C4CA                       l       X1, kEM
+       425E : 6C48                       and     X1, R0, z       skip if A's exponent is 0
+       425F : CF03                       b       fcmp_b
+       4260 : 6000                       eor     R0, R0
+       4261 : 6101                       eor     R1, R1          A=+0
+       4262 :                    fcmp_b:
+       4262 : C4CA                       l       X1, kEM
+       4263 : 6C4A                       and     X1, R2, z       skip if B's exponent is 0
+       4264 : CF03                       b       fcmp_signs
+       4265 : 6202                       eor     R2, R2
+       4266 : 6303                       eor     X0, X0          B=+0
+       4267 :                    fcmp_signs:
+       4267 : 7C08                       mv      X1, R0
+       4268 : 6432                       eor     X1, R2, pz      skip if the signs match
+       4269 : CF18                       b       fcmp_differ
+       426A : 504A                       c       R0, R2, e       skip if the high words match
+       426B : CF05                       b       fcmp_high
+       426C : 514B                       c       R1, X0, e       skip if the low words match
+       426D : CF06                       b       fcmp_low
+       426E : 6202                       eor     R2, R2          A=B
+       426F : CF16                       b       fcmp_return
+       4270 :                    fcmp_high:
+       4270 : 50DA                       c       R0, R2, lp      skip if |A|>|B|
+       4271 : CF07                       b       fcmp_less
+       4272 : CF03                       b       fcmp_more
+       4273 :                    fcmp_low:
+       4273 : 51DB                       c       R1, X0, lp      skip if |A|>|B|
+       4274 : CF04                       b       fcmp_less
+       4275 :                    fcmp_more:
+       4275 : 6202                       eor     R2, R2
+       4276 : 4A01                       ai      R2, 1           A is larger
+       4277 : CF03                       b       fcmp_sign
+       4278 :                    fcmp_less:
+       4278 : 6202                       eor     R2, R2
+       4279 : 4201                       si      R2, 1           A is smaller
+       427A :                    fcmp_sign:
+       427A : 7838                       mv      R0, R0, pz      skip if positive
+       427B : CF02                       b       fcmp_negate
+       427C : CF09                       b       fcmp_return
+       427D :                    fcmp_negate:
+       427D : 6303                       eor     X0, X0
+       427E : 5B02                       s       X0, R2
+       427F : 7A0B                       mv      R2, X0
+       4280 : CF05                       b       fcmp_return
+       4281 :                    fcmp_differ:
+       4281 : 6202                       eor     R2, R2
+       4282 : 7828                       mv      R0, R0, m       skip if A is negative
+       4283 : 4A02                       ai      R2, 2
+       4284 : 4201                       si      R2, 1           A>B: 1, A<B: -1
+       4285 :                    fcmp_return:
+       4285 : C0ED                       l       R0, vAh
+       4286 : C1EE                       l       R1, vAl
+       4287 : C4F7                       l       X1, vT
+       4288 : 2003                       ret
+       4289 :
+       4289 :                    *** A=float(R0)
+       4289 :                    flti:
+       4289 : 7908                       mv      R1, R0
+       428A : 6000                       eor     R0, R0
+       428B : 2940                       tbit    R1, 0, z        skip if positive
+       428C : 4001                       si      R0, 1           R0:R1=R0, sign extended
+       428D :                    *** A=float(R0:R1)
+       428D :                    fltl:
+       428D : 80F2                       st      R0, vS          the sign in bit 15
+       428E : 7838                       mv      R0, R0, pz      skip if positive
+       428F : CF28                       b       fltl_negate
+       4290 :                    fltl_abs:
+       4290 : C3D5                       l       X0, k4F00       158*128
+       4291 : C2D3                       l       R2, k0400
+       4292 : 7848                       mv      R0, R0, z       skip if the high word is 0
+       4293 : CF07                       b       fltl_byte
+       4294 : 7959                       mv      R1, R1, nz      skip unless the low word is 0 too
+       4295 : D7D9                       b       (iZero)
+       4296 : 7809                       mv      R0, R1
+       4297 : 6101                       eor     R1, R1          16 places left
+       4298 : 5B02                       s       X0, R2
+       4299 : 5B02                       s       X0, R2
+       429A :                    fltl_byte:
+       429A : C4D7                       l       X1, k0100
+       429B :                    fltl_byte_loop:
+       429B : 50FC                       c       R0, X1, lm      skip if the high byte is 0
+       429C : CF07                       b       fltl_bit_init
+       429D : 7008                       bswp    R0, R0
+       429E : 7109                       bswp    R1, R1
+       429F : 7801                       mvb     R0, R1
+       42A0 : 7904                       mvb     R1, X1          a byte left
+       42A1 : 5B02                       s       X0, R2
+       42A2 : CFF9                       b       fltl_byte_loop
+       42A3 :                    fltl_bit_init:
+       42A3 : C2CC                       l       R2, k0080
+       42A4 :                    fltl_bit:
+       42A4 : 7838                       mv      R0, R0, pz      skip unless normalized
+       42A5 : CF05                       b       fltl_pack
+       42A6 : 210D                       sl      R1, re
+       42A7 : 200C                       sl      R0              one place left
+       42A8 : 5B02                       s       X0, R2
+       42A9 : CFFB                       b       fltl_bit
+       42AA :                    *** R0:R1=the mantissa from 2^31, X0=the exponent*128, vS=the sign
+       42AA :                    fltl_pack:
+       42AA : 7208                       bswp    R2, R0
+       42AB : 6404                       eor     X1, X1
+       42AC : 7C02                       mvb     X1, R2
+       42AD : 3408                       rbit    X1, 8           the top 7 bits
+       42AE : 5B0C                       a       X0, X1
+       42AF : 7109                       bswp    R1, R1
+       42B0 : 7A01                       mvb     R2, R1
+       42B1 : 790A                       mv      R1, R2          the low 16 bits
+       42B2 : C4F2                       l       X1, vS
+       42B3 : 780B                       mv      R0, X0
+       42B4 : 2C40                       tbit    X1, 0, z        skip if positive
+       42B5 : 3800                       sbit    R0, 0
+       42B6 : 2003                       ret
+       42B7 :                    fltl_negate:
+       42B7 : 6202                       eor     R2, R2
+       42B8 : 5A01                       s       R2, R1
+       42B9 : 790A                       mv      R1, R2
+       42BA : 6202                       eor     R2, R2
+       42BB : 5A00                       s       R2, R0
+       42BC : 780A                       mv      R0, R2
+       42BD : 7949                       mv      R1, R1, z       skip if the low word is 0
+       42BE : 4001                       si      R0, 1           R0:R1=-R0:R1
+       42BF : CFD1                       b       fltl_abs
+       42C0 :
+       42C0 :                    *** R0=int(A), truncated, clamped to the 16-bit range
+       42C0 :                    fixi:
+       42C0 : 80F2                       st      R0, vS
+       42C1 : C4CA                       l       X1, kEM
+       42C2 : 6C08                       and     X1, R0          the exponent*128
+       42C3 : C2CD                       l       R2, k3F80
+       42C4 : 54FA                       c       X1, R2, lm      skip if below 1
+       42C5 : CF03                       b       fixi_1
+       42C6 : 6000                       eor     R0, R0
+       42C7 : 2003                       ret
+       42C8 :                    fixi_1:
+       42C8 : C2D6                       l       R2, k4700
+       42C9 : 54FA                       c       X1, R2, lm      skip if below 2^15
+       42CA : CF1D                       b       fixi_clamp
+       42CB : 5A04                       s       R2, X1
+       42CC : 220D                       sl      R2, re
+       42CD : 720A                       bswp    R2, R2          R2=142-exponent, 1 to 15 places right
+       42CE : 6303                       eor     X0, X0
+       42CF : 7B00                       mvb     X0, R0
+       42D0 : 3B08                       sbit    X0, 8
+       42D1 : 700B                       bswp    R0, X0
+       42D2 : 7109                       bswp    R1, R1
+       42D3 : 7801                       mvb     R0, R1          R0=the mantissa's top 16 bits
+       42D4 : 4228                       si      R2, 8, m        skip if less than 8 places
+       42D5 : CF03                       b       fixi_byte
+       42D6 : 4A08                       ai      R2, 8
+       42D7 : CF06                       b       fixi_bit
+       42D8 :                    fixi_byte:
+       42D8 : 7308                       bswp    X0, R0
+       42D9 : 6000                       eor     R0, R0
+       42DA : 7803                       mvb     R0, X0          a byte right
+       42DB : 7A5A                       mv      R2, R2, nz      skip unless no more places
+       42DC : CF04                       b       fixi_sign
+       42DD :                    fixi_bit:
+       42DD : 2009                       sr      R0, re
+       42DE : 4241                       si      R2, 1, z        skip if no more places
+       42DF : CFFE                       b       fixi_bit
+       42E0 :                    fixi_sign:
+       42E0 : C4F2                       l       X1, vS
+       42E1 : 2C50                       tbit    X1, 0, nz       skip if negative
+       42E2 : 2003                       ret
+       42E3 : 6303                       eor     X0, X0
+       42E4 : 5B00                       s       X0, R0
+       42E5 : 780B                       mv      R0, X0
+       42E6 : 2003                       ret
+       42E7 :                    fixi_clamp:
+       42E7 : C0F2                       l       R0, vS
+       42E8 : 2840                       tbit    R0, 0, z        skip if positive
+       42E9 : CF04                       b       fixi_clamp_minus
+       42EA : C0CB                       l       R0, k8000
+       42EB : 4001                       si      R0, 1           X'7FFF'
+       42EC : 2003                       ret
+       42ED :                    fixi_clamp_minus:
+       42ED : C0CB                       l       R0, k8000
+       42EE : 2003                       ret
+       42EF :
+       42EF :                    *** R0:R1=int(A), truncated, clamped to the 32-bit range
+       42EF :                    fixl:
+       42EF : 80F2                       st      R0, vS
+       42F0 : C4CA                       l       X1, kEM
+       42F1 : 6C08                       and     X1, R0          the exponent*128
+       42F2 : C2CD                       l       R2, k3F80
+       42F3 : 54FA                       c       X1, R2, lm      skip if below 1
+       42F4 : CF02                       b       fixl_1
+       42F5 : D7D9                       b       (iZero)
+       42F6 :                    fixl_1:
+       42F6 : C2D5                       l       R2, k4F00
+       42F7 : 54FA                       c       X1, R2, lm      skip if below 2^31
+       42F8 : CF29                       b       fixl_clamp
+       42F9 : 5A04                       s       R2, X1
+       42FA : 220D                       sl      R2, re
+       42FB : 720A                       bswp    R2, R2          R2=158-exponent, 1 to 31 places right
+       42FC : 6303                       eor     X0, X0
+       42FD : 7B00                       mvb     X0, R0
+       42FE : 3B08                       sbit    X0, 8
+       42FF : 700B                       bswp    R0, X0
+       4300 : 7109                       bswp    R1, R1
+       4301 : 7801                       mvb     R0, R1
+       4302 : 6303                       eor     X0, X0
+       4303 : 7903                       mvb     R1, X0          R0:R1=the mantissa from 2^31
+       4304 :                    fixl_bytes:
+       4304 : 4228                       si      R2, 8, m        skip if less than 8 places
+       4305 : CF09                       b       fixl_byte
+       4306 : 4A08                       ai      R2, 8
+       4307 : 7A5A                       mv      R2, R2, nz      skip unless no more places
+       4308 : CF0D                       b       fixl_sign
+       4309 :                    fixl_bit:
+       4309 : 2009                       sr      R0, re
+       430A : 2108                       sr      R1
+       430B : 4241                       si      R2, 1, z        skip if no more places
+       430C : CFFD                       b       fixl_bit
+       430D : CF08                       b       fixl_sign
+       430E :                    fixl_byte:
+       430E : 7308                       bswp    X0, R0
+       430F : 6000                       eor     R0, R0
+       4310 : 7803                       mvb     R0, X0
+       4311 : 7109                       bswp    R1, R1
+       4312 : 7B01                       mvb     X0, R1
+       4313 : 790B                       mv      R1, X0          a byte right
+       4314 : CFF0                       b       fixl_bytes
+       4315 :                    fixl_sign:
+       4315 : C4F2                       l       X1, vS
+       4316 : 2C50                       tbit    X1, 0, nz       skip if negative
+       4317 : 2003                       ret
+       4318 : 6303                       eor     X0, X0
+       4319 : 5B01                       s       X0, R1
+       431A : 790B                       mv      R1, X0
+       431B : 6303                       eor     X0, X0
+       431C : 5B00                       s       X0, R0
+       431D : 780B                       mv      R0, X0
+       431E : 7949                       mv      R1, R1, z       skip if the low word is 0
+       431F : 4001                       si      R0, 1           R0:R1=-R0:R1
+       4320 : 2003                       ret
+       4321 :                    fixl_clamp:
+       4321 : C0F2                       l       R0, vS
+       4322 : 2840                       tbit    R0, 0, z        skip if positive
+       4323 : CF06                       b       fixl_clamp_minus
+       4324 : C0CB                       l       R0, k8000
+       4325 : 4001                       si      R0, 1
+       4326 : 6101                       eor     R1, R1
+       4327 : 4101                       si      R1, 1           X'7FFFFFFF'
+       4328 : 2003                       ret
+       4329 :                    fixl_clamp_minus:
+       4329 : C0CB                       l       R0, k8000
+       432A : 6101                       eor     R1, R1
+       432B : 2003                       ret
+       432C :
+       432C :                    *** Quarter squares
+       432C :                            include "qsquare.inc"
+(1)    432C :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)    432C :                    *** Quarter squares for ffp.asm's 8x8 products: the word at QSQ+n is
+(1)    432C :                    *** floor(n*n/4) for n from -255 to 510, so that a*b is QSQ[a+b]-QSQ[a-b]
+(1)    432C :                    *** with no absolute value, and a*a is QSQ[2*a]. Made by
+(1)    432C :                    *** python3 -c 'print([n*n//4 for n in range(-255, 511)])'.
+(1)    432C : 3F80 3F01 3E82             dc      16256, 16129, 16002, 15876, 15750, 15625, 15500
+       432F : 3E04 3D86 3D09
+       4332 : 3C8C
+(1)    4333 : 3C10 3B94 3B19             dc      15376, 15252, 15129, 15006, 14884, 14762, 14641, 14520
+       4336 : 3A9E 3A24 39AA
+       4339 : 3931 38B8
+(1)    433B : 3840 37C8 3751             dc      14400, 14280, 14161, 14042, 13924, 13806, 13689, 13572
+       433E : 36DA 3664 35EE
+       4341 : 3579 3504
+(1)    4343 : 3490 341C 33A9             dc      13456, 13340, 13225, 13110, 12996, 12882, 12769, 12656
+       4346 : 3336 32C4 3252
+       4349 : 31E1 3170
+(1)    434B : 3100 3090 3021             dc      12544, 12432, 12321, 12210, 12100, 11990, 11881, 11772
+       434E : 2FB2 2F44 2ED6
+       4351 : 2E69 2DFC
+(1)    4353 : 2D90 2D24 2CB9             dc      11664, 11556, 11449, 11342, 11236, 11130, 11025, 10920
+       4356 : 2C4E 2BE4 2B7A
+       4359 : 2B11 2AA8
+(1)    435B : 2A40 29D8 2971             dc      10816, 10712, 10609, 10506, 10404, 10302, 10201, 10100
+       435E : 290A 28A4 283E
+       4361 : 27D9 2774
+(1)    4363 : 2710 26AC 2649             dc      10000, 9900, 9801, 9702, 9604, 9506, 9409, 9312
+       4366 : 25E6 2584 2522
+       4369 : 24C1 2460
+(1)    436B : 2400 23A0 2341             dc      9216, 9120, 9025, 8930, 8836, 8742, 8649, 8556
+       436E : 22E2 2284 2226
+       4371 : 21C9 216C
+(1)    4373 : 2110 20B4 2059             dc      8464, 8372, 8281, 8190, 8100, 8010, 7921, 7832
+       4376 : 1FFE 1FA4 1F4A
+       4379 : 1EF1 1E98
+(1)    437B : 1E40 1DE8 1D91             dc      7744, 7656, 7569, 7482, 7396, 7310, 7225, 7140
+       437E : 1D3A 1CE4 1C8E
+       4381 : 1C39 1BE4
+(1)    4383 : 1B90 1B3C 1AE9             dc      7056, 6972, 6889, 6806, 6724, 6642, 6561, 6480
+       4386 : 1A96 1A44 19F2
+       4389 : 19A1 1950
+(1)    438B : 1900 18B0 1861             dc      6400, 6320, 6241, 6162, 6084, 6006, 5929, 5852
+       438E : 1812 17C4 1776
+       4391 : 1729 16DC
+(1)    4393 : 1690 1644 15F9             dc      5776, 5700, 5625, 5550, 5476, 5402, 5329, 5256
+       4396 : 15AE 1564 151A
+       4399 : 14D1 1488
+(1)    439B : 1440 13F8 13B1             dc      5184, 5112, 5041, 4970, 4900, 4830, 4761, 4692
+       439E : 136A 1324 12DE
+       43A1 : 1299 1254
+(1)    43A3 : 1210 11CC 1189             dc      4624, 4556, 4489, 4422, 4356, 4290, 4225, 4160
+       43A6 : 1146 1104 10C2
+       43A9 : 1081 1040
+(1)    43AB : 1000 0FC0 0F81             dc      4096, 4032, 3969, 3906, 3844, 3782, 3721, 3660
+       43AE : 0F42 0F04 0EC6
+       43B1 : 0E89 0E4C
+(1)    43B3 : 0E10 0DD4 0D99             dc      3600, 3540, 3481, 3422, 3364, 3306, 3249, 3192
+       43B6 : 0D5E 0D24 0CEA
+       43B9 : 0CB1 0C78
+(1)    43BB : 0C40 0C08 0BD1             dc      3136, 3080, 3025, 2970, 2916, 2862, 2809, 2756
+       43BE : 0B9A 0B64 0B2E
+       43C1 : 0AF9 0AC4
+(1)    43C3 : 0A90 0A5C 0A29             dc      2704, 2652, 2601, 2550, 2500, 2450, 2401, 2352
+       43C6 : 09F6 09C4 0992
+       43C9 : 0961 0930
+(1)    43CB : 0900 08D0 08A1             dc      2304, 2256, 2209, 2162, 2116, 2070, 2025, 1980
+       43CE : 0872 0844 0816
+       43D1 : 07E9 07BC
+(1)    43D3 : 0790 0764 0739             dc      1936, 1892, 1849, 1806, 1764, 1722, 1681, 1640
+       43D6 : 070E 06E4 06BA
+       43D9 : 0691 0668
+(1)    43DB : 0640 0618 05F1             dc      1600, 1560, 1521, 1482, 1444, 1406, 1369, 1332
+       43DE : 05CA 05A4 057E
+       43E1 : 0559 0534
+(1)    43E3 : 0510 04EC 04C9             dc      1296, 1260, 1225, 1190, 1156, 1122, 1089, 1056
+       43E6 : 04A6 0484 0462
+       43E9 : 0441 0420
+(1)    43EB : 0400 03E0 03C1             dc      1024, 992, 961, 930, 900, 870, 841, 812
+       43EE : 03A2 0384 0366
+       43F1 : 0349 032C
+(1)    43F3 : 0310 02F4 02D9             dc      784, 756, 729, 702, 676, 650, 625, 600
+       43F6 : 02BE 02A4 028A
+       43F9 : 0271 0258
+(1)    43FB : 0240 0228 0211             dc      576, 552, 529, 506, 484, 462, 441, 420
+       43FE : 01FA 01E4 01CE
+       4401 : 01B9 01A4
+(1)    4403 : 0190 017C 0169             dc      400, 380, 361, 342, 324, 306, 289, 272
+       4406 : 0156 0144 0132
+       4409 : 0121 0110
+(1)    440B : 0100 00F0 00E1             dc      256, 240, 225, 210, 196, 182, 169, 156
+       440E : 00D2 00C4 00B6
+       4411 : 00A9 009C
+(1)    4413 : 0090 0084 0079             dc      144, 132, 121, 110, 100, 90, 81, 72
+       4416 : 006E 0064 005A
+       4419 : 0051 0048
+(1)    441B : 0040 0038 0031             dc      64, 56, 49, 42, 36, 30, 25, 20
+       441E : 002A 0024 001E
+       4421 : 0019 0014
+(1)    4423 : 0010 000C 0009             dc      16, 12, 9, 6, 4, 2, 1, 0
+       4426 : 0006 0004 0002
+       4429 : 0001 0000
+(1)    442B :                    QSQ:
+(1)    442B : 0000 0000 0001             dc      0, 0, 1, 2, 4, 6, 9, 12
+       442E : 0002 0004 0006
+       4431 : 0009 000C
+(1)    4433 : 0010 0014 0019             dc      16, 20, 25, 30, 36, 42, 49, 56
+       4436 : 001E 0024 002A
+       4439 : 0031 0038
+(1)    443B : 0040 0048 0051             dc      64, 72, 81, 90, 100, 110, 121, 132
+       443E : 005A 0064 006E
+       4441 : 0079 0084
+(1)    4443 : 0090 009C 00A9             dc      144, 156, 169, 182, 196, 210, 225, 240
+       4446 : 00B6 00C4 00D2
+       4449 : 00E1 00F0
+(1)    444B : 0100 0110 0121             dc      256, 272, 289, 306, 324, 342, 361, 380
+       444E : 0132 0144 0156
+       4451 : 0169 017C
+(1)    4453 : 0190 01A4 01B9             dc      400, 420, 441, 462, 484, 506, 529, 552
+       4456 : 01CE 01E4 01FA
+       4459 : 0211 0228
+(1)    445B : 0240 0258 0271             dc      576, 600, 625, 650, 676, 702, 729, 756
+       445E : 028A 02A4 02BE
+       4461 : 02D9 02F4
+(1)    4463 : 0310 032C 0349             dc      784, 812, 841, 870, 900, 930, 961, 992
+       4466 : 0366 0384 03A2
+       4469 : 03C1 03E0
+(1)    446B : 0400 0420 0441             dc      1024, 1056, 1089, 1122, 1156, 1190, 1225, 1260
+       446E : 0462 0484 04A6
+       4471 : 04C9 04EC
+(1)    4473 : 0510 0534 0559             dc      1296, 1332, 1369, 1406, 1444, 1482, 1521, 1560
+       4476 : 057E 05A4 05CA
+       4479 : 05F1 0618
+(1)    447B : 0640 0668 0691             dc      1600, 1640, 1681, 1722, 1764, 1806, 1849, 1892
+       447E : 06BA 06E4 070E
+       4481 : 0739 0764
+(1)    4483 : 0790 07BC 07E9             dc      1936, 1980, 2025, 2070, 2116, 2162, 2209, 2256
+       4486 : 0816 0844 0872
+       4489 : 08A1 08D0
+(1)    448B : 0900 0930 0961             dc      2304, 2352, 2401, 2450, 2500, 2550, 2601, 2652
+       448E : 0992 09C4 09F6
+       4491 : 0A29 0A5C
+(1)    4493 : 0A90 0AC4 0AF9             dc      2704, 2756, 2809, 2862, 2916, 2970, 3025, 3080
+       4496 : 0B2E 0B64 0B9A
+       4499 : 0BD1 0C08
+(1)    449B : 0C40 0C78 0CB1             dc      3136, 3192, 3249, 3306, 3364, 3422, 3481, 3540
+       449E : 0CEA 0D24 0D5E
+       44A1 : 0D99 0DD4
+(1)    44A3 : 0E10 0E4C 0E89             dc      3600, 3660, 3721, 3782, 3844, 3906, 3969, 4032
+       44A6 : 0EC6 0F04 0F42
+       44A9 : 0F81 0FC0
+(1)    44AB : 1000 1040 1081             dc      4096, 4160, 4225, 4290, 4356, 4422, 4489, 4556
+       44AE : 10C2 1104 1146
+       44B1 : 1189 11CC
+(1)    44B3 : 1210 1254 1299             dc      4624, 4692, 4761, 4830, 4900, 4970, 5041, 5112
+       44B6 : 12DE 1324 136A
+       44B9 : 13B1 13F8
+(1)    44BB : 1440 1488 14D1             dc      5184, 5256, 5329, 5402, 5476, 5550, 5625, 5700
+       44BE : 151A 1564 15AE
+       44C1 : 15F9 1644
+(1)    44C3 : 1690 16DC 1729             dc      5776, 5852, 5929, 6006, 6084, 6162, 6241, 6320
+       44C6 : 1776 17C4 1812
+       44C9 : 1861 18B0
+(1)    44CB : 1900 1950 19A1             dc      6400, 6480, 6561, 6642, 6724, 6806, 6889, 6972
+       44CE : 19F2 1A44 1A96
+       44D1 : 1AE9 1B3C
+(1)    44D3 : 1B90 1BE4 1C39             dc      7056, 7140, 7225, 7310, 7396, 7482, 7569, 7656
+       44D6 : 1C8E 1CE4 1D3A
+       44D9 : 1D91 1DE8
+(1)    44DB : 1E40 1E98 1EF1             dc      7744, 7832, 7921, 8010, 8100, 8190, 8281, 8372
+       44DE : 1F4A 1FA4 1FFE
+       44E1 : 2059 20B4
+(1)    44E3 : 2110 216C 21C9             dc      8464, 8556, 8649, 8742, 8836, 8930, 9025, 9120
+       44E6 : 2226 2284 22E2
+       44E9 : 2341 23A0
+(1)    44EB : 2400 2460 24C1             dc      9216, 9312, 9409, 9506, 9604, 9702, 9801, 9900
+       44EE : 2522 2584 25E6
+       44F1 : 2649 26AC
+(1)    44F3 : 2710 2774 27D9             dc      10000, 10100, 10201, 10302, 10404, 10506, 10609, 10712
+       44F6 : 283E 28A4 290A
+       44F9 : 2971 29D8
+(1)    44FB : 2A40 2AA8 2B11             dc      10816, 10920, 11025, 11130, 11236, 11342, 11449, 11556
+       44FE : 2B7A 2BE4 2C4E
+       4501 : 2CB9 2D24
+(1)    4503 : 2D90 2DFC 2E69             dc      11664, 11772, 11881, 11990, 12100, 12210, 12321, 12432
+       4506 : 2ED6 2F44 2FB2
+       4509 : 3021 3090
+(1)    450B : 3100 3170 31E1             dc      12544, 12656, 12769, 12882, 12996, 13110, 13225, 13340
+       450E : 3252 32C4 3336
+       4511 : 33A9 341C
+(1)    4513 : 3490 3504 3579             dc      13456, 13572, 13689, 13806, 13924, 14042, 14161, 14280
+       4516 : 35EE 3664 36DA
+       4519 : 3751 37C8
+(1)    451B : 3840 38B8 3931             dc      14400, 14520, 14641, 14762, 14884, 15006, 15129, 15252
+       451E : 39AA 3A24 3A9E
+       4521 : 3B19 3B94
+(1)    4523 : 3C10 3C8C 3D09             dc      15376, 15500, 15625, 15750, 15876, 16002, 16129, 16256
+       4526 : 3D86 3E04 3E82
+       4529 : 3F01 3F80
+(1)    452B : 4000 4080 4101             dc      16384, 16512, 16641, 16770, 16900, 17030, 17161, 17292
+       452E : 4182 4204 4286
+       4531 : 4309 438C
+(1)    4533 : 4410 4494 4519             dc      17424, 17556, 17689, 17822, 17956, 18090, 18225, 18360
+       4536 : 459E 4624 46AA
+       4539 : 4731 47B8
+(1)    453B : 4840 48C8 4951             dc      18496, 18632, 18769, 18906, 19044, 19182, 19321, 19460
+       453E : 49DA 4A64 4AEE
+       4541 : 4B79 4C04
+(1)    4543 : 4C90 4D1C 4DA9             dc      19600, 19740, 19881, 20022, 20164, 20306, 20449, 20592
+       4546 : 4E36 4EC4 4F52
+       4549 : 4FE1 5070
+(1)    454B : 5100 5190 5221             dc      20736, 20880, 21025, 21170, 21316, 21462, 21609, 21756
+       454E : 52B2 5344 53D6
+       4551 : 5469 54FC
+(1)    4553 : 5590 5624 56B9             dc      21904, 22052, 22201, 22350, 22500, 22650, 22801, 22952
+       4556 : 574E 57E4 587A
+       4559 : 5911 59A8
+(1)    455B : 5A40 5AD8 5B71             dc      23104, 23256, 23409, 23562, 23716, 23870, 24025, 24180
+       455E : 5C0A 5CA4 5D3E
+       4561 : 5DD9 5E74
+(1)    4563 : 5F10 5FAC 6049             dc      24336, 24492, 24649, 24806, 24964, 25122, 25281, 25440
+       4566 : 60E6 6184 6222
+       4569 : 62C1 6360
+(1)    456B : 6400 64A0 6541             dc      25600, 25760, 25921, 26082, 26244, 26406, 26569, 26732
+       456E : 65E2 6684 6726
+       4571 : 67C9 686C
+(1)    4573 : 6910 69B4 6A59             dc      26896, 27060, 27225, 27390, 27556, 27722, 27889, 28056
+       4576 : 6AFE 6BA4 6C4A
+       4579 : 6CF1 6D98
+(1)    457B : 6E40 6EE8 6F91             dc      28224, 28392, 28561, 28730, 28900, 29070, 29241, 29412
+       457E : 703A 70E4 718E
+       4581 : 7239 72E4
+(1)    4583 : 7390 743C 74E9             dc      29584, 29756, 29929, 30102, 30276, 30450, 30625, 30800
+       4586 : 7596 7644 76F2
+       4589 : 77A1 7850
+(1)    458B : 7900 79B0 7A61             dc      30976, 31152, 31329, 31506, 31684, 31862, 32041, 32220
+       458E : 7B12 7BC4 7C76
+       4591 : 7D29 7DDC
+(1)    4593 : 7E90 7F44 7FF9             dc      32400, 32580, 32761, 32942, 33124, 33306, 33489, 33672
+       4596 : 80AE 8164 821A
+       4599 : 82D1 8388
+(1)    459B : 8440 84F8 85B1             dc      33856, 34040, 34225, 34410, 34596, 34782, 34969, 35156
+       459E : 866A 8724 87DE
+       45A1 : 8899 8954
+(1)    45A3 : 8A10 8ACC 8B89             dc      35344, 35532, 35721, 35910, 36100, 36290, 36481, 36672
+       45A6 : 8C46 8D04 8DC2
+       45A9 : 8E81 8F40
+(1)    45AB : 9000 90C0 9181             dc      36864, 37056, 37249, 37442, 37636, 37830, 38025, 38220
+       45AE : 9242 9304 93C6
+       45B1 : 9489 954C
+(1)    45B3 : 9610 96D4 9799             dc      38416, 38612, 38809, 39006, 39204, 39402, 39601, 39800
+       45B6 : 985E 9924 99EA
+       45B9 : 9AB1 9B78
+(1)    45BB : 9C40 9D08 9DD1             dc      40000, 40200, 40401, 40602, 40804, 41006, 41209, 41412
+       45BE : 9E9A 9F64 A02E
+       45C1 : A0F9 A1C4
+(1)    45C3 : A290 A35C A429             dc      41616, 41820, 42025, 42230, 42436, 42642, 42849, 43056
+       45C6 : A4F6 A5C4 A692
+       45C9 : A761 A830
+(1)    45CB : A900 A9D0 AAA1             dc      43264, 43472, 43681, 43890, 44100, 44310, 44521, 44732
+       45CE : AB72 AC44 AD16
+       45D1 : ADE9 AEBC
+(1)    45D3 : AF90 B064 B139             dc      44944, 45156, 45369, 45582, 45796, 46010, 46225, 46440
+       45D6 : B20E B2E4 B3BA
+       45D9 : B491 B568
+(1)    45DB : B640 B718 B7F1             dc      46656, 46872, 47089, 47306, 47524, 47742, 47961, 48180
+       45DE : B8CA B9A4 BA7E
+       45E1 : BB59 BC34
+(1)    45E3 : BD10 BDEC BEC9             dc      48400, 48620, 48841, 49062, 49284, 49506, 49729, 49952
+       45E6 : BFA6 C084 C162
+       45E9 : C241 C320
+(1)    45EB : C400 C4E0 C5C1             dc      50176, 50400, 50625, 50850, 51076, 51302, 51529, 51756
+       45EE : C6A2 C784 C866
+       45F1 : C949 CA2C
+(1)    45F3 : CB10 CBF4 CCD9             dc      51984, 52212, 52441, 52670, 52900, 53130, 53361, 53592
+       45F6 : CDBE CEA4 CF8A
+       45F9 : D071 D158
+(1)    45FB : D240 D328 D411             dc      53824, 54056, 54289, 54522, 54756, 54990, 55225, 55460
+       45FE : D4FA D5E4 D6CE
+       4601 : D7B9 D8A4
+(1)    4603 : D990 DA7C DB69             dc      55696, 55932, 56169, 56406, 56644, 56882, 57121, 57360
+       4606 : DC56 DD44 DE32
+       4609 : DF21 E010
+(1)    460B : E100 E1F0 E2E1             dc      57600, 57840, 58081, 58322, 58564, 58806, 59049, 59292
+       460E : E3D2 E4C4 E5B6
+       4611 : E6A9 E79C
+(1)    4613 : E890 E984 EA79             dc      59536, 59780, 60025, 60270, 60516, 60762, 61009, 61256
+       4616 : EB6E EC64 ED5A
+       4619 : EE51 EF48
+(1)    461B : F040 F138 F231             dc      61504, 61752, 62001, 62250, 62500, 62750, 63001, 63252
+       461E : F32A F424 F51E
+       4621 : F619 F714
+(1)    4623 : F810 F90C FA09             dc      63504, 63756, 64009, 64262, 64516, 64770, 65025
+       4626 : FB06 FC04 FD02
+       4629 : FE01
