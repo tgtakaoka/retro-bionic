@@ -63,9 +63,11 @@
 #define PIN_PTA0 31 /* P8.22 */
 #define PIN_PTC3 30 /* P8.23 */
 
+#include <Arduino.h>
 #include "digital_bus.h"
 #include "pins_mc6805_base.h"
 #include "signals_mc68hc08az0.h"
+#include "track_mc68hc08.h"
 
 namespace debugger {
 namespace mc68hc08az0 {
@@ -75,44 +77,46 @@ using mc6805::Signals;
 struct PinsMc68HC08AZ0 final : mc6805::PinsMc6805Base<PinsMc68HC08AZ0> {
     PinsMc68HC08AZ0();
 
-    void idle() override;
+    void idle() override {}
+    bool step(bool show) override;
+    void run() override;
 
     bool is_internal(uint16_t addr) const override;
+    void injectReads(const uint8_t *inst, uint_fast8_t len, uint_fast8_t cycles,
+            bool discard = false) override;
 
 private:
     friend PinsMc6805Base<PinsMc68HC08AZ0>;
 
+    // The address of the bus cycle in progress, held at its strobe.
     uint16_t _addr;
-    uint_fast8_t _writes;
-    bool _slept;  // nextCycle() found the CPU sleeping
+    // RST went low since the last bus cycle: the next reads the vector.
+    bool _resetSeen;
+    // IRQ was asserted as a run or step began (releaseIrq()).
+    bool _irqHeld;
+    // Where the run is in each instruction's cycles.
+    mc68hc08::TrackMc68HC08 _track;
 
-    template <uint8_t F>
-    static void delay();
-    static void osc1CycleLo();
-    static void osc1Cycle();
     void resetCpu();
     Signals *currCycle(uint16_t pc = 0) const override;
-    Signals *rawPrepareCycle();
-    Signals *awaitCycle(uint_fast16_t limit);
-    Signals *sleep();
-    Signals *nextCycle();
-    void wakeUp();
-    Signals *prepareCycle() { return rawPrepareCycle(); }
-    Signals *completeCycle(Signals *signals);
-    bool rawStep();
-    void loop();
+    Signals *prepareCycle(uint_fast16_t limit);
+    Signals *prepareCycle();
+    void completeCycle(Signals *s);
 
-    template <typename Inst>
-    Inst *inst() const {
-        return static_cast<Inst *>(_inst);
-    }
+    bool track(Signals *s);
+    void releaseIrq();
+    void beginRun();
+    bool stopAt(Signals *s);
+    void wakeUp();
+    void lostStep(Signals *s, const char *why);
+    void loop();
 };
 
-bool SignalsMc68HC08AZ0::getControl() {
-    // REB and WEB are active low
-    constexpr auto BUS_ACTIVE = CNTL_REB | CNTL_WEB;
+bool SignalsMc68HC08AZ0::getStrobe() {
+    // REB and WEB are active low, as CNTL_READ and CNTL_WRITE.
+    constexpr auto STROBES = CNTL_REB | CNTL_WEB;
     cntl() = busRead(CNTL);
-    return (cntl() & BUS_ACTIVE) != BUS_ACTIVE;
+    return (cntl() & STROBES) != STROBES;
 }
 
 void SignalsMc68HC08AZ0::getAddr() {

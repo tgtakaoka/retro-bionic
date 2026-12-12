@@ -10,7 +10,8 @@ using mc6805::Signals;
 
 struct SignalsMc68HC08AZ0 final : SignalsBase<SignalsMc68HC08AZ0, Signals> {
     // Inline in the pins header, for the bus cycles.
-    inline bool getControl();
+    // Latches REB and WEB; true while either is low.
+    inline bool getStrobe();
     inline void getAddr();
     inline void getData();
     inline void outData() const;
