@@ -1,0 +1,415 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "pdp11.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; PDP-11: the samples use only the DCT11's instructions, which the
+(1)       0 :                    ;;; DCJ11 also has, so one image runs on both.
+(1)       0 :                            cpu     t11
+(1)       0 :
+(1)       0 :                    ;;; Processor Status Word
+(1)       0 : =340               PSW_PRI_gm      =       340     ; Priority
+(1)       0 : =340               PSW_PRI7        =       340     ; Priority 7, interrupts disabled
+(1)       0 : =0                 PSW_PRI0        =       000     ; Priority 0, interrupts enabled
+(1)       0 : =20                PSW_T           =       020     ; Trace trap
+(1)       0 : =10                PSW_N           =       010     ; Negative
+(1)       0 : =4                 PSW_Z           =       004     ; Zero
+(1)       0 : =2                 PSW_V           =       002     ; Overflow
+(1)       0 : =1                 PSW_C           =       001     ; Carry
+(1)       0 :
+(1)       0 :                    ;;; Trap vectors: a PC, then a PSW
+(1)       0 : =4                 VEC_BUS         =       004     ; Bus error, odd address
+(1)       0 : =10                VEC_RESINST     =       010     ; Reserved instruction
+(1)       0 : =14                VEC_BPT         =       014     ; BPT instruction, T bit
+(1)       0 : =20                VEC_IOT         =       020     ; IOT instruction
+(1)       0 : =24                VEC_PWRFAIL     =       024     ; Power fail
+(1)       0 : =30                VEC_EMT         =       030     ; EMT instruction
+(1)       0 : =34                VEC_TRAP        =       034     ; TRAP instruction
+(1)       0 :
+(1)       0 :                    ;;; The DCT11 starts at 173000 with PSW 340, mode register start address
+(1)       0 :                    ;;; 6. The DCJ11 starts at 1000 with PSW 340, power-up mode 3: with the MMU
+(1)       0 :                    ;;; off its 173000 is in the I/O page, not in memory. Its power-up mode 0
+(1)       0 :                    ;;; reads the PC and PSW from VEC_PWRFAIL instead.
+(1)       0 : =173000            ORG_RESET       =       173000
+(1)       0 :
+(1)       0 :                    ;;; BPT hands control back to the debugger: HALT acts differently on the
+(1)       0 :                    ;;; two chips.
+          0 :
+          0 :                    ;;; DL11 Asynchronous Line Interface
+          0 : =177560            DL11    =       177560
+          0 : =60                DL11_VEC =      60
+          0 :                            include "dl11.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; DL11 Asynchronous Line Interface
+(1)       0 :                    ;;; One register per word; the status and data are in the low byte.
+(1)       0 : =177560            DL11_RCSR       =       DL11+0  ; Receiver status
+(1)       0 : =177562            DL11_RBUF       =       DL11+2  ; Receiver buffer
+(1)       0 : =177564            DL11_XCSR       =       DL11+4  ; Transmitter status
+(1)       0 : =177566            DL11_XBUF       =       DL11+6  ; Transmitter buffer
+(1)       0 :                    ;;; Receiver status
+(1)       0 : =200               RCSR_DONE_bm    =       200     ; Receiver Done
+(1)       0 : =100               RCSR_IE_bm      =       100     ; Receiver Interrupt Enable
+(1)       0 :                    ;;; Transmitter status
+(1)       0 : =200               XCSR_READY_bm   =       200     ; Transmitter Ready
+(1)       0 : =100               XCSR_IE_bm      =       100     ; Transmitter Interrupt Enable
+(1)       0 :                    ;;; Interrupt vectors
+(1)       0 : =60                DL11_RVEC       =       DL11_VEC+0      ; Receiver
+(1)       0 : =64                DL11_XVEC       =       DL11_VEC+4      ; Transmitter
+          0 :
+         14 :                            org     VEC_BPT
+         14 : 000014 000340              .word   VEC_BPT, PSW_PRI7 ; for halt to system
+         20 :
+         24 :                            org     VEC_PWRFAIL
+         24 : 001000 000340              .word   initialize, PSW_PRI7
+         30 :
+         60 :                            org     DL11_RVEC
+         60 : 002220 000340              .word   isr_rx, PSW_PRI7
+         64 :                            org     DL11_XVEC
+         64 : 002246 000340              .word   isr_tx, PSW_PRI7
+         70 :
+     173000 :                            org     ORG_RESET
+     173000 : 000137 001000              jmp     @#initialize
+     173004 :
+       4000 :                            org     4000
+       4000 : =200               rx_queue_size   =       128.
+       4000 :                    rx_queue:       .blkb   rx_queue_size
+       4200 : =200               tx_queue_size   =       128.
+       4200 :                    tx_queue:       .blkb   tx_queue_size
+       4400 :
+       1000 :                            org     1000
+       1000 : =1000              stack   =       .
+       1000 :                    initialize:
+       1000 : 012706 001000              mov     #stack, sp
+       1004 : 012702 004000              mov     #rx_queue, r2
+       1010 : 012700 000200              mov     #rx_queue_size, r0
+       1014 : 004767 001014              jsr     pc, queue_init
+       1020 : 012702 004200              mov     #tx_queue, r2
+       1024 : 012700 000200              mov     #tx_queue_size, r0
+       1030 : 004767 001000              jsr     pc, queue_init
+       1034 :                            ;; Initialize DL11
+       1034 : 112737 000100              movb    #RCSR_IE_bm, @#DL11_RCSR ; Enable Rx interrupt
+       1040 : 177560
+       1042 : 105037 177564              clrb    @#DL11_XCSR     ; Disable Tx interrupt
+       1046 : 106427 000000              mtps    #PSW_PRI0       ; Enable interrupt
+       1052 :
+       1052 :                    loop:
+       1052 : 004767 000206              jsr     pc, fmandel
+       1056 : 004767 000056              jsr     pc, newline
+       1062 : 012702 004200              mov     #tx_queue, r2
+       1066 : 004767 001120              jsr     pc, queue_wait_empty
+       1072 : 000767                     br      loop
+       1074 :
+       1074 :                    ;;; Get character
+       1074 :                    ;;; @return R0 character
+       1074 :                    ;;; @return PSW.C 0 if no character
+       1074 :                    getchar:
+       1074 : 010246                     mov     r2, -(sp)
+       1076 : 012702 004000              mov     #rx_queue, r2
+       1102 : 106427 000340              mtps    #PSW_PRI7       ; Disable interrupt
+       1106 : 004767 001022              jsr     pc, queue_remove
+       1112 : 103005                     bcc     getchar_empty
+       1114 : 106427 000000              mtps    #PSW_PRI0       ; Enable interrupt
+       1120 : 012602                     mov     (sp)+, r2
+       1122 : 000261                     sec
+       1124 : 000207                     rts     pc
+       1126 :                    getchar_empty:
+       1126 : 106427 000000              mtps    #PSW_PRI0       ; Enable interrupt
+       1132 : 012602                     mov     (sp)+, r2
+       1134 : 000241                     clc
+       1136 : 000207                     rts     pc
+       1140 :
+       1140 :                    ;;; Put newline
+       1140 :                    newline:
+       1140 : 010046                     mov     r0, -(sp)
+       1142 : 112700 000015              movb    #15, r0
+       1146 : 004767 000020              jsr     pc, putchar
+       1152 : 112700 000012              movb    #12, r0
+       1156 : 004767 000010              jsr     pc, putchar
+       1162 : 012600                     mov     (sp)+, r0
+       1164 : 000207                     rts     pc
+       1166 :
+       1166 :                    ;;; Put space
+       1166 :                    ;;; @clobber R0
+       1166 :                    putspace:
+       1166 : 112700 000040              movb    #' , r0
+       1172 :                    ;;; Put character
+       1172 :                    ;;; @param R0 character
+       1172 :                    putchar:
+       1172 : 010246                     mov     r2, -(sp)
+       1174 : 012702 004200              mov     #tx_queue, r2
+       1200 :                    putchar_retry:
+       1200 : 106427 000340              mtps    #PSW_PRI7       ; Disable interrupt
+       1204 : 004767 000646              jsr     pc, queue_add
+       1210 : 103403                     bcs     putchar_added
+       1212 : 106427 000000              mtps    #PSW_PRI0       ; Enable interrupt while the queue is full
+       1216 : 000770                     br      putchar_retry
+       1220 :                    putchar_added:
+       1220 : 112737 000100              movb    #XCSR_IE_bm, @#DL11_XCSR ; Enable Tx interrupt
+       1224 : 177564
+       1226 : 106427 000000              mtps    #PSW_PRI0       ; Enable interrupt
+       1232 : 012602                     mov     (sp)+, r2
+       1234 : 000207                     rts     pc
+       1236 :
+       1236 :                            include "fmandel_ffp.inc"
+(1)    1236 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    1236 :
+(1)    1236 :                    ;;; samples/arith/fmandel.c in single precision by calls to our own
+(1)    1236 :                    ;;; fast floating point firmware (ffp.asm), in the order of
+(1)    1236 :                    ;;; ../mc68000's calls to MC68343 FFP: 2*A*B is A*B added to itself.
+(1)    1236 :                    ;;; Each float is two words, the high word first; A*A and then T stay in
+(1)    1236 :                    ;;; R4:R5, which the firmware keeps. A NUL from the console halts to
+(1)    1236 :                    ;;; system.
+(1)    1236 :
+(1)    1236 :                    ;;; 32-bit float variables
+(1)    1236 :                    vCA:    .blkw   2
+(1)    1242 :                    vCB:    .blkw   2
+(1)    1246 :                    vA:     .blkw   2
+(1)    1252 :                    vB:     .blkw   2
+(1)    1256 :                    ;;; 16-bit integer variables
+(1)    1256 :                    vY:     .blkw   1
+(1)    1260 :                    vX:     .blkw   1
+(1)    1262 :                    vI:     .blkw   1
+(1)    1264 :
+(1)    1264 :                    fmandel:
+(1)    1264 : 012767 177764              mov     #-12., vY       ; Y=-12
+       1270 : 177764
+(1)    1272 :                    fmandel_y:
+(1)    1272 : 012767 177717              mov     #-49., vX       ; X=-49
+       1276 : 177760
+(1)    1300 :                    fmandel_x:
+(1)    1300 : 016701 177754              mov     vX, r1
+(1)    1304 : 004737 020024              jsr     pc, @#ffpFlti
+(1)    1310 : 012702 036473              mov     #036473, r2
+(1)    1314 : 012703 114310              mov     #114310, r3     ; 0.0458
+(1)    1320 : 004737 020010              jsr     pc, @#ffpMul
+(1)    1324 : 010067 177706              mov     r0, vCA
+(1)    1330 : 010167 177704              mov     r1, vCA+2       ; CA=X*0.0458
+(1)    1334 : 010067 177706              mov     r0, vA
+(1)    1340 : 010167 177704              mov     r1, vA+2        ; A=CA
+(1)    1344 : 016701 177706              mov     vY, r1
+(1)    1350 : 004737 020024              jsr     pc, @#ffpFlti
+(1)    1354 : 012702 036652              mov     #036652, r2
+(1)    1360 : 012703 124353              mov     #124353, r3     ; 0.08333
+(1)    1364 : 004737 020010              jsr     pc, @#ffpMul
+(1)    1370 : 010067 177646              mov     r0, vCB
+(1)    1374 : 010167 177644              mov     r1, vCB+2       ; CB=Y*0.08333
+(1)    1400 : 010067 177646              mov     r0, vB
+(1)    1404 : 010167 177644              mov     r1, vB+2        ; B=CB
+(1)    1410 : 005067 177646              clr     vI              ; I=0
+(1)    1414 :                    fmandel_i:
+(1)    1414 : 016700 177626              mov     vA, r0
+(1)    1420 : 016701 177624              mov     vA+2, r1
+(1)    1424 : 010002                     mov     r0, r2
+(1)    1426 : 010103                     mov     r1, r3
+(1)    1430 : 004737 020010              jsr     pc, @#ffpMul
+(1)    1434 : 010004                     mov     r0, r4
+(1)    1436 : 010105                     mov     r1, r5          ; R4:R5=A*A
+(1)    1440 : 016700 177606              mov     vB, r0
+(1)    1444 : 016701 177604              mov     vB+2, r1
+(1)    1450 : 010002                     mov     r0, r2
+(1)    1452 : 010103                     mov     r1, r3
+(1)    1454 : 004737 020010              jsr     pc, @#ffpMul    ; B*B
+(1)    1460 : 010002                     mov     r0, r2
+(1)    1462 : 010103                     mov     r1, r3
+(1)    1464 : 010400                     mov     r4, r0
+(1)    1466 : 010501                     mov     r5, r1
+(1)    1470 : 004737 020004              jsr     pc, @#ffpSub    ; A*A-B*B
+(1)    1474 : 016702 177536              mov     vCA, r2
+(1)    1500 : 016703 177534              mov     vCA+2, r3
+(1)    1504 : 004737 020000              jsr     pc, @#ffpAdd
+(1)    1510 : 010004                     mov     r0, r4
+(1)    1512 : 010105                     mov     r1, r5          ; R4:R5=T=A*A-B*B+CA
+(1)    1514 : 016700 177526              mov     vA, r0
+(1)    1520 : 016701 177524              mov     vA+2, r1
+(1)    1524 : 016702 177522              mov     vB, r2
+(1)    1530 : 016703 177520              mov     vB+2, r3
+(1)    1534 : 004737 020010              jsr     pc, @#ffpMul    ; A*B
+(1)    1540 : 010002                     mov     r0, r2
+(1)    1542 : 010103                     mov     r1, r3
+(1)    1544 : 004737 020000              jsr     pc, @#ffpAdd    ; 2*A*B
+(1)    1550 : 016702 177466              mov     vCB, r2
+(1)    1554 : 016703 177464              mov     vCB+2, r3
+(1)    1560 : 004737 020000              jsr     pc, @#ffpAdd
+(1)    1564 : 010067 177462              mov     r0, vB
+(1)    1570 : 010167 177460              mov     r1, vB+2        ; B=2*A*B+CB
+(1)    1574 : 010467 177446              mov     r4, vA
+(1)    1600 : 010567 177444              mov     r5, vA+2        ; A=T
+(1)    1604 : 010400                     mov     r4, r0
+(1)    1606 : 010501                     mov     r5, r1
+(1)    1610 : 010402                     mov     r4, r2
+(1)    1612 : 010503                     mov     r5, r3
+(1)    1614 : 004737 020010              jsr     pc, @#ffpMul
+(1)    1620 : 010004                     mov     r0, r4
+(1)    1622 : 010105                     mov     r1, r5          ; R4:R5=A*A
+(1)    1624 : 016700 177422              mov     vB, r0
+(1)    1630 : 016701 177420              mov     vB+2, r1
+(1)    1634 : 010002                     mov     r0, r2
+(1)    1636 : 010103                     mov     r1, r3
+(1)    1640 : 004737 020010              jsr     pc, @#ffpMul    ; B*B
+(1)    1644 : 010402                     mov     r4, r2
+(1)    1646 : 010503                     mov     r5, r3
+(1)    1650 : 004737 020000              jsr     pc, @#ffpAdd    ; A*A+B*B
+(1)    1654 : 012702 040200              mov     #040200, r2
+(1)    1660 : 005003                     clr     r3              ; 4.0
+(1)    1662 : 004737 020020              jsr     pc, @#ffpCmp
+(1)    1666 : 003013                     bgt     fmandel_print_i ; if A*A+B*B>4
+(1)    1670 : 005267 177366              inc     vI              ; I+=1
+(1)    1674 : 026727 177362              cmp     vI, #16.
+       1700 : 000020
+(1)    1702 : 103002                     bhis    fmandel_print_space
+(1)    1704 : 000167 177504              jmp     fmandel_i       ; if I<16
+(1)    1710 :                    fmandel_print_space:
+(1)    1710 : 112700 000040              movb    #' , r0
+(1)    1714 : 000404                     br      fmandel_print_char
+(1)    1716 :                    fmandel_print_i:
+(1)    1716 : 016701 177340              mov     vI, r1
+(1)    1722 : 116100 002014              movb    fmandel_table(r1), r0
+(1)    1726 :                    fmandel_print_char:
+(1)    1726 : 004767 177240              jsr     pc, putchar
+(1)    1732 : 004767 177136              jsr     pc, getchar
+(1)    1736 : 103003                     bcc     fmandel_next_x  ; no input
+(1)    1740 : 105700                     tstb    r0
+(1)    1742 : 001001                     bne     fmandel_next_x
+(1)    1744 : 000003                     bpt                     ; halt to system
+(1)    1746 :                    fmandel_next_x:
+(1)    1746 : 005267 177306              inc     vX              ; X+=1
+(1)    1752 : 026727 177302              cmp     vX, #30.
+       1756 : 000036
+(1)    1760 : 001402                     beq     fmandel_next_y
+(1)    1762 : 000167 177312              jmp     fmandel_x       ; if X<30
+(1)    1766 :                    fmandel_next_y:
+(1)    1766 : 004767 177146              jsr     pc, newline
+(1)    1772 : 005267 177260              inc     vY              ; Y+=1
+(1)    1776 : 026727 177254              cmp     vY, #13.
+       2002 : 000015
+(1)    2004 : 001402                     beq     fmandel_end
+(1)    2006 : 000167 177260              jmp     fmandel_y       ; if Y<13
+(1)    2012 :                    fmandel_end:
+(1)    2012 : 000207                     rts     pc
+(1)    2014 :
+(1)    2014 :                    fmandel_table:
+(1)    2014 : 030460 031462              .ascii  "0123456789ABCDEF"
+       2020 : 032464 033466
+       2024 : 034470 041101
+       2030 : 042103 043105
+       2034 :                            include "ffp_entry.inc" ; ffp.asm, loaded apart
+(1)    2034 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    2034 :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(1)    2034 :                    ;;; through its jump table at FFP, 4 bytes a slot. A float is two words,
+(1)    2034 :                    ;;; the high word first; A and the result are R0:R1, B R2:R3, an integer
+(1)    2034 :                    ;;; R1 and a long R0:R1; see ffp.asm.
+(1)    2034 : =20000             FFP     =       20000
+(1)    2034 : =20000             ffpAdd  =       FFP+0           ; A=A+B
+(1)    2034 : =20004             ffpSub  =       FFP+4           ; A=A-B
+(1)    2034 : =20010             ffpMul  =       FFP+10          ; A=A*B
+(1)    2034 : =20014             ffpDiv  =       FFP+14          ; A=A/B
+(1)    2034 : =20020             ffpCmp  =       FFP+20          ; N,Z=TST of the sign of A-B
+(1)    2034 : =20024             ffpFlti =       FFP+24          ; A=float(R1)
+(1)    2034 : =20030             ffpFltl =       FFP+30          ; A=float(R0:R1)
+(1)    2034 : =20034             ffpFixi =       FFP+34          ; R1=int(A)
+(1)    2034 : =20040             ffpFixl =       FFP+40          ; R0:R1=int(A)
+       2034 :                            include "queue.inc"
+(1)    2034 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    2034 :                    ;;; [queue] queue structure
+(1)    2034 : =0                 queue_len       =       0       ; queue length
+(1)    2034 : =2                 queue_size      =       2       ; buffer size
+(1)    2034 : =4                 queue_put       =       4       ; queue put index
+(1)    2034 : =6                 queue_get       =       6       ; queue get index
+(1)    2034 : =10                queue_buf       =       10      ; buffer start offset
+(1)    2034 :
+(1)    2034 :                    ;;; [queue] Initialize queue
+(1)    2034 :                    ;;; @param R2 queue work space pointer
+(1)    2034 :                    ;;; @param R0 queue work space size
+(1)    2034 :                    ;;; @clobber R0 R2
+(1)    2034 :                    queue_init:
+(1)    2034 : 005022                     clr     (r2)+           ; clear queue_len
+(1)    2036 : 162700 000010              sub     #queue_buf, r0
+(1)    2042 : 010022                     mov     r0, (r2)+       ; set queue_size
+(1)    2044 : 005022                     clr     (r2)+           ; clear queue_put
+(1)    2046 : 005022                     clr     (r2)+           ; clear queue_get
+(1)    2050 :                    queue_init_loop:
+(1)    2050 : 105022                     clrb    (r2)+
+(1)    2052 : 077002                     sob     r0, queue_init_loop
+(1)    2054 : 000207                     rts     pc
+(1)    2056 :
+(1)    2056 :                    ;;; [queue] Add an element to queue
+(1)    2056 :                    ;;; @param R2 queue work space pointer
+(1)    2056 :                    ;;; @param R0 an element
+(1)    2056 :                    ;;; @return PSW.C 0 if queue is full
+(1)    2056 :                    queue_add:
+(1)    2056 : 021262 000002              cmp     (r2), queue_size(r2) ; check queue_len
+(1)    2062 : 103402                     blo     queue_add_element
+(1)    2064 : 000241                     clc                     ; queue is full
+(1)    2066 : 000207                     rts     pc
+(1)    2070 :                    queue_add_element:
+(1)    2070 : 010146                     mov     r1, -(sp)
+(1)    2072 : 010201                     mov     r2, r1
+(1)    2074 : 066201 000004              add     queue_put(r2), r1
+(1)    2100 : 110061 000010              movb    r0, queue_buf(r1)
+(1)    2104 : 012601                     mov     (sp)+, r1
+(1)    2106 : 005212                     inc     (r2)            ; update queue_len
+(1)    2110 : 005262 000004              inc     queue_put(r2)
+(1)    2114 : 026262 000004              cmp     queue_put(r2), queue_size(r2)
+       2120 : 000002
+(1)    2122 : 103402                     blo     queue_add_return
+(1)    2124 : 005062 000004              clr     queue_put(r2)
+(1)    2130 :                    queue_add_return:
+(1)    2130 : 000261                     sec
+(1)    2132 : 000207                     rts     pc
+(1)    2134 :
+(1)    2134 :                    ;;; [queue] Remove an element from queue
+(1)    2134 :                    ;;; @param R2 queue work space pointer
+(1)    2134 :                    ;;; @return R0 an element
+(1)    2134 :                    ;;; @return PSW.C 0 if queue is empty
+(1)    2134 :                    queue_remove:
+(1)    2134 : 005712                     tst     (r2)            ; check queue_len
+(1)    2136 : 001002                     bne     queue_remove_element
+(1)    2140 : 000241                     clc                     ; queue is empty
+(1)    2142 : 000207                     rts     pc
+(1)    2144 :                    queue_remove_element:
+(1)    2144 : 010146                     mov     r1, -(sp)
+(1)    2146 : 010201                     mov     r2, r1
+(1)    2150 : 066201 000006              add     queue_get(r2), r1
+(1)    2154 : 005000                     clr     r0
+(1)    2156 : 156100 000010              bisb    queue_buf(r1), r0 ; without sign extension
+(1)    2162 : 012601                     mov     (sp)+, r1
+(1)    2164 : 005312                     dec     (r2)            ; update queue_len
+(1)    2166 : 005262 000006              inc     queue_get(r2)
+(1)    2172 : 026262 000006              cmp     queue_get(r2), queue_size(r2)
+       2176 : 000002
+(1)    2200 : 103402                     blo     queue_remove_return
+(1)    2202 : 005062 000006              clr     queue_get(r2)
+(1)    2206 :                    queue_remove_return:
+(1)    2206 : 000261                     sec
+(1)    2210 : 000207                     rts     pc
+       2212 :                            include "queue_wait.inc"
+(1)    2212 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    2212 :                    ;;; [queue] Wait until queue is empty
+(1)    2212 :                    ;;; @param R2 queue work space pointer
+(1)    2212 :                    queue_wait_empty:
+(1)    2212 : 005712                     tst     (r2)            ; check queue_len
+(1)    2214 : 001376                     bne     queue_wait_empty
+(1)    2216 : 000207                     rts     pc
+       2220 :
+       2220 :                    isr_rx:
+       2220 : 010046                     mov     r0, -(sp)
+       2222 : 010246                     mov     r2, -(sp)
+       2224 : 113700 177562              movb    @#DL11_RBUF, r0
+       2230 : 012702 004000              mov     #rx_queue, r2
+       2234 : 004767 177616              jsr     pc, queue_add
+       2240 : 012602                     mov     (sp)+, r2
+       2242 : 012600                     mov     (sp)+, r0
+       2244 : 000002                     rti
+       2246 :
+       2246 :                    isr_tx:
+       2246 : 010046                     mov     r0, -(sp)
+       2250 : 010246                     mov     r2, -(sp)
+       2252 : 012702 004200              mov     #tx_queue, r2
+       2256 : 004767 177652              jsr     pc, queue_remove
+       2262 : 103005                     bcc     isr_tx_empty
+       2264 : 110037 177566              movb    r0, @#DL11_XBUF
+       2270 :                    isr_tx_exit:
+       2270 : 012602                     mov     (sp)+, r2
+       2272 : 012600                     mov     (sp)+, r0
+       2274 : 000002                     rti
+       2276 :                    isr_tx_empty:
+       2276 : 105037 177564              clrb    @#DL11_XCSR     ; Disable Tx interrupt
+       2302 : 000772                     br      isr_tx_exit

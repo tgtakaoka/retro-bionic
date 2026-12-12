@@ -47,3 +47,48 @@ seen in the period it falls in with the address still on DAL, and a read's
 lookup rides the period that brings #CAS. **[bench]**
 
 - The PS after power-up, as `MFPS` reads it.
+
+## Our own fast floating point **[code]**
+
+`samples/pdp11/ffp.asm` is our own single precision for fmandel, in the
+spirit of MC68343 FFP, to the same spec as the 8086's
+`samples/i8086/ffp.asm`, in base PDP-11 code:
+
+- Floats keep the IEEE single layout, but mantissas truncate, a biased
+  exponent of 0 is zero, a zero result is +0, overflow clamps to
+  077577 177777 with the sign and underflow gives +0, so no result has
+  exponent 377. There are no NaNs, infinities or flags.
+- A float is two words, the high word first, in memory as FP11 keeps
+  its F format and in registers as EIS keeps a long: A and the result
+  are R0:R1, B is R2:R3, an integer R1 and a long R0:R1. The entries
+  may change R2 and R3 (FIXI R0 too) and keep R4 and R5; FCMP keeps
+  every register and sets N and Z as `TST` would for the sign of A-B,
+  V and C clear, so the signed branches follow.
+- The DCT11 has no MUL, DIV or ASH. FMUL takes the top 16 bits of each
+  24-bit mantissa and the low 8, and drops the low by low product, by
+  shift and add: the multiplier's bits leave its word from the low end
+  into C, a set bit adds the multiplicand to the high word, and the
+  high word and the multiplier's word rotate right together, so the
+  high word ends as the product truncated and the low bits land in the
+  multiplier's word. A1*B over B's 24 bits and A0*B1 over A0's 8 are
+  32 steps, a square 24. A step is `BCC`, `ADD`, `ROR`, `ROR`, 14
+  microcycles on average, unrolled.
+- A table of quarter squares would not pay: register operations take 4
+  microcycles and an indexed fetch 9, so an 8-by-8 product from the
+  table costs about 48, and a 16-by-16 one, four of them and their
+  sums, as much as its 16 shift-and-add steps.
+- FADD aligns a byte at a time and then a bit, through a jump into an
+  unrolled chain of shifts; a difference keeps a guard byte for what B
+  loses to its alignment. FSUB flips B's sign. FDIV finds its 24-bit
+  quotient one bit a step.
+- The jump table at 20000 has 4-byte slots, each a `JMP @#`, in
+  `samples/pdp11/ffp_entry.inc`'s order: FADD, FSUB, FMUL, FDIV, FCMP,
+  FLTI, FLTL, FIXI and FIXL.
+- Checked in a host emulation with the T-11 User's Guide's instruction
+  times: every entry agrees bit for bit with the model of the spec on
+  random operand pairs and edge cases, and fmandel_ffp's frame is
+  golden. fmandel never calls FDIV, FIXI, FIXL or FLTL, so only the
+  host checks those.
+- The DCT11 draws a frame in 39.8 s. The host emulation, its
+  microcycles scaled by the integer mandelbrot's 22.2 s, predicted 40
+  to 41 s. **[bench]**
