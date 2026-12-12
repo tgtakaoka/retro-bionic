@@ -80,6 +80,17 @@ patched/clock2_dw.asm: $(L1MD)/clock2_dw.asm $(PORTDIR)/modules/clock2_dw.patch
 $(MODDIR)/clock2_dw: patched/clock2_dw.asm | $(MODDIR)
 	$(AS) $(AFLAGS) $< $(ASOUT)$@
 
+# krn with modules/fnproc.patch: the RTI frame into a signal intercept
+# carries E and F in native mode. A copy of the kernel's sources beside
+# it finds the patched one first.
+patched/kernel/krn.asm: $(L1MD)/kernel/krn.asm $(PORTDIR)/modules/fnproc.patch
+	rm -rf patched/kernel
+	mkdir -p patched
+	cp -r $(L1MD)/kernel patched/kernel
+	patch -s patched/kernel/fnproc.asm < $(PORTDIR)/modules/fnproc.patch
+$(MODDIR)/krn: patched/kernel/krn.asm | $(MODDIR)
+	$(AS) $(AFLAGS) $< $(ASOUT)$@
+
 # The kernel track, 18 sectors: the modules for Krn.Start ($E000) in
 # the first 17, REL with the hardware vectors for $FF00 in the last, as
 # the bootstrap loads them.
