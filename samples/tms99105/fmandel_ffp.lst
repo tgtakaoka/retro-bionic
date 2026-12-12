@@ -1,0 +1,466 @@
+          0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    *** samples/arith/fmandel.c in float, by calls to our own fast floating
+          0 :                    *** point for the TMS99105, ffp.hex, which L loads off the SD card.
+          0 :                            include "tms99105.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            *** TMS99105
+(1)       0 :                            include "../tms9900/tms9900.inc"
+(2)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                            *** TMS9900
+(2)       0 :                            cpu     tms9900
+(2)       0 :                            *** Status Register
+(2)       0 : =8000              ST_LGT:         equ     ?1000000000000000 ; Logical Greater Than
+(2)       0 : =4000              ST_AGT:         equ     ?0100000000000000 ; Arithmetic Greater Than
+(2)       0 : =2000              ST_EQ:          equ     ?0010000000000000 ; Equal
+(2)       0 : =1000              ST_C:           equ     ?0001000000000000 ; Carry
+(2)       0 : =800               ST_OV:          equ     ?0000100000000000 ; Overflow
+(2)       0 : =400               ST_OP:          equ     ?0000010000000000 ; Parity
+(2)       0 : =200               ST_X:           equ     ?0000001000000000 ; XOP
+(2)       0 : =F                 ST_INT_gm:      equ     ?0000000000001111 ; Interrupt mask
+(2)       0 :                            *** Vector
+(2)       0 : =0                 VEC_RESET:      equ     >0000   ; Reset
+(2)       0 : =4                 VEC_INT1:       equ     >0004   ; INT1
+(2)       0 : =10                VEC_INT4:       equ     >0010   ; INT4
+(2)       0 : =40                VEC_XOP0:       equ     >0040   ; XOP 0
+(2)       0 : =44                VEC_XOP1:       equ     >0044   ; XOP 1
+(2)       0 : =48                VEC_XOP2:       equ     >0048   ; XOP 2
+(2)       0 : =4C                VEC_XOP3:       equ     >004C   ; XOP 3
+(2)       0 : =50                VEC_XOP4:       equ     >0050   ; XOP 4
+(2)       0 : =54                VEC_XOP5:       equ     >0054   ; XOP 5
+(2)       0 : =58                VEC_XOP6:       equ     >0058   ; XOP 6
+(2)       0 : =5C                VEC_XOP7:       equ     >005C   ; XOP 7
+(2)       0 : =60                VEC_XOP8:       equ     >0060   ; XOP 8
+(2)       0 : =64                VEC_XOP9:       equ     >0064   ; XOP 9
+(2)       0 : =68                VEC_XOP10:      equ     >0068   ; XOP 10
+(2)       0 : =6C                VEC_XOP11:      equ     >006C   ; XOP 11
+(2)       0 : =70                VEC_XOP12:      equ     >0070   ; XOP 12
+(2)       0 : =74                VEC_XOP13:      equ     >0074   ; XOP 13
+(2)       0 : =78                VEC_XOP14:      equ     >0078   ; XOP 14
+(2)       0 : =7C                VEC_XOP15:      equ     >007C   ; XOP 15
+(1)       0 :                            cpu     tms99105
+(1)       0 :                            *** Status Register
+(1)       0 : =800               ST_AF:          equ     ST_OV             ; Arithmetic fault
+(1)       0 : =100               ST_PRV:         equ     ?0000000100000000 ; Privileged mode
+(1)       0 : =80                ST_MAP:         equ     ?0000000010000000 ; Map select
+(1)       0 : =20                ST_AFIE:        equ     ?0000000000100000 ; Arithmetic fault interrupt enable
+(1)       0 : =10                ST_EM:          equ     ?0000000000010000 ; XOP emulate enable
+(1)       0 :                            *** Vector
+(1)       0 : =8                 VEC_INT2:       equ     >0008   ; INT2
+(1)       0 : =C                 VEC_INT3:       equ     >000C   ; INT3
+(1)       0 : =14                VEC_INT5:       equ     >0014   ; INT5
+(1)       0 : =18                VEC_INT6:       equ     >0018   ; INT6
+(1)       0 : =1C                VEC_INT7:       equ     >001C   ; INT7
+(1)       0 : =20                VEC_INT8:       equ     >0020   ; INT8
+(1)       0 : =24                VEC_INT9:       equ     >0024   ; INT9
+(1)       0 : =28                VEC_INT10:      equ     >0028   ; INT10
+(1)       0 : =2C                VEC_INT11:      equ     >002C   ; INT11
+(1)       0 : =30                VEC_INT12:      equ     >0030   ; INT12
+(1)       0 : =34                VEC_INT13:      equ     >0034   ; INT13
+(1)       0 : =38                VEC_INT14:      equ     >0038   ; INT14
+(1)       0 : =3C                VEC_INT15:      equ     >003C   ; INT15
+          0 :                            include "../tms9900/ffp_entry.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    *** The entry points of our own fast floating point, ffp.asm, through
+(1)       0 :                    *** its jump table at FFP, called by BL. A and the result are in R0:R1,
+(1)       0 :                    *** B in R2:R3, a float's high word in R0 or R2. Each entry may change
+(1)       0 :                    *** R0-R8, keeps R9-R15 but R11, the link; FCMP keeps every register.
+(1)       0 : =3000              FFP:    equ     >3000
+(1)       0 : =3000              FADD:   equ     FFP+0*4         R0:R1=R0:R1+R2:R3
+(1)       0 : =3004              FSUB:   equ     FFP+1*4         R0:R1=R0:R1-R2:R3
+(1)       0 : =3008              FMUL:   equ     FFP+2*4         R0:R1=R0:R1*R2:R3
+(1)       0 : =300C              FDIV:   equ     FFP+3*4         R0:R1=R0:R1/R2:R3
+(1)       0 : =3010              FCMP:   equ     FFP+4*4         ST=R0:R1 compared with R2:R3
+(1)       0 : =3014              FLTI:   equ     FFP+5*4         R0:R1=float(R1)
+(1)       0 : =3018              FLTL:   equ     FFP+6*4         R0:R1=float(R0:R1)
+(1)       0 : =301C              FIXI:   equ     FFP+7*4         R1=int(R0:R1)
+(1)       0 : =3020              FIXL:   equ     FFP+8*4         R0:R1=long(R0:R1)
+          0 :
+          0 :                            *** MC6850 Asynchronous Communication Interface Adapter
+          0 : =80                ACIA:   equ     >0080
+          0 :                            include "../tms9900/mc6850.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            *** MC6850
+(1)       0 :                            *** Asynchronous Communication Interface Adapter
+(1)       0 : =80                ACIA_control:   equ     ACIA+0
+(1)       0 : =80                ACIA_status:    equ     ACIA+0
+(1)       0 : =82                ACIA_data:      equ     ACIA+2
+(1)       0 : =84                ACIA_intr:      equ     ACIA+4
+(1)       0 :                            **  Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm:         equ     ?11             Group mask
+(1)       0 : =0                 CDS_DIV1_gc:    equ     ?00000000       /1
+(1)       0 : =0                 CDS_DIV16_gc:   equ     ?00000001       /16
+(1)       0 : =0                 CDS_DIV64_gc:   equ     ?00000010       /64
+(1)       0 : =3                 CDS_RESET_gc:   equ     ?00000011       Master Reset
+(1)       0 :                            **  Word Select Bits
+(1)       0 : =1C                WSB_gm:         equ     ?00011100       Group mask
+(1)       0 : =0                 WSB_7E2_gc:     equ     ?00000000       7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc:     equ     ?00000100       7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc:     equ     ?00001000       7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc:     equ     ?00001100       7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc:     equ     ?00010000       8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc:     equ     ?00010100       8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc:     equ     ?00011000       8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc:     equ     ?00011100       8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            **  Transmit Control Bits
+(1)       0 : =60                TCB_gm:         equ     ?01100000       Group mask
+(1)       0 : =0                 TCB_DI_gc:      equ     ?00000000       RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc:      equ     ?00100000       RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc:     equ     ?01000000       RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc:   equ     ?01100000       RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                            *                               Transmit Break Level
+(1)       0 : =80                RIEB_bm:        equ     ?10000000       Receive Interrupt Enable Bit mask
+(1)       0 :                            *** Status register
+(1)       0 : =1                 RDRF_bm:        equ     ?00000001       Receive Data Register Full
+(1)       0 : =2                 TDRE_bm:        equ     ?00000010       Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm:        equ     ?00000100       Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm:        equ     ?00001000       Clear To Send Flag
+(1)       0 : =10                FERR_bm:        equ     ?00010000       Frame Error Flag
+(1)       0 : =20                OVRN_bm:        equ     ?00100000       Receiver Overrun Flag
+(1)       0 : =40                PERR_bm:        equ     ?01000000       Parity Error Flag
+(1)       0 : =80                IRQF_bm:        equ     ?10000000       Interrupt Request Flag
+          0 :
+          0 :                            org     VEC_RESET
+          0 : 0100                       data    workspace
+          2 : 0200                       data    initialize
+          4 :
+         3C :                            org     VEC_INT15
+         3C : 0120                       data    workspace_int15
+         3E : 0478                       data    int15_isr
+         40 :
+         7C :                            org     VEC_XOP15
+         7C : 007C                       data    VEC_XOP15       for halt to system
+         7E : 007C                       data    VEC_XOP15
+         80 :
+         80 :                    hibyte: function v,(v)*256      Hi byte constant
+         80 :
+        100 :                            org     >0100
+        100 :                    workspace:
+        100 :                            bss     2*16            R0-R15
+        120 :                    workspace_int15:
+        120 :                            bss     2*16            R0-R15
+        140 :
+        140 :                            * R10 is the stack pointer; BLSK pushes the return address
+        140 :                            * and BIND *R10+ returns.  Leaf routines use BL and RT.
+       2000 :                            org     >2000
+       2000 : =2000              stack:          equ     $
+       2000 : =80                rx_queue_size:  equ     128
+       2000 :                    rx_queue:       bss     rx_queue_size
+       2080 : =80                tx_queue_size:  equ     128
+       2080 :                    tx_queue:       bss     tx_queue_size
+       2100 :
+        200 :                            org     >0200
+        200 :                    initialize:
+        200 : 020A 2000                  li      R10, stack
+        204 : 0209 2000                  li      R9, rx_queue
+        208 : 0200 0080                  li      R0, rx_queue_size
+        20C : 06A0 0404                  bl      @queue_init
+        210 : 0209 2080                  li      R9, tx_queue
+        214 : 0200 0080                  li      R0, tx_queue_size
+        218 : 06A0 0404                  bl      @queue_init
+        21C :                            * Initialize ACIA
+        21C : 0200 0300                  li      R0, hibyte(CDS_RESET_gc)
+        220 : D800 0080                  movb    R0, @ACIA_control       Master reset
+        224 : 0200 9400                  li      R0, hibyte(WSB_8N1_gc++RIEB_bm)
+        228 : D800 0080                  movb    R0, @ACIA_control       8 bits + No Parity + 1 Stop Bits
+        22C : 0200 3C00                  li      R0, hibyte(VEC_INT15)
+        230 : D800 0084                  movb    R0, @ACIA_intr          set INT15 name for MC6850 emulator
+        234 :
+        234 :                    loop:
+        234 : 00BA 0294                  blsk    R10, fmandel
+        238 : 00BA 025E                  blsk    R10, newline
+        23C : 0209 2080                  li      R9, tx_queue
+        240 : 06A0 0472                  bl      @queue_wait_empty
+        244 : 10F7                       jmp     loop
+        246 :
+        246 :                            *** Get character
+        246 :                            *** @return R0
+        246 :                            *** @return ST.C 0 if no character
+        246 :                            *** @clobber R9
+        246 :                    getchar:
+        246 : 064A                       dect    R10
+        248 : C681                       mov     R1, *R10        Push R1
+        24A : 0300 0000                  limi    0               Disable interrupt
+        24E : 0209 2000                  li      R9, rx_queue
+        252 : 06A0 0448                  bl      @queue_remove
+        256 : 0300 000F                  limi    15              Enable interrupt
+        25A : C07A                       mov     *R10+, R1       Pop R1
+        25C : 017A                       bind    *R10+           Pop return address
+        25E :
+        25E :                    newline:
+        25E : 0200 0D00                  li      R0, hibyte(>0D)
+        262 : 00BA 0274                  blsk    R10, putchar
+        266 : 0200 0A00                  li      R0, hibyte(>0A)
+        26A : 00BA 0274                  blsk    R10, putchar
+        26E : 017A                       bind    *R10+           Pop return address
+        270 :
+        270 :                            *** Queue R0 high byte for the Tx interrupt
+        270 :                            *** @clobber R9
+        270 :                    putspace:
+        270 : 0200 2000                  li      R0, hibyte(' ')
+        274 :                    putchar:
+        274 : 064A                       dect    R10
+        276 : C681                       mov     R1, *R10        Push R1
+        278 : 0300 0000                  limi    0               Disable interrupt
+        27C : 0209 2080                  li      R9, tx_queue
+        280 : 06A0 041A                  bl      @queue_add
+        284 : 0300 000F                  limi    15              Enable interrupt
+        288 : 0201 2000                  li      R1, hibyte(TCB_EI_gc)
+        28C : F801 0080                  socb    R1, @ACIA_control       Enable Tx interrupt
+        290 : C07A                       mov     *R10+, R1       Pop R1
+        292 : 017A                       bind    *R10+           Pop return address
+        294 :
+        294 :                            include "fmandel_ffp.inc"
+(1)     294 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)     294 :                    *** samples/arith/fmandel.c in float, by calls to our own fast floating
+(1)     294 :                    *** point for the TMS99105, ffp.inc, through the jump table of
+(1)     294 :                    *** ../tms9900/ffp_entry.inc, by BL, which costs less than BLSK. The
+(1)     294 :                    *** calls keep R12-R15: A is in R12:R13 and B in R14:R15.
+(1)     294 :
+(1)     294 :                    *** Print one 79x25 frame of the Mandelbrot set in float: each point is
+(1)     294 :                    *** its escape iteration in hex, or a space if it does not escape in 16.
+(1)     294 :                    *** Halts to system when NUL is received.
+(1)     294 :                    fmandel:
+(1)     294 : 0200 FFF4                  li      R0, -12
+(1)     298 : C800 03FE                  mov     R0, @vY         Y=-12
+(1)     29C :                    fmandel_y:
+(1)     29C : 0200 FFCF                  li      R0, -49
+(1)     2A0 : C800 0400                  mov     R0, @vX         X=-49
+(1)     2A4 :                    fmandel_x:
+(1)     2A4 : C060 0400                  mov     @vX, R1
+(1)     2A8 : 06A0 3014                  bl      @FLTI
+(1)     2AC : 0202 3D3B                  li      R2, kCA_hi
+(1)     2B0 : 0203 98C8                  li      R3, kCA_lo
+(1)     2B4 : 06A0 3008                  bl      @FMUL
+(1)     2B8 : C800 03F2                  mov     R0, @vCA
+(1)     2BC : C801 03F4                  mov     R1, @vCA+2      CA=X*0.0458
+(1)     2C0 : C300                       mov     R0, R12
+(1)     2C2 : C341                       mov     R1, R13         A=CA
+(1)     2C4 : C060 03FE                  mov     @vY, R1
+(1)     2C8 : 06A0 3014                  bl      @FLTI
+(1)     2CC : 0202 3DAA                  li      R2, kCB_hi
+(1)     2D0 : 0203 A8EB                  li      R3, kCB_lo
+(1)     2D4 : 06A0 3008                  bl      @FMUL
+(1)     2D8 : C800 03F6                  mov     R0, @vCB
+(1)     2DC : C801 03F8                  mov     R1, @vCB+2      CB=Y*0.08333
+(1)     2E0 : C380                       mov     R0, R14
+(1)     2E2 : C3C1                       mov     R1, R15         B=CB
+(1)     2E4 : 04E0 0402                  clr     @vI             I=0
+(1)     2E8 :                    fmandel_i:
+(1)     2E8 : C00E                       mov     R14, R0
+(1)     2EA : C04F                       mov     R15, R1
+(1)     2EC : C08E                       mov     R14, R2
+(1)     2EE : C0CF                       mov     R15, R3
+(1)     2F0 : 06A0 3008                  bl      @FMUL
+(1)     2F4 : C800 03FA                  mov     R0, @vT
+(1)     2F8 : C801 03FC                  mov     R1, @vT+2       T=B*B
+(1)     2FC : C00C                       mov     R12, R0
+(1)     2FE : C04D                       mov     R13, R1
+(1)     300 : C08C                       mov     R12, R2
+(1)     302 : C0CD                       mov     R13, R3
+(1)     304 : 06A0 3008                  bl      @FMUL           A*A
+(1)     308 : C0A0 03FA                  mov     @vT, R2
+(1)     30C : C0E0 03FC                  mov     @vT+2, R3
+(1)     310 : 06A0 3004                  bl      @FSUB           A*A-B*B
+(1)     314 : C0A0 03F2                  mov     @vCA, R2
+(1)     318 : C0E0 03F4                  mov     @vCA+2, R3
+(1)     31C : 06A0 3000                  bl      @FADD
+(1)     320 : C800 03FA                  mov     R0, @vT
+(1)     324 : C801 03FC                  mov     R1, @vT+2       T=A*A-B*B+CA
+(1)     328 : C00C                       mov     R12, R0
+(1)     32A : C04D                       mov     R13, R1
+(1)     32C : C08E                       mov     R14, R2
+(1)     32E : C0CF                       mov     R15, R3
+(1)     330 : 06A0 3008                  bl      @FMUL           A*B
+(1)     334 : C080                       mov     R0, R2
+(1)     336 : C0C1                       mov     R1, R3
+(1)     338 : 06A0 3000                  bl      @FADD           2*A*B
+(1)     33C : C0A0 03F6                  mov     @vCB, R2
+(1)     340 : C0E0 03F8                  mov     @vCB+2, R3
+(1)     344 : 06A0 3000                  bl      @FADD
+(1)     348 : C380                       mov     R0, R14
+(1)     34A : C3C1                       mov     R1, R15         B=2*A*B+CB
+(1)     34C : C320 03FA                  mov     @vT, R12
+(1)     350 : C360 03FC                  mov     @vT+2, R13      A=T
+(1)     354 : C080                       mov     R0, R2
+(1)     356 : C0C1                       mov     R1, R3
+(1)     358 : 06A0 3008                  bl      @FMUL
+(1)     35C : C800 03FA                  mov     R0, @vT
+(1)     360 : C801 03FC                  mov     R1, @vT+2       T=B*B
+(1)     364 : C00C                       mov     R12, R0
+(1)     366 : C04D                       mov     R13, R1
+(1)     368 : C08C                       mov     R12, R2
+(1)     36A : C0CD                       mov     R13, R3
+(1)     36C : 06A0 3008                  bl      @FMUL           A*A
+(1)     370 : C0A0 03FA                  mov     @vT, R2
+(1)     374 : C0E0 03FC                  mov     @vT+2, R3
+(1)     378 : 06A0 3000                  bl      @FADD           A*A+B*B
+(1)     37C : 0202 4080                  li      R2, k4_hi
+(1)     380 : 04C3                       clr     R3
+(1)     382 : 06A0 3010                  bl      @FCMP
+(1)     386 : 1514                       jgt     print_i         if A*A+B*B>4
+(1)     388 : 05A0 0402                  inc     @vI             I+=1
+(1)     38C : C020 0402                  mov     @vI, R0
+(1)     390 : 0280 0010                  ci      R0, 16
+(1)     394 : 1402                       jhe     print_space
+(1)     396 : 0460 02E8                  b       @fmandel_i      if I<16
+(1)     39A :                    print_space:
+(1)     39A : 0200 2000                  li      R0, hibyte(' ')
+(1)     39E : 100C                       jmp     print_char
+(1)     3A0 :                    print_table:
+(1)     3A0 : 3031                       data    '01'
+(1)     3A2 : 3233                       data    '23'
+(1)     3A4 : 3435                       data    '45'
+(1)     3A6 : 3637                       data    '67'
+(1)     3A8 : 3839                       data    '89'
+(1)     3AA : 4142                       data    'AB'
+(1)     3AC : 4344                       data    'CD'
+(1)     3AE : 4546                       data    'EF'
+(1)     3B0 :                    print_i:
+(1)     3B0 : C060 0402                  mov     @vI, R1
+(1)     3B4 : D021 03A0                  movb    @print_table(R1), R0
+(1)     3B8 :                    print_char:
+(1)     3B8 : 00BA 0274                  blsk    R10, putchar
+(1)     3BC :
+(1)     3BC : 00BA 0246                  blsk    R10, getchar
+(1)     3C0 : 1703                       jnc     next_x
+(1)     3C2 : E000                       soc     R0, R0          test R0
+(1)     3C4 : 1601                       jne     next_x
+(1)     3C6 : 2FCF                       xop     R15,15          halt to system
+(1)     3C8 :                    next_x:
+(1)     3C8 : 05A0 0400                  inc     @vX             X+=1
+(1)     3CC : C020 0400                  mov     @vX, R0
+(1)     3D0 : 0280 001E                  ci      R0, 30
+(1)     3D4 : 1302                       jeq     next_y
+(1)     3D6 : 0460 02A4                  b       @fmandel_x      if X<30
+(1)     3DA :                    next_y:
+(1)     3DA : 00BA 025E                  blsk    R10, newline
+(1)     3DE : 05A0 03FE                  inc     @vY             Y+=1
+(1)     3E2 : C020 03FE                  mov     @vY, R0
+(1)     3E6 : 0280 000D                  ci      R0, 13
+(1)     3EA : 1302                       jeq     fmandel_end
+(1)     3EC : 0460 029C                  b       @fmandel_y      if Y<13
+(1)     3F0 :                    fmandel_end:
+(1)     3F0 : 017A                       bind    *R10+           Pop return address
+(1)     3F2 :
+(1)     3F2 :                    *** 0.0458, 0.08333 and 4.0 in float
+(1)     3F2 : =3D3B              kCA_hi: equ     >3D3B
+(1)     3F2 : =98C8              kCA_lo: equ     >98C8
+(1)     3F2 : =3DAA              kCB_hi: equ     >3DAA
+(1)     3F2 : =A8EB              kCB_lo: equ     >A8EB
+(1)     3F2 : =4080              k4_hi:  equ     >4080
+(1)     3F2 :
+(1)     3F2 :                    *** Floats, then words
+(1)     3F2 :                    vCA:    bss     4
+(1)     3F6 :                    vCB:    bss     4
+(1)     3FA :                    vT:     bss     4
+(1)     3FE :                    vY:     bss     2
+(1)     400 :                    vX:     bss     2
+(1)     402 :                    vI:     bss     2
+        404 :                            include "../tms9900/queue.inc"
+(1)     404 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)     404 :                    *** [queue] queue structure
+(1)     404 : =0                 queue_len:      equ     0       ; queue length
+(1)     404 : =2                 queue_size:     equ     2       ; buffer size
+(1)     404 : =4                 queue_put:      equ     4       ; queue put index
+(1)     404 : =6                 queue_get:      equ     6       ; queue get index
+(1)     404 : =8                 queue_buf:      equ     8       ; buffer start offset
+(1)     404 :
+(1)     404 :                    *** [queue] Initialize queue
+(1)     404 :                    *** @param R9 queue work space pointer
+(1)     404 :                    *** @param R0 queue work space size
+(1)     404 :                    *** @clobber R0 R1 R9
+(1)     404 :                    queue_init:
+(1)     404 : 04F9                       clr     *R9+            clear queue_len
+(1)     406 : 0220 FFF8                  ai      R0, -queue_buf
+(1)     40A : CE40                       mov     R0, *R9+        set queue_size
+(1)     40C : 04F9                       clr     *R9+            clear queue_put
+(1)     40E : 04F9                       clr     *R9+            clear queue_get
+(1)     410 : 04C1                       clr     R1
+(1)     412 :                    queue_init_loop:
+(1)     412 : DE41                       movb    R1, *R9+
+(1)     414 : 0600                       dec     R0
+(1)     416 : 16FD                       jne     queue_init_loop
+(1)     418 : 045B                       rt
+(1)     41A :
+(1)     41A :                    *** [queue] Add an element to queue
+(1)     41A :                    *** @param R9 queue work space pointer
+(1)     41A :                    *** @param R0 an element in high byte
+(1)     41A :                    *** @return ST.C 0 if queue is full
+(1)     41A :                    *** @clobber R1
+(1)     41A :                    queue_add:
+(1)     41A : 8A59 0002                  c       *R9, @queue_size(R9)    check queue_len
+(1)     41E : 1A02                       jl      queue_add_element
+(1)     420 : 04C1                       clr     R1                      to clear ST.C
+(1)     422 : 1010                       jmp     queue_add_exit
+(1)     424 :                    queue_add_element:
+(1)     424 : C049                       mov     R9, R1
+(1)     426 : A069 0004                  a       @queue_put(R9), R1
+(1)     42A : D840 0008                  movb    R0, @queue_buf(R1)
+(1)     42E : 0599                       inc     *R9                     update queue_len
+(1)     430 : C069 0004                  mov     @queue_put(R9), R1
+(1)     434 : 0581                       inc     R1
+(1)     436 : 8A41 0002                  c       R1, @queue_size(R9)
+(1)     43A : 1101                       jlt     queue_add_return
+(1)     43C : 04C1                       clr     R1
+(1)     43E :                    queue_add_return:
+(1)     43E : CA41 0004                  mov     R1, @queue_put(R9)
+(1)     442 : 0701                       seto    R1                      to set ST.C
+(1)     444 :                    queue_add_exit:
+(1)     444 : 0911                       srl     R1, 1                   set/clear ST.C
+(1)     446 : 045B                       rt
+(1)     448 :
+(1)     448 :                    *** [queue] Remove an element from queue
+(1)     448 :                    *** @param R9 queue work space pointer
+(1)     448 :                    *** @return R0 an element in high byte
+(1)     448 :                    *** @return ST.C 0 if queue is empty
+(1)     448 :                    *** @clobber R1
+(1)     448 :                    queue_remove:
+(1)     448 : C059                       mov     *R9, R1                 check queue_len
+(1)     44A : 1311                       jeq     queue_remove_exit       to clear ST.C
+(1)     44C : C049                       mov     R9, R1
+(1)     44E : A069 0006                  a       @queue_get(R9), R1
+(1)     452 : 04C0                       clr     R0                      clear low byte
+(1)     454 : D021 0008                  movb    @queue_buf(R1), R0
+(1)     458 : 0619                       dec     *R9                     update queue_len
+(1)     45A : C069 0006                  mov     @queue_get(R9), R1
+(1)     45E : 0581                       inc     R1
+(1)     460 : 8A41 0002                  c       R1, @queue_size(R9)
+(1)     464 : 1101                       jlt     queue_remove_return
+(1)     466 : 04C1                       clr     R1
+(1)     468 :                    queue_remove_return:
+(1)     468 : CA41 0006                  mov     R1, @queue_get(R9)
+(1)     46C : 0701                       seto    R1                      to set ST.C
+(1)     46E :                    queue_remove_exit:
+(1)     46E : 0911                       srl     R1, 1                   set/clear ST.C
+(1)     470 : 045B                       rt
+        472 :                            include "../tms9900/queue_wait.inc"
+(1)     472 :                    *** [queue] Wait until queue is empty
+(1)     472 :                    *** @param R9 queue work space pointer
+(1)     472 :                    *** @clobber R0
+(1)     472 :                    queue_wait_empty:
+(1)     472 : C019                       mov     *R9, R0                 check queue_len
+(1)     474 : 16FE                       jne     queue_wait_empty
+(1)     476 : 045B                       rt
+        478 :
+        478 :                            *** ACIA interrupt; runs in its own workspace, so no registers need saving
+        478 :                    int15_isr:
+        478 : D020 0080                  movb    @ACIA_status, R0
+        47C : 0240 0100                  andi    R0, hibyte(RDRF_bm)
+        480 : 1306                       jeq     int15_isr_send  lo(R0) is cleared
+        482 : D020 0082                  movb    @ACIA_data, R0
+        486 : 0209 2000                  li      R9, rx_queue
+        48A : 06A0 041A                  bl      @queue_add
+        48E :                    int15_isr_send:
+        48E : D020 0080                  movb    @ACIA_status, R0
+        492 : 0240 0200                  andi    R0, hibyte(TDRE_bm)
+        496 : 1307                       jeq     int15_isr_exit
+        498 : 0209 2080                  li      R9, tx_queue
+        49C : 06A0 0448                  bl      @queue_remove
+        4A0 : 1703                       jnc     int15_isr_send_empty
+        4A2 : D800 0082                  movb    R0, @ACIA_data
+        4A6 :                    int15_isr_exit:
+        4A6 : 0380                       rtwp
+        4A8 :                    int15_isr_send_empty:
+        4A8 : 0201 2000                  li      R1, hibyte(TCB_EI_gc)
+        4AC : 5801 0080                  szcb    R1, @ACIA_control       Disable Tx interrupt
+        4B0 : 0380                       rtwp
