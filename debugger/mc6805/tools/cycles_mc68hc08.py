@@ -1,7 +1,7 @@
 """MC68HC08AZ0 plugin for scripts/record-cycles.py.
 
-Each pattern is one opcode of mc68hc08-P00.txt/-P9E.txt with SWI ($83) as
-its operand bytes, run from ORG in memory filled with SWI, so any transfer
+Each pattern is one opcode of mc68hc08.txt with SWI ($83) as its operand
+bytes, run from ORG in memory filled with SWI, so any transfer
 stops at once. Needs the profile image (-D PROFILE_CYCLES). check()
 holds each recorded cycle against its letter of the table's sequence.
 
@@ -13,10 +13,9 @@ holds each recorded cycle against its letter of the table's sequence.
     scripts/record-cycles.py $P check --record $R
 """
 import os
-import re
 
 ARCH = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
-TABLES = {'00': 'mc68hc08-P00.txt', '9E': 'mc68hc08-P9E.txt'}
+TABLE = 'mc68hc08.txt'
 
 NAME = 'MC68HC08AZ0'
 SWI = 0x83
@@ -63,13 +62,15 @@ FILL = _ranges()
 
 
 def table():
-    """{key: (mnemonic, operands, length, sequence)}."""
+    """{key: (mnemonic, operands, length, cycles)}."""
     out = {}
-    for page, name in TABLES.items():
-        for line in open(os.path.join(ARCH, name)):
-            f = line.split()
-            if len(f) == 6 and re.fullmatch(r'[0-9A-F]{2}', f[0]) and f[3] != '-':
-                out['%s:%s' % (page, f[0])] = (f[1], f[2], int(f[3]), f[5])
+    for line in open(os.path.join(ARCH, TABLE)):
+        f = line.split()
+        if line[0] in '#o' or len(f) != 5:
+            continue
+        op, length, cycles, mnemo, opr = f
+        key = '9E:%s' % op[2:] if len(op) == 4 else '00:%s' % op
+        out[key] = (mnemo, opr, int(length), cycles)
     return out
 
 
@@ -134,11 +135,11 @@ def bus_cycles(rows, col):
 
 # Which recorded cycles each table letter accepts: p the instruction's own
 # operand bytes, n the next opcode, l the byte after it, s the previous
-# address again, r any other read, w a write.
-ACCEPTS = {'2': 'p', '3': 'p', '4': 'p', 'N': 'ns', 'd': 'snl',
-           'J': 'pnlsr', 'j': 'pnlsr', 'i': 'pnlsr',
-           'R': 'r', 'r': 'r', 'A': 'r', 'D': 'r',
-           'W': 'w', 'w': 'w', 'B': 'w', 'E': 'w', 'V': 'r', 'v': 'r'}
+# address again, r any other read, w a write. P may branch anywhere; a
+# 1-byte instruction's p reads the next opcode's address, and the p after
+# MUL's, NSA's, DAA's, TXS's and TSX's P reads ahead or again.
+ACCEPTS = {'p': 'plsn', 'P': 'pnlsr', 'd': 'snl',
+           'r': 'r', 'u': 'r', 'v': 'r', 'w': 'w', 's': 'w'}
 
 
 def _chip_code(trace, length):
@@ -170,7 +171,7 @@ def check(rec):
     global _TABLE
     _TABLE = _TABLE or table()
     mnemo, opr, length, seq = _TABLE[rec['key']]
-    want = seq.split(':')[1:]
+    want = seq
     got = _chip_code(rec['cycles'], len(rec['bytes']))
     head = '%-5s %-9s %-22s' % (mnemo, opr, seq)
     if len(rec['bytes']) != length:

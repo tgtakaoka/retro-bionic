@@ -4,54 +4,56 @@
 #include "inst_mc68hc08.h"
 #include "mems_mc6805.h"
 #include "regs_mc68hc08.h"
-#include "signals_mc68hc08az0.h"
-
-#define DEBUG(e) e
-// #define DEBUG(e)
 
 namespace debugger {
 namespace mc68hc08az0 {
 
 using mc68hc08::InstMc68HC08;
+using mc6805::DevsMc6805;
+using mc6805::MemsMc6805;
+using mc6805::RegsMc6805;
 
 /**
- * MC68HC08AZ0 bus cycle.
- *       |--c1-|--c2-|--c3-|--c4-|--c1-|--c2-|--c3-|--c4-|--c1-|
- *      _|   __|   __|   __|   __|   __|   __|   __|   __|   __|
- * OSC1  |__|  |__|  |__|  |__|  |__|  |__|  |__|  |__|  |__|
- *          \ ____\  \           \  \ ____\  \           \  \ __
- * MCLK _____|     |_________________|     |_________________|
- *      ______________             _____________________________
- *  REB               |___________|
- *      ______________________________________             _____
- *  WEB                                       |___________|
- *      ______ _______________________ _______________________ _
- *  EAB ______X_______________________X_______________________X_
- *              ______        ____      ______   ___________   _
- *  EDB -------<__
+ * MC68HC08AZ0 bus cycle, four OSC1 periods (bus clock = OSC1/4), with
+ * internal read visibility (EBIC IRV) on and no wait states (EBICS 0):
+ *
+ *       |-----------bus cycle-----------|---
+ *      _    __    __    __    __    __    __
+ * OSC1  |__|  |__|  |__|  |__|  |__|  |__|
+ *      __________             ______________
+ *  REB           |___________|              (or WEB)
+ *      ____ ________________________ _______
+ *    A ____X________________________X_______
+ *                        ____              read: data setup 16 ns before
+ *    D ---------------<_____>-------       REB+, hold 0; write: valid
+ *                                          62 ns after WEB+
+ *
+ * The debugger runs OSC1 and looks at the strobes between its periods, so
+ * it follows wait states and the silence of reset, WAIT and STOP, and of
+ * internal cycles before IRV is on.
+ *   external read: data out at the strobe, released once REB is high.
+ *   internal read: the chip drives the data while REB is low (IRV).
+ *   write: data latched once WEB is high, inside its 62 ns hold.
  */
 
 namespace {
 
-//   fOSC: min  DC, max 16MHz
+//   fBUS: max 8.4 MHz; OSC1/4, so OSC1 at most 33.6 MHz
+constexpr auto osc1_hi_ns = 10;  // the rest is digitalWriteFast and the loop
+constexpr auto osc1_lo_ns = 6;   // to the strobe sample
+//   tdsr: min 16 ns; read data setup to REB+
+constexpr auto read_setup_ns = 16;
 
-constexpr auto osc1_lo_ns = 20;  // 32
-
-// Bus cycle delays.
-enum Delay : uint8_t {
-    osc1_hi_ns,
-    osc1_lo_loop,
-    osc1_lo_active,
-    DELAYS,
-};
-
-constexpr uint16_t DELAY_NS[] = {
-        10,  // osc1_hi_ns 32
-        4,   // osc1_lo_loop 32
-        0,   // osc1_lo_active 32
-};
-static_assert(sizeof(DELAY_NS) / sizeof(DELAY_NS[0]) == DELAYS);
-
+// OSC1 periods from the last strobe to the next before the CPU counts as
+// asleep; a bus cycle is 4.
+constexpr uint_fast16_t SLEEP_PERIODS = 32;
+// OSC1 periods a strobe may last; CS1 has 3 wait states out of reset.
+constexpr uint_fast16_t STROBE_PERIODS = 64;
+// STOP recovery is 4096 OSC1 periods, then the interrupt's latency,
+// before its pushes.
+constexpr uint_fast16_t WAKE_PERIODS = 4 * 4096;
+// Bus cycles before the pushes of an interrupt that wakes the CPU.
+constexpr uint_fast16_t STOP_CYCLES = 4096 + 64;
 
 inline void osc1_hi() {
     digitalWriteFast(PIN_OSC1, HIGH);
@@ -59,6 +61,18 @@ inline void osc1_hi() {
 
 inline void osc1_lo() {
     digitalWriteFast(PIN_OSC1, LOW);
+}
+
+// One OSC1 period, ending low.
+inline void osc1Cycle() {
+    osc1_hi();
+    delayNanoseconds(osc1_hi_ns);
+    osc1_lo();
+    delayNanoseconds(osc1_lo_ns);
+}
+
+inline bool strobe(uint8_t cntl) {
+    return (busRead(CNTL) & cntl) == 0;
 }
 
 void negate_reset() {
@@ -114,189 +128,253 @@ constexpr uint8_t PINS_INPUT[] = {
 
 }  // namespace
 
-template <uint8_t F>
-inline void PinsMc68HC08AZ0::delay() {
-    if constexpr (DELAY_NS[F] != 0)
-        delayNanoseconds(DELAY_NS[F]);
-}
-
-void PinsMc68HC08AZ0::osc1CycleLo() {
-    osc1_hi();
-    delay<osc1_hi_ns>();
-    osc1_lo();
-}
-
-void PinsMc68HC08AZ0::osc1Cycle() {
-    osc1CycleLo();
-    delayNanoseconds(osc1_lo_ns);
-}
-
-PinsMc68HC08AZ0::PinsMc68HC08AZ0() {
+PinsMc68HC08AZ0::PinsMc68HC08AZ0()
+    : _addr(0), _resetSeen(false), _irqHeld(false) {
     auto regs = new mc68hc08::RegsMc68HC08(this);
     _regs = regs;
-    _devs = new mc6805::DevsMc6805(ACIA_BASE);
-    _mems = new mc6805::MemsMc6805(this, regs, _devs, 16);
-    _inst = new InstMc68HC08(mems<mc6805::MemsMc6805>());
+    _devs = new DevsMc6805(ACIA_BASE);
+    _mems = new MemsMc6805(this, regs, _devs, 16);
+    _inst = new InstMc68HC08();
 }
 
 void PinsMc68HC08AZ0::resetCpu() {
-    // Assert reset condition
     pinsMode(PINS_OPENDRAIN, sizeof(PINS_OPENDRAIN), OUTPUT_OPENDRAIN, LOW);
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
-
-    // #RESET low for at least one and one-half machine cycles; this holds
-    // it for 10, of 4 OSC1 clocks each.
+    // RST low for 10 bus cycles.
     for (uint_fast8_t i = 0; i < 4 * 10; ++i)
         osc1Cycle();
     negate_reset();
-    // The chip keeps RST low until its own reset sequence ends.
+    // The chip holds RST low through its own reset sequence.
     while (reset_asserted())
         osc1Cycle();
     Cycles::reset();
-    prepareCycle();
-    // Inject dummy reset vector and wait for the first instruction fetch.
+    prepareCycle();  // the reset vector, on the external bus
+    // Fetch the first opcode from 1000, then set up the bus (RegsMc68HC08).
     _regs->reset();
-}
-
-void PinsMc68HC08AZ0::idle() {
-    // MC68HC08AZ0 is fully static, so we can stop clock safely.
 }
 
 Signals *PinsMc68HC08AZ0::currCycle(uint16_t pc) const {
     auto s = SignalsMc68HC08AZ0::put();
-    s->getControl();
+    s->getStrobe();
     s->addr = pc ? pc : _addr;
     return s;
 }
 
-Signals *PinsMc68HC08AZ0::rawPrepareCycle() {
+// The next bus cycle, held at its strobe, or nullptr after |limit| OSC1
+// periods without one. An internal reset (COP, illegal opcode or address)
+// pulls RST low in the silence before its vector read.
+Signals *PinsMc68HC08AZ0::prepareCycle(uint_fast16_t limit) {
     auto s = SignalsMc68HC08AZ0::put();
-    s->clearFetch();
-    while (true) {
-        if (s->getControl()) {
-            s->getAddr();
-            _addr = s->addr;
-            return s;
-        }
-        osc1CycleLo();
-        delay<osc1_lo_loop>();
-    }
-}
-
-// A bus cycle within `limit` OSC1 cycles, or nullptr.
-Signals *PinsMc68HC08AZ0::awaitCycle(uint_fast16_t limit) {
-    auto s = SignalsMc68HC08AZ0::put();
-    s->clearFetch();
     for (uint_fast16_t n = 0; n < limit; ++n) {
-        if (s->getControl()) {
+        if (s->getStrobe()) {
             s->getAddr();
             _addr = s->addr;
             return s;
         }
-        osc1CycleLo();
-        delay<osc1_lo_loop>();
+        if (n >= 4 && reset_asserted())
+            _resetSeen = true;
+        osc1Cycle();
     }
     return nullptr;
 }
 
-// WAIT and STOP make no bus cycle until an interrupt or a reset: keep the
-// devices running so one can come. nullptr on a halt.
-Signals *PinsMc68HC08AZ0::sleep() {
-    while (true) {
-        _devs->loop();
-        if (haltSwitch())
-            return nullptr;
-        auto s = awaitCycle(256);
-        if (s)
-            return s;
+// The next bus cycle, which the CPU makes when it isn't asleep; the
+// watchdog ends a wait for one that never comes.
+Signals *PinsMc68HC08AZ0::prepareCycle() {
+    auto s = SignalsMc68HC08AZ0::put();
+    while (!s->getStrobe())
+        osc1Cycle();
+    s->getAddr();
+    _addr = s->addr;
+    return s;
+}
+
+void PinsMc68HC08AZ0::completeCycle(Signals *signals) {
+    auto s = static_cast<SignalsMc68HC08AZ0 *>(signals);
+    if (s->write()) {
+        for (uint_fast16_t n = 0; n < STROBE_PERIODS && strobe(CNTL_WEB); ++n)
+            osc1Cycle();
+        s->getData();
+        if (s->writeMemory())
+            mems<MemsMc6805>()->write<DevsMc6805>(s->addr, s->data);
+    } else if (is_internal(s->addr)) {
+        for (uint_fast16_t n = 0; n < STROBE_PERIODS && strobe(CNTL_REB); ++n) {
+            s->getData();
+            osc1Cycle();
+        }
+    } else {
+        if (s->readMemory())
+            s->data = mems<MemsMc6805>()->read<DevsMc6805>(s->addr);
+        s->outData();
+        delayNanoseconds(read_setup_ns);
+        for (uint_fast16_t n = 0; n < STROBE_PERIODS && strobe(CNTL_REB); ++n)
+            osc1Cycle();
+        SignalsMc68HC08AZ0::inputMode();
+    }
+    Cycles::next();
+}
+
+// The bytes of |inst| sit at consecutive addresses from the cycle held at
+// its strobe: every read of one of those addresses gets its byte, so a
+// read ahead or a read again sees what memory would hold. Then |cycles|
+// more cycles.
+void PinsMc68HC08AZ0::injectReads(const uint8_t *inst, uint_fast8_t len,
+        uint_fast8_t cycles, bool discard) {
+    constexpr auto inject_cycles = 64;
+    auto s = currCycle();
+    const auto base = s->addr;
+    for (uint_fast8_t fed = 0, n = 0; fed < len; ++n) {
+        if (n >= inject_cycles) {
+            cli.println("?halt: injection not fetched");
+            return;
+        }
+        const uint16_t off = s->addr - base;
+        if (!s->write() && off < len) {
+            s->inject(inst[off]);
+            if (off >= fed)
+                fed = off + 1;
+        }
+        completeCycle(s);
+        if (discard)
+            Cycles::discard(s);
+        s = prepareCycle();
+    }
+    for (uint_fast8_t n = 0; n < cycles; ++n) {
+        completeCycle(s);
+        if (discard)
+            Cycles::discard(s);
+        s = prepareCycle();
     }
 }
 
-// The next bus cycle, or nullptr on a halt while the CPU sleeps in WAIT or
-// STOP. Eight bus cycles of silence tell that, or a reset, which is silent
-// for 64 OSC1 cycles before reading its vector.
-Signals *PinsMc68HC08AZ0::nextCycle() {
-    auto s = awaitCycle(32);
-    if (s)
-        return s;
-    _slept = true;
-    return sleep();
+bool PinsMc68HC08AZ0::track(Signals *s) {
+    const auto cycle = _track.track(s->write(), s->data);
+    if (cycle == mc68hc08::TrackMc68HC08::FETCH)
+        s->markFetch();
+    return cycle != mc68hc08::TrackMc68HC08::LOST;
 }
 
-// WAIT and STOP both clear the I mask: take an IRQ, whose push stands in
-// for save()'s SWI. STOP recovery takes 4096 OSC1 cycles.
+// IRQ is falling-edge triggered (ISCR MODE1 clear). A request still
+// asserted, such as one whose vector a halt's save() took in place of
+// its SWI, makes no new edge: release it through restore(), and assert
+// it again as the run begins.
+void PinsMc68HC08AZ0::releaseIrq() {
+    _irqHeld = digitalReadFast(PIN_IRQ) == LOW;
+    if (_irqHeld)
+        negateInt(0);
+}
+
+// run() has made the first opcode fetch.
+void PinsMc68HC08AZ0::beginRun() {
+    auto s = SignalsMc68HC08AZ0::put()->prev();
+    s->markFetch();
+    _track.begin(s->data);
+    _resetSeen = false;
+    if (_irqHeld)
+        assertInt(0);
+}
+
+void PinsMc68HC08AZ0::run() {
+    releaseIrq();
+    PinsMc6805Base::run();
+}
+
+// Makes the cycles of the instruction in progress up to its P, which gets
+// an SWI, then the rest of the instruction; DIV, NSA and DAA read that
+// opcode again. Holds the SWI's first cycle at its strobe, for
+// RegsMc6805::save(). false when the CPU is asleep, the P is internal, or
+// the cycles don't follow, each dealt with here.
+bool PinsMc68HC08AZ0::stopAt(Signals *s) {
+    // An interrupt's pushes can come where the P was due; its own P
+    // fetches the handler's first opcode.
+    while (s == nullptr || _track.expect() != 'P' || s->write()) {
+        if (s == nullptr) {
+            disassembleCycles();
+            wakeUp();
+            return false;
+        }
+        completeCycle(s);
+        if (!track(s)) {
+            lostStep(s, "cycles out of step at ");
+            return false;
+        }
+        s = prepareCycle(SLEEP_PERIODS);
+    }
+    const auto next = s->addr;
+    if (is_internal(next)) {
+        // Can't inject an instruction for context save
+        disassembleCycles();
+        resetCpu();
+        _regs->setIp(next);
+        return false;
+    }
+    completeCycle(s->inject(mc6805::InstMc6805::SWI));
+    track(s);
+    while (!_track.atStart()) {
+        s = prepareCycle();
+        if (!s->write() && s->addr == next)
+            s->inject(mc6805::InstMc6805::SWI);
+        completeCycle(s);
+        track(s);
+    }
+    prepareCycle();
+    return true;
+}
+
+// Stops a CPU asleep in WAIT or STOP: both clear the I mask, so an IRQ
+// wakes it, and its pushes stand in for save()'s SWI.
 void PinsMc68HC08AZ0::wakeUp() {
-    constexpr auto WAKE_CYCLES = 4096 + 256;
+    // A device may hold IRQ already; leave it as it was.
+    const auto held = digitalReadFast(PIN_IRQ) == LOW;
     assertInt(0);
-    for (auto n = 0; _writes < 5; ++n) {
-        auto s = awaitCycle(WAKE_CYCLES);
-        if (s == nullptr || n >= 16) {
-            negateInt(0);
+    uint_fast8_t writes = 0;
+    for (uint_fast16_t n = 0; writes < 5; ++n) {
+        auto s = prepareCycle(WAKE_PERIODS);
+        if (s == nullptr || n >= STOP_CYCLES) {
+            if (!held)
+                negateInt(0);
             cli.println("?halt: CPU didn't wake");
             return;
         }
         completeCycle(s);
+        writes = s->write() ? writes + 1 : 0;
     }
     auto s = prepareCycle();  // hi(vector)
-    negateInt(0);
-    auto r = regs<mc6805::RegsMc6805>();
+    if (!held)
+        negateInt(0);
+    auto r = regs<RegsMc6805>();
     r->captureContext(s->prev(5));
     r->captureExtra(r->nextIp());
 }
 
-Signals *PinsMc68HC08AZ0::completeCycle(Signals *signals) {
-    auto s = static_cast<SignalsMc68HC08AZ0 *>(signals);
-    if (s->write()) {
-        s->getData();
-        if (s->writeMemory()) {
-            mems<mc6805::MemsMc6805>()->write<mc6805::DevsMc6805>(
-                    s->addr, s->data);
-        }
-        _writes++;
-    } else if (is_internal(s->addr)) {
-        s->getData();
-        _writes = 0;
-    } else {
-        if (s->readMemory()) {
-            s->data = mems<mc6805::MemsMc6805>()->read<mc6805::DevsMc6805>(
-                    s->addr);
-        }
-        s->outData();
-        _writes = 0;
-    }
-    Cycles::next();
-    s = SignalsMc68HC08AZ0::put();
-    // Clock OSC1 to the end of this bus cycle.
-    delay<osc1_lo_active>();
-    do {
-        osc1CycleLo();
-        delay<osc1_lo_loop>();
-        SignalsMc68HC08AZ0::inputMode();
-    } while (s->getControl());
-    return s;
+void PinsMc68HC08AZ0::lostStep(Signals *s, const char *why) {
+    disassembleCycles();
+    cli.print("?halt: ");
+    cli.print(why);
+    cli.printlnHex(s->addr, 4);
+    resetCpu();
+    _regs->setIp(s->addr);
 }
 
 #ifdef PROFILE_CYCLES
-// Every bus cycle as the chip makes it, no sequence table, up to an SWI,
-// for scripts/record-cycles.py. The debug pin frames the run, to trigger a
-// capture on.
+// Every bus cycle up to an SWI, for scripts/record-cycles.py. The debug
+// pin frames the run, to trigger a capture on.
 void PinsMc68HC08AZ0::loop() {
     constexpr auto MAX_CYCLES = 64;
-    const auto vec_swi = mems<mc6805::MemsMc6805>()->vecSwi();
+    const auto vec_swi = mems<MemsMc6805>()->vecSwi();
+    auto r = regs<RegsMc6805>();
+    beginRun();
     assert_debug();
-    auto s = prepareCycle();
+    auto s = prepareCycle(10000);
     for (auto n = 0;; ++n) {
-        auto r = regs<mc6805::RegsMc6805>();
-        if (s->addr == vec_swi && r->captureContext(s->prev(5))) {
+        if (s && s->addr == vec_swi && r->captureContext(s->prev(5))) {
             negate_debug();
             disassembleCycles();
             r->captureExtra(r->nextIp() - 1);  // offset SWI
             return;
         }
-        completeCycle(s);
-        s = awaitCycle(10000);
         if (s == nullptr || n >= MAX_CYCLES || haltSwitch()) {
             negate_debug();
             disassembleCycles();
@@ -305,152 +383,91 @@ void PinsMc68HC08AZ0::loop() {
             resetCpu();
             return;
         }
+        completeCycle(s);
+        track(s);
+        s = prepareCycle(10000);
     }
 }
 #else
-// This only sees the halt switch and breakpoints where its cycle sequences
-// expect an instruction boundary. The COP is a mask option here (MORA $1F,
-// COPD clear): a program that doesn't service it is reset.
+// The COP is a mask option here (MORA $1F, COPD clear): a program that
+// doesn't service it is reset, and a reset turns off what reset() set up.
 void PinsMc68HC08AZ0::loop() {
-    constexpr uint8_t WAIT = 0x8F;
-    constexpr uint16_t VEC_RESET = 0xFFFE;
-    const auto vec_swi = mems<mc6805::MemsMc6805>()->vecSwi();
-    auto s = prepareCycle();
-    // run() has completed the first opcode fetch.
-    auto fetch = s->prev();
-    // Only WAIT and STOP leave the bus silent: any other gap is no sleep.
-    auto asleep = false;
+    const auto vec_swi = mems<MemsMc6805>()->vecSwi();
+    beginRun();
+    auto s = prepareCycle(SLEEP_PERIODS);
     while (true) {
-        _devs->loop();
-        if (s->addr == VEC_RESET && !s->write()) {
-            // A reset turns off what reset() set up, internal read
-            // visibility among it: set it up again, then go to the vector.
-            const auto vec = uint16(
-                    _mems->read(VEC_RESET), _mems->read(VEC_RESET + 1));
-            _regs->reset();
-            const uint8_t JMP[] = {
-                    0xCC, hi(vec), lo(vec),  // JMP vec; 0:2:3:N
-            };
-            injectReads(JMP, sizeof(JMP), 0);
-            Cycles::reset();
-            s = fetch = currCycle(0);
-        }
-        while (s->write() && _writes < 5) {
-            // an interrupt's stacking: five writes, then its vector
-            completeCycle(s);
-            if (_writes == 5) {
-                cycle();  // read hi(vector)
-                cycle();  // read lo(vector)
-            }
-            s = fetch = prepareCycle();
-        }
-        auto *seq = inst<InstMc68HC08>()->sequence(fetch);
-        if (*seq == 0) {
-            // No such opcode: the fetch tracking has slipped.
-            fetch->markFetch();
-            disassembleCycles();
-            cli.print("?halt: unknown opcode at ");
-            cli.printlnHex(fetch->addr, 4);
-            resetCpu();
-            _regs->setIp(fetch->addr);
-            return;
-        }
-        // A prefetched opcode has already made the sequence's first cycle.
-        if (fetch != s && *seq)
-            seq++;
-        auto prefetch = s;
-        _slept = false;
-        // WAIT and STOP sleep after their prefetch.
-        const auto sleeps = fetch->data == WAIT ||
-                            inst<InstMc68HC08>()->isStop(fetch->data);
-        while (*seq) {
-            if (seq[1] == 0 && *seq == 'N') {
-                // last cycle is prefetch; an SWI injected there would never
-                // run after WAIT or STOP, nor in an interrupt's stacking,
-                // whose writes can fall here.
-                if (!sleeps && !s->write() && haltSwitch()) {
-                    fetch->markFetch();
-                    if (is_internal(s->addr)) {
-                        // Can't inject instruction for context save
-                        resetCpu();
-                        _regs->setIp(s->addr);
-                    } else {
-                        disassembleCycles();
-                        _regs->save();
-                    }
-                    return;
-                }
-                prefetch = s;
-                break;
-            }
-            if (*seq == 'V' && s->addr == vec_swi && checkBreakPoint(s))
-                return;
-            completeCycle(s);
-            if (_writes == 5 && seq[1] != 'V') {
-                // An interrupt stacked over the prefetched opcode, whose
-                // sequence absorbed the stacking; only SWI writes five.
-                cycle();  // read hi(vector)
-                cycle();  // read lo(vector)
-                s = prefetch = prepareCycle();
-                break;
-            }
-            s = asleep ? nextCycle() : prepareCycle();
-            asleep = false;
-            if (s == nullptr) {
-                fetch->markFetch();
+        const auto serviced = _devs->loop();
+        if (s == nullptr) {
+            // WAIT or STOP: no bus cycle until an interrupt or a reset.
+            if (serviced && haltSwitch()) {
                 disassembleCycles();
                 wakeUp();
                 return;
             }
-            if (_slept || (s->addr == VEC_RESET && !s->write())) {
-                // woken by an interrupt's stacking, or a reset mid-sequence:
-                // the top of the loop takes its vector read
-                prefetch = s;
-                break;
-            }
-            seq++;
-            if (*seq == 'N')
-                prefetch = s;
+            s = prepareCycle(SLEEP_PERIODS);
+            continue;
         }
-        fetch->markFetch();
-        fetch = prefetch;
-        asleep = asleep || sleeps;
+        const auto c = _track.expect();
+        if (s->addr == InstMc68HC08::RESET_VEC && !s->write() &&
+                (_resetSeen || (c != 'r' && c != 'u' && c != 'v'))) {
+            // A reset: set the bus up again, then go to its vector.
+            _resetSeen = false;
+            const auto vec = mems<MemsMc6805>()->resetVector();
+            _regs->reset();
+            const uint8_t JMP[] = {
+                    0xCC, hi(vec), lo(vec),  // JMP vec; ppP
+            };
+            injectReads(JMP, sizeof(JMP), 0);
+            Cycles::reset();
+            _track.resync(InstMc68HC08::cycles(JMP[0]), 2);
+            s = currCycle();
+            continue;
+        }
+        if (s->addr == vec_swi && !s->write() && checkBreakPoint(s))
+            return;
+        if (serviced && haltSwitch()) {
+            restoreBreakInsts();
+            if (stopAt(s)) {
+                disassembleCycles();
+                _regs->save();
+            }
+            return;
+        }
+        completeCycle(s);
+        if (!track(s)) {
+            if (_track.unknown()) {
+                lostStep(s, "unknown opcode at ");
+            } else {
+                lostStep(s, "cycles out of step at ");
+            }
+            return;
+        }
+        s = prepareCycle(SLEEP_PERIODS);
     }
 }
 #endif
 
-bool PinsMc68HC08AZ0::rawStep() {
+bool PinsMc68HC08AZ0::step(bool show) {
+    releaseIrq();
+    Cycles::reset();
+    _regs->restore();
+    if (show)
+        Cycles::reset();
     const auto pc = _regs->nextIp();
     if (is_internal(pc))
         return false;
-    // Not WAIT or STOP: waking the CPU isn't part of a step's sequence.
-    const auto opc = _mems->read(pc);
-    constexpr uint8_t WAIT = 0x8F;
-    if (opc == WAIT || _inst->isStop(opc))
+    // Waking the CPU isn't part of a step.
+    const auto opc = _mems->get_prog(pc);
+    if (!_inst->valid(opc) || opc == InstMc68HC08::WAIT ||
+            opc == InstMc68HC08::STOP)
         return false;
-    auto s = currCycle(pc);
-    auto *seq = inst<InstMc68HC08>()->sequence(s);
-    if (*seq == 0)
-        return false;
-    // MUL and DIV read the prefetch address again before using it.
-    auto prefetched = false;
-    uint16_t next = 0;
-    while (*seq) {
-        if (seq[1] == 0 && *seq == 'N') {
-            // last cycle is prefetch
-            break;
-        }
-        completeCycle(s);
-        s = prepareCycle();
-        seq++;
-        if (*seq == 'N') {
-            // prefetch
-            prefetched = true;
-            next = s->addr;
-        }
-        if (prefetched && s->addr == next)
-            s->inject(InstMc68HC08::SWI);
-    }
+    completeCycle(currCycle(pc));
+    beginRun();
+    if (!stopAt(prepareCycle(SLEEP_PERIODS)))
+        return true;
+    if (show)
+        printCycles();
+    _regs->save();
     return true;
 }
 

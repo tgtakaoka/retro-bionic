@@ -7,8 +7,8 @@
 namespace debugger {
 namespace mc68hc08 {
 
-using mc6805::Signals;
-
+// The MC6805 registers and H, the high half of HX, which an interrupt
+// doesn't push.
 struct RegsMc68HC08 final : mc6805::RegsMc6805 {
     RegsMc68HC08(mc6805::PinsMc6805 *pins);
 
