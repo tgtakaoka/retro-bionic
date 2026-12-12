@@ -10,7 +10,7 @@ struct SignalsTms9995 final : SignalsBase<SignalsTms9995, tms9900::Signals> {
     void getControl();
     void getData();
     void outData() const;
-    void inputMode() const;
+    static void inputMode();
 };
 }  // namespace tms9995
 }  // namespace debugger

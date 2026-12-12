@@ -27,7 +27,7 @@ void SignalsTms9995::outData() const {
     busMode(DATA, OUTPUT);
 }
 
-void SignalsTms9995::inputMode() const {
+void SignalsTms9995::inputMode() {
     busMode(DATA, INPUT);
 }
 
