@@ -1,0 +1,985 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            cpu     6811
+          0 :                            include "ffp_entry.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(1)       0 :                    ;;; through its jump table at FFP, 3 bytes a slot. A and the result are
+(1)       0 :                    ;;; FPA, a float in the direct page; B is the float X points to; see
+(1)       0 :                    ;;; ffp.inc. FFPW is the firmware's working storage, also in the direct
+(1)       0 :                    ;;; page, which the program must leave alone.
+(1)       0 : =4000              FFP:            equ     $4000
+(1)       0 : =60                FPA:            equ     $60     ; 4 bytes
+(1)       0 : =64                FFPW:           equ     $64     ; to $7F
+(1)       0 : =4000              ffpAdd:         equ     FFP+0   ; FPA=FPA+B
+(1)       0 : =4003              ffpSub:         equ     FFP+3   ; FPA=FPA-B
+(1)       0 : =4006              ffpMul:         equ     FFP+6   ; FPA=FPA*B
+(1)       0 : =4009              ffpDiv:         equ     FFP+9   ; FPA=FPA/B
+(1)       0 : =400C              ffpCmp:         equ     FFP+12  ; CC=FPA-B as signed integers
+(1)       0 : =400F              ffpFlti:        equ     FFP+15  ; FPA=float(D)
+(1)       0 : =4012              ffpFltl:        equ     FFP+18  ; FPA=float(D:X)
+(1)       0 : =4015              ffpFixi:        equ     FFP+21  ; D=int(FPA)
+(1)       0 : =4018              ffpFixl:        equ     FFP+24  ; D:X=int(FPA)
+          0 :
+          0 :                    ;;; ffp.inc as firmware, entered through a jump table at FFP in
+          0 :                    ;;; ffp_entry.inc's order. fmandel_ffp loads it off the SD card as
+          0 :                    ;;; mc68hc11/ffp.s19.
+       4000 :                            org     FFP
+       4000 : 7E 40 25                   jmp     ffp_fadd
+       4003 : 7E 40 1B                   jmp     ffp_fsub
+       4006 : 7E 41 F8                   jmp     ffp_fmul
+       4009 : 7E 43 88                   jmp     ffp_fdiv
+       400C : 7E 44 3C                   jmp     ffp_fcmp
+       400F : 7E 44 86                   jmp     ffp_flti
+       4012 : 7E 44 CC                   jmp     ffp_fltl
+       4015 : 7E 45 3A                   jmp     ffp_fixi
+       4018 : 7E 45 71                   jmp     ffp_fixl
+       401B :
+       401B :                            include "ffp.inc"
+(1)    401B :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    401B :
+(1)    401B :                    ;;; Our own fast floating point, in the spirit of MC68343 FFP: single
+(1)    401B :                    ;;; precision in the IEEE layout, but no rounding (mantissas truncate),
+(1)    401B :                    ;;; no NaN, infinity or denormals (a biased exponent of 0 is zero) and
+(1)    401B :                    ;;; no flags. A zero result is +0, overflow clamps to the largest float
+(1)    401B :                    ;;; of the sign (7F7FFFFF), so no result has exponent FF and no operand
+(1)    401B :                    ;;; should, and underflow gives +0. FMUL drops the low by low partial
+(1)    401B :                    ;;; product.
+(1)    401B :                    ;;;
+(1)    401B :                    ;;; A and the result are FPA, a float in the direct page, and B is the
+(1)    401B :                    ;;; float X points to, which may be FPA itself. Each entry may change
+(1)    401B :                    ;;; D and X and the working storage from FFPW to $7F, which makes it
+(1)    401B :                    ;;; not reentrant; FCMP keeps D and X. FPA and FFPW are in
+(1)    401B :                    ;;; ffp_entry.inc.
+(1)    401B :
+(1)    401B :                    ;;; Working storage
+(1)    401B : =64                FB:     equ     FFPW            ; B, 4 bytes
+(1)    401B : =68                MB:     equ     FFPW+4          ; the smaller mantissa aligned, 4 bytes
+(1)    401B : =6C                EXP:    equ     FFPW+8          ; result exponent
+(1)    401B : =6D                SG:     equ     FFPW+9          ; result sign, bit 7
+(1)    401B : =6E                GD:     equ     FFPW+10         ; guard byte of a difference
+(1)    401B : =6F                TMP:    equ     FFPW+11         ; 2 bytes
+(1)    401B : =71                PR:     equ     FFPW+13         ; product, 4 bytes
+(1)    401B : =75                A2:     equ     FFPW+17         ; A's high mantissa byte with its hidden bit
+(1)    401B : =76                B2:     equ     FFPW+18         ; B's
+(1)    401B : =77                B1:     equ     FFPW+19         ; B's two low mantissa bytes
+(1)    401B : =79                EW:     equ     FFPW+21         ; result exponent, 2 bytes
+(1)    401B : =7B                EA:     equ     FFPW+23         ; A's exponent
+(1)    401B :
+(1)    401B :                    ;;; FPA=FPA-B
+(1)    401B :                    ffp_fsub:
+(1)    401B : EC 02                      ldd     2,x
+(1)    401D : DD 66                      std     FB+2
+(1)    401F : EC 00                      ldd     0,x
+(1)    4021 : 88 80                      eora    #$80            ; -B
+(1)    4023 : 20 06                      bra     fadd_b
+(1)    4025 :                    ;;; FPA=FPA+B
+(1)    4025 :                    ;;; Mantissas add as 32 bits, the low byte a guard for what the smaller
+(1)    4025 :                    ;;; operand loses to its alignment. FPA becomes the larger operand, FB
+(1)    4025 :                    ;;; the smaller.
+(1)    4025 :                    ffp_fadd:
+(1)    4025 : EC 02                      ldd     2,x
+(1)    4027 : DD 66                      std     FB+2
+(1)    4029 : EC 00                      ldd     0,x
+(1)    402B :                    fadd_b:
+(1)    402B : DD 64                      std     FB              ; B, read before FPA is written
+(1)    402D : 05                         asld                    ; A=B's exponent
+(1)    402E : 4D                         tsta
+(1)    402F : 27 78                      beq     fadd_b_zero
+(1)    4031 : 97 6C                      staa    EXP             ; the result exponent if B is larger
+(1)    4033 : DC 60                      ldd     FPA
+(1)    4035 : 05                         asld                    ; A=A's exponent
+(1)    4036 : 4D                         tsta
+(1)    4037 : 27 7D                      beq     fadd_a_zero
+(1)    4039 : 16                         tab
+(1)    403A : 90 6C                      suba    EXP             ; A=exponent difference
+(1)    403C : 25 04                      bcs     fadd_b_larger
+(1)    403E : D7 6C                      stab    EXP             ; A's
+(1)    4040 : 20 15                      bra     fadd_ordered
+(1)    4042 :                    fadd_b_larger:
+(1)    4042 : 40                         nega
+(1)    4043 : 18 8F                      xgdy                    ; swap, the difference kept in Y
+(1)    4045 : DC 60                      ldd     FPA
+(1)    4047 : DE 64                      ldx     FB
+(1)    4049 : DD 64                      std     FB
+(1)    404B : DF 60                      stx     FPA
+(1)    404D : DC 62                      ldd     FPA+2
+(1)    404F : DE 66                      ldx     FB+2
+(1)    4051 : DD 66                      std     FB+2
+(1)    4053 : DF 62                      stx     FPA+2
+(1)    4055 : 18 8F                      xgdy
+(1)    4057 :                    fadd_ordered:
+(1)    4057 : 81 19                      cmpa    #25
+(1)    4059 : 24 5A                      bhs     fadd_rts        ; the smaller is lost
+(1)    405B : D6 60                      ldab    FPA
+(1)    405D : D8 64                      eorb    FB
+(1)    405F : 2B 05                      bmi     fadd_diff
+(1)    4061 : CE 40 E8                   ldx     #fadd_add_shifts ; a sum
+(1)    4064 : 20 25                      bra     fadd_signed
+(1)    4066 :                    fadd_diff:
+(1)    4066 : 4D                         tsta
+(1)    4067 : 26 1F                      bne     fadd_diff_x
+(1)    4069 : DC 61                      ldd     FPA+1           ; the same exponents: the larger mantissa
+(1)    406B : 93 65                      subd    FB+1            ; to FPA
+(1)    406D : 22 18                      bhi     fadd_diff0
+(1)    406F : 25 06                      blo     fadd_swap0
+(1)    4071 : 96 63                      ldaa    FPA+3
+(1)    4073 : 91 67                      cmpa    FB+3
+(1)    4075 : 24 10                      bhs     fadd_diff0
+(1)    4077 :                    fadd_swap0:
+(1)    4077 : DC 60                      ldd     FPA
+(1)    4079 : DE 64                      ldx     FB
+(1)    407B : DD 64                      std     FB
+(1)    407D : DF 60                      stx     FPA
+(1)    407F : DC 62                      ldd     FPA+2
+(1)    4081 : DE 66                      ldx     FB+2
+(1)    4083 : DD 66                      std     FB+2
+(1)    4085 : DF 62                      stx     FPA+2
+(1)    4087 :                    fadd_diff0:
+(1)    4087 : 4F                         clra
+(1)    4088 :                    fadd_diff_x:
+(1)    4088 : CE 40 F8                   ldx     #fadd_sub_shifts ; a difference
+(1)    408B :                    fadd_signed:
+(1)    408B : D6 60                      ldab    FPA
+(1)    408D : C4 80                      andb    #$80
+(1)    408F : D7 6D                      stab    SG              ; result sign
+(1)    4091 : 16                         tab
+(1)    4092 : C4 07                      andb    #7
+(1)    4094 : 58                         aslb
+(1)    4095 : 3A                         abx
+(1)    4096 : EE 00                      ldx     0,x             ; X=bit shifts
+(1)    4098 : 81 08                      cmpa    #8
+(1)    409A : 24 23                      bhs     fadd_bytes
+(1)    409C : 96 67                      ldaa    FB+3            ; m0:0
+(1)    409E : 5F                         clrb
+(1)    409F : DD 6A                      std     MB+2
+(1)    40A1 : 96 65                      ldaa    FB+1
+(1)    40A3 : 8A 80                      oraa    #$80
+(1)    40A5 : D6 66                      ldab    FB+2            ; m2:m1
+(1)    40A7 : 6E 00                      jmp     0,x
+(1)    40A9 :                    fadd_b_zero:                    ; B is zero: A, or +0 for a zero A
+(1)    40A9 : DC 60                      ldd     FPA
+(1)    40AB : 05                         asld
+(1)    40AC : 4D                         tsta
+(1)    40AD : 26 06                      bne     fadd_rts
+(1)    40AF :                    fadd_zero:
+(1)    40AF : 4F                         clra
+(1)    40B0 : 5F                         clrb
+(1)    40B1 : DD 60                      std     FPA
+(1)    40B3 : DD 62                      std     FPA+2
+(1)    40B5 :                    fadd_rts:
+(1)    40B5 : 39                         rts
+(1)    40B6 :                    fadd_a_zero:                    ; A is zero: B
+(1)    40B6 : DC 64                      ldd     FB
+(1)    40B8 : DD 60                      std     FPA
+(1)    40BA : DC 66                      ldd     FB+2
+(1)    40BC : DD 62                      std     FPA+2
+(1)    40BE : 39                         rts
+(1)    40BF :                    fadd_bytes:
+(1)    40BF : 81 10                      cmpa    #16
+(1)    40C1 : 24 0B                      bhs     fadd_bytes2
+(1)    40C3 : DC 66                      ldd     FB+2            ; m1:m0
+(1)    40C5 : DD 6A                      std     MB+2
+(1)    40C7 : D6 65                      ldab    FB+1
+(1)    40C9 : CA 80                      orab    #$80
+(1)    40CB : 4F                         clra                    ; 0:m2
+(1)    40CC : 6E 00                      jmp     0,x
+(1)    40CE :                    fadd_bytes2:
+(1)    40CE : 81 18                      cmpa    #24
+(1)    40D0 : 24 0C                      bhs     fadd_bytes3
+(1)    40D2 : 96 65                      ldaa    FB+1
+(1)    40D4 : 8A 80                      oraa    #$80
+(1)    40D6 : D6 66                      ldab    FB+2            ; m2:m1
+(1)    40D8 : DD 6A                      std     MB+2
+(1)    40DA : 4F                         clra
+(1)    40DB : 5F                         clrb
+(1)    40DC : 6E 00                      jmp     0,x
+(1)    40DE :                    fadd_bytes3:
+(1)    40DE : D6 65                      ldab    FB+1
+(1)    40E0 : CA 80                      orab    #$80
+(1)    40E2 : 4F                         clra                    ; 0:m2
+(1)    40E3 : DD 6A                      std     MB+2
+(1)    40E5 : 5F                         clrb
+(1)    40E6 : 6E 00                      jmp     0,x
+(1)    40E8 :
+(1)    40E8 :                    ;;; A sum drops the guard byte, so its shifts leave MB+3 alone.
+(1)    40E8 :                    fadd_add_shifts:
+(1)    40E8 : 41 24 41 20 41 1C          fdb     fadd_add_aligned,fadd_add1,fadd_add2,fadd_add3
+       40EE : 41 18
+(1)    40F0 : 41 14 41 10 41 0C          fdb     fadd_add4,fadd_add5,fadd_add6,fadd_add7
+       40F6 : 41 08
+(1)    40F8 :                    fadd_sub_shifts:
+(1)    40F8 : 41 96 41 8F 41 88          fdb     fadd_sub_aligned,fadd_sub1,fadd_sub2,fadd_sub3
+       40FE : 41 81
+(1)    4100 : 41 7A 41 73 41 6C          fdb     fadd_sub4,fadd_sub5,fadd_sub6,fadd_sub7
+       4106 : 41 65
+(1)    4108 :
+(1)    4108 :                    fadd_add7:
+(1)    4108 : 04                         lsrd
+(1)    4109 : 76 00 6A                   ror     MB+2
+(1)    410C :                    fadd_add6:
+(1)    410C : 04                         lsrd
+(1)    410D : 76 00 6A                   ror     MB+2
+(1)    4110 :                    fadd_add5:
+(1)    4110 : 04                         lsrd
+(1)    4111 : 76 00 6A                   ror     MB+2
+(1)    4114 :                    fadd_add4:
+(1)    4114 : 04                         lsrd
+(1)    4115 : 76 00 6A                   ror     MB+2
+(1)    4118 :                    fadd_add3:
+(1)    4118 : 04                         lsrd
+(1)    4119 : 76 00 6A                   ror     MB+2
+(1)    411C :                    fadd_add2:
+(1)    411C : 04                         lsrd
+(1)    411D : 76 00 6A                   ror     MB+2
+(1)    4120 :                    fadd_add1:
+(1)    4120 : 04                         lsrd
+(1)    4121 : 76 00 6A                   ror     MB+2
+(1)    4124 :                    fadd_add_aligned:
+(1)    4124 : DD 68                      std     MB
+(1)    4126 : D6 63                      ldab    FPA+3
+(1)    4128 : DB 6A                      addb    MB+2
+(1)    412A : D7 63                      stab    FPA+3
+(1)    412C : 96 61                      ldaa    FPA+1
+(1)    412E : 8A 80                      oraa    #$80
+(1)    4130 : D6 62                      ldab    FPA+2
+(1)    4132 : D9 69                      adcb    MB+1
+(1)    4134 : 99 68                      adca    MB
+(1)    4136 : 24 12                      bcc     fadd_pack
+(1)    4138 : 46                         rora                    ; carry out: one place right
+(1)    4139 : 56                         rorb
+(1)    413A : 76 00 63                   ror     FPA+3
+(1)    413D : DD 68                      std     MB
+(1)    413F : 96 6C                      ldaa    EXP
+(1)    4141 : 4C                         inca
+(1)    4142 : 81 FF                      cmpa    #$FF
+(1)    4144 : 27 11                      beq     fadd_clamp      ; exponent FF
+(1)    4146 : 97 6C                      staa    EXP
+(1)    4148 : DC 68                      ldd     MB
+(1)    414A :                    ;;; D:FPA+3 the mantissa, its top bit set
+(1)    414A :                    fadd_pack:
+(1)    414A : D7 62                      stab    FPA+2
+(1)    414C : 16                         tab
+(1)    414D : 58                         aslb                    ; the hidden bit out
+(1)    414E : 96 6C                      ldaa    EXP
+(1)    4150 : 44                         lsra
+(1)    4151 : 56                         rorb                    ; exponent bit 0
+(1)    4152 : 9A 6D                      oraa    SG
+(1)    4154 : DD 60                      std     FPA
+(1)    4156 : 39                         rts
+(1)    4157 :                    fadd_clamp:
+(1)    4157 : 96 6D                      ldaa    SG
+(1)    4159 : 8A 7F                      oraa    #$7F
+(1)    415B : C6 7F                      ldab    #$7F
+(1)    415D : DD 60                      std     FPA
+(1)    415F : CC FF FF                   ldd     #$FFFF
+(1)    4162 : DD 62                      std     FPA+2
+(1)    4164 : 39                         rts
+(1)    4165 :
+(1)    4165 :                    fadd_sub7:
+(1)    4165 : 04                         lsrd
+(1)    4166 : 76 00 6A                   ror     MB+2
+(1)    4169 : 76 00 6B                   ror     MB+3
+(1)    416C :                    fadd_sub6:
+(1)    416C : 04                         lsrd
+(1)    416D : 76 00 6A                   ror     MB+2
+(1)    4170 : 76 00 6B                   ror     MB+3
+(1)    4173 :                    fadd_sub5:
+(1)    4173 : 04                         lsrd
+(1)    4174 : 76 00 6A                   ror     MB+2
+(1)    4177 : 76 00 6B                   ror     MB+3
+(1)    417A :                    fadd_sub4:
+(1)    417A : 04                         lsrd
+(1)    417B : 76 00 6A                   ror     MB+2
+(1)    417E : 76 00 6B                   ror     MB+3
+(1)    4181 :                    fadd_sub3:
+(1)    4181 : 04                         lsrd
+(1)    4182 : 76 00 6A                   ror     MB+2
+(1)    4185 : 76 00 6B                   ror     MB+3
+(1)    4188 :                    fadd_sub2:
+(1)    4188 : 04                         lsrd
+(1)    4189 : 76 00 6A                   ror     MB+2
+(1)    418C : 76 00 6B                   ror     MB+3
+(1)    418F :                    fadd_sub1:
+(1)    418F : 04                         lsrd
+(1)    4190 : 76 00 6A                   ror     MB+2
+(1)    4193 : 76 00 6B                   ror     MB+3
+(1)    4196 :                    fadd_sub_aligned:
+(1)    4196 : DD 68                      std     MB
+(1)    4198 :                    fadd_sub:
+(1)    4198 : 4F                         clra
+(1)    4199 : 90 6B                      suba    MB+3
+(1)    419B : 97 6E                      staa    GD
+(1)    419D : 96 63                      ldaa    FPA+3
+(1)    419F : 92 6A                      sbca    MB+2
+(1)    41A1 : 97 63                      staa    FPA+3
+(1)    41A3 : 96 61                      ldaa    FPA+1
+(1)    41A5 : 8A 80                      oraa    #$80
+(1)    41A7 : D6 62                      ldab    FPA+2
+(1)    41A9 : D2 69                      sbcb    MB+1
+(1)    41AB : 92 68                      sbca    MB
+(1)    41AD : 2B 9B                      bmi     fadd_pack       ; normalized
+(1)    41AF : CE 00 00                   ldx     #0              ; X=places left
+(1)    41B2 : 4D                         tsta
+(1)    41B3 : 26 24                      bne     fadd_norm_bits
+(1)    41B5 : 5D                         tstb
+(1)    41B6 : 26 07                      bne     fadd_norm_byte
+(1)    41B8 : 96 63                      ldaa    FPA+3
+(1)    41BA : 9A 6E                      oraa    GD
+(1)    41BC : 27 37                      beq     fadd_underflow  ; A=B
+(1)    41BE : 4F                         clra
+(1)    41BF :                    fadd_norm_byte:                 ; a byte left
+(1)    41BF : 17                         tba
+(1)    41C0 : 36                         psha
+(1)    41C1 : 96 63                      ldaa    FPA+3
+(1)    41C3 : D6 6E                      ldab    GD
+(1)    41C5 : D7 63                      stab    FPA+3
+(1)    41C7 : 7F 00 6E                   clr     GD
+(1)    41CA : 16                         tab
+(1)    41CB : 32                         pula
+(1)    41CC : 08                         inx
+(1)    41CD : 08                         inx
+(1)    41CE : 08                         inx
+(1)    41CF : 08                         inx
+(1)    41D0 : 08                         inx
+(1)    41D1 : 08                         inx
+(1)    41D2 : 08                         inx
+(1)    41D3 : 08                         inx
+(1)    41D4 : 4D                         tsta
+(1)    41D5 : 27 E8                      beq     fadd_norm_byte
+(1)    41D7 : 2B 0B                      bmi     fadd_norm_done
+(1)    41D9 :                    fadd_norm_bits:
+(1)    41D9 : 08                         inx
+(1)    41DA : 78 00 6E                   asl     GD
+(1)    41DD : 79 00 63                   rol     FPA+3
+(1)    41E0 : 59                         rolb
+(1)    41E1 : 49                         rola
+(1)    41E2 : 2A F5                      bpl     fadd_norm_bits
+(1)    41E4 :                    fadd_norm_done:
+(1)    41E4 : DD 68                      std     MB
+(1)    41E6 : DF 6F                      stx     TMP
+(1)    41E8 : 96 6C                      ldaa    EXP
+(1)    41EA : 90 70                      suba    TMP+1
+(1)    41EC : 23 07                      bls     fadd_underflow  ; exponent<=0
+(1)    41EE : 97 6C                      staa    EXP
+(1)    41F0 : DC 68                      ldd     MB
+(1)    41F2 : 7E 41 4A                   jmp     fadd_pack
+(1)    41F5 :                    fadd_underflow:
+(1)    41F5 : 7E 40 AF                   jmp     fadd_zero
+(1)    41F8 :
+(1)    41F8 :                    ;;; FPA=FPA*B
+(1)    41F8 :                    ;;; With A's mantissa bytes a2:a1:a0 and B's b2:b1:b0, the product is
+(1)    41F8 :                    ;;; a2:a1*b2:b1 + (a2:a1*b0 + a0*b2:b1)/2^8, each of the two last
+(1)    41F8 :                    ;;; truncated, eight MULs, or five for a square.
+(1)    41F8 :                    ffp_fmul:
+(1)    41F8 : EC 00                      ldd     0,x
+(1)    41FA : 93 60                      subd    FPA
+(1)    41FC : 26 06                      bne     fmul_general_j
+(1)    41FE : EC 02                      ldd     2,x
+(1)    4200 : 93 62                      subd    FPA+2
+(1)    4202 : 27 15                      beq     fmul_square
+(1)    4204 :                    fmul_general_j:
+(1)    4204 : 7E 42 9F                   jmp     fmul_general
+(1)    4207 :                    fmul_sq_clamp:
+(1)    4207 : CC 7F 7F                   ldd     #$7F7F
+(1)    420A : DD 60                      std     FPA
+(1)    420C : CC FF FF                   ldd     #$FFFF
+(1)    420F : DD 62                      std     FPA+2
+(1)    4211 : 39                         rts
+(1)    4212 :                    fmul_zero:
+(1)    4212 : 4F                         clra
+(1)    4213 : 5F                         clrb
+(1)    4214 : DD 60                      std     FPA
+(1)    4216 : DD 62                      std     FPA+2
+(1)    4218 : 39                         rts
+(1)    4219 :                    fmul_square:
+(1)    4219 :                    ;;; A*A: a2:a1*a2:a1 + 2*(a2:a1*a0)/2^8, its exponent 2*e-126 for a
+(1)    4219 :                    ;;; product from 2^31 or 2*e-127 below; e from 64 to 190 keeps both
+(1)    4219 :                    ;;; from 1 to 254.
+(1)    4219 : DC 60                      ldd     FPA
+(1)    421B : 05                         asld                    ; A=exponent
+(1)    421C : 81 40                      cmpa    #64
+(1)    421E : 25 F2                      blo     fmul_zero       ; underflow
+(1)    4220 : 81 BE                      cmpa    #190
+(1)    4222 : 22 E3                      bhi     fmul_sq_clamp   ; overflow
+(1)    4224 : 97 7B                      staa    EA
+(1)    4226 : 54                         lsrb
+(1)    4227 : CA 80                      orab    #$80
+(1)    4229 : D7 75                      stab    A2
+(1)    422B : 17                         tba
+(1)    422C : 3D                         mul                     ; a2*a2
+(1)    422D : DD 71                      std     PR
+(1)    422F : 96 62                      ldaa    FPA+2
+(1)    4231 : D6 63                      ldab    FPA+3
+(1)    4233 : 3D                         mul                     ; a1*a0
+(1)    4234 : 16                         tab
+(1)    4235 : 4F                         clra
+(1)    4236 : DD 73                      std     PR+2
+(1)    4238 : 96 75                      ldaa    A2
+(1)    423A : D6 63                      ldab    FPA+3
+(1)    423C : 3D                         mul                     ; a2*a0
+(1)    423D : D3 73                      addd    PR+2
+(1)    423F : 05                         asld
+(1)    4240 : DD 73                      std     PR+2
+(1)    4242 : 24 08                      bcc     fmul_sq_a1
+(1)    4244 : 7C 00 72                   inc     PR+1
+(1)    4247 : 26 03                      bne     fmul_sq_a1
+(1)    4249 : 7C 00 71                   inc     PR
+(1)    424C :                    fmul_sq_a1:
+(1)    424C : 96 62                      ldaa    FPA+2
+(1)    424E : 16                         tab
+(1)    424F : 3D                         mul                     ; a1*a1
+(1)    4250 : D3 73                      addd    PR+2
+(1)    4252 : DD 73                      std     PR+2
+(1)    4254 : 24 08                      bcc     fmul_sq_mid
+(1)    4256 : 7C 00 72                   inc     PR+1
+(1)    4259 : 26 03                      bne     fmul_sq_mid
+(1)    425B : 7C 00 71                   inc     PR
+(1)    425E :                    fmul_sq_mid:
+(1)    425E : 96 75                      ldaa    A2
+(1)    4260 : D6 62                      ldab    FPA+2
+(1)    4262 : 3D                         mul                     ; a2*a1
+(1)    4263 : 05                         asld
+(1)    4264 : 24 03                      bcc     fmul_sq_mid2
+(1)    4266 : 7C 00 71                   inc     PR
+(1)    4269 :                    fmul_sq_mid2:
+(1)    4269 : D3 72                      addd    PR+1
+(1)    426B : DD 72                      std     PR+1
+(1)    426D : 24 03                      bcc     fmul_sq_pack
+(1)    426F : 7C 00 71                   inc     PR
+(1)    4272 :                    fmul_sq_pack:
+(1)    4272 : DC 71                      ldd     PR
+(1)    4274 : 2B 16                      bmi     fmul_sq_normal
+(1)    4276 : 78 00 74                   asl     PR+3            ; 2*e-127: exponent bit 0 set
+(1)    4279 : 79 00 73                   rol     PR+2
+(1)    427C : 59                         rolb
+(1)    427D : 49                         rola
+(1)    427E : D7 62                      stab    FPA+2
+(1)    4280 : D6 73                      ldab    PR+2
+(1)    4282 : D7 63                      stab    FPA+3
+(1)    4284 : 16                         tab
+(1)    4285 : 96 7B                      ldaa    EA
+(1)    4287 : 80 40                      suba    #64
+(1)    4289 : DD 60                      std     FPA
+(1)    428B : 39                         rts
+(1)    428C :                    fmul_sq_normal:                 ; 2*e-126: exponent bit 0 clear
+(1)    428C : D7 62                      stab    FPA+2
+(1)    428E : D6 73                      ldab    PR+2
+(1)    4290 : D7 63                      stab    FPA+3
+(1)    4292 : 84 7F                      anda    #$7F
+(1)    4294 : 16                         tab
+(1)    4295 : 96 7B                      ldaa    EA
+(1)    4297 : 80 3F                      suba    #63
+(1)    4299 : DD 60                      std     FPA
+(1)    429B : 39                         rts
+(1)    429C :
+(1)    429C :                    ;;; A*B
+(1)    429C :                    fmul_gzero:
+(1)    429C : 7E 42 12                   jmp     fmul_zero
+(1)    429F :                    fmul_general:
+(1)    429F : EC 00                      ldd     0,x
+(1)    42A1 : 05                         asld                    ; A=B's exponent
+(1)    42A2 : 4D                         tsta
+(1)    42A3 : 27 F7                      beq     fmul_gzero
+(1)    42A5 : 97 7A                      staa    EW+1
+(1)    42A7 : 54                         lsrb
+(1)    42A8 : CA 80                      orab    #$80
+(1)    42AA : D7 76                      stab    B2
+(1)    42AC : EC 02                      ldd     2,x
+(1)    42AE : DD 77                      std     B1
+(1)    42B0 : A6 00                      ldaa    0,x
+(1)    42B2 : 98 60                      eora    FPA
+(1)    42B4 : 84 80                      anda    #$80
+(1)    42B6 : 97 6D                      staa    SG              ; result sign
+(1)    42B8 : DC 60                      ldd     FPA
+(1)    42BA : 05                         asld                    ; A=A's exponent
+(1)    42BB : 4D                         tsta
+(1)    42BC : 27 DE                      beq     fmul_gzero
+(1)    42BE : 54                         lsrb
+(1)    42BF : CA 80                      orab    #$80
+(1)    42C1 : D7 75                      stab    A2
+(1)    42C3 : 16                         tab
+(1)    42C4 : 4F                         clra
+(1)    42C5 : DB 7A                      addb    EW+1
+(1)    42C7 : 89 00                      adca    #0
+(1)    42C9 : 83 00 7F                   subd    #127
+(1)    42CC : DD 79                      std     EW              ; result exponent if the product is below 2^31
+(1)    42CE : 96 75                      ldaa    A2
+(1)    42D0 : D6 76                      ldab    B2
+(1)    42D2 : 3D                         mul                     ; a2*b2
+(1)    42D3 : DD 71                      std     PR
+(1)    42D5 : 96 62                      ldaa    FPA+2
+(1)    42D7 : D6 77                      ldab    B1
+(1)    42D9 : 3D                         mul                     ; a1*b1
+(1)    42DA : DD 73                      std     PR+2
+(1)    42DC : 96 75                      ldaa    A2
+(1)    42DE : D6 77                      ldab    B1
+(1)    42E0 : 3D                         mul                     ; a2*b1
+(1)    42E1 : D3 72                      addd    PR+1
+(1)    42E3 : DD 72                      std     PR+1
+(1)    42E5 : 24 03                      bcc     fmul_mid
+(1)    42E7 : 7C 00 71                   inc     PR
+(1)    42EA :                    fmul_mid:
+(1)    42EA : 96 62                      ldaa    FPA+2
+(1)    42EC : D6 76                      ldab    B2
+(1)    42EE : 3D                         mul                     ; a1*b2
+(1)    42EF : D3 72                      addd    PR+1
+(1)    42F1 : DD 72                      std     PR+1
+(1)    42F3 : 24 03                      bcc     fmul_low
+(1)    42F5 : 7C 00 71                   inc     PR
+(1)    42F8 :                    fmul_low:
+(1)    42F8 : 96 62                      ldaa    FPA+2
+(1)    42FA : D6 78                      ldab    B1+1
+(1)    42FC : 3D                         mul                     ; a1*b0
+(1)    42FD : 97 70                      staa    TMP+1
+(1)    42FF : 96 63                      ldaa    FPA+3
+(1)    4301 : D6 77                      ldab    B1
+(1)    4303 : 3D                         mul                     ; a0*b1
+(1)    4304 : 9B 70                      adda    TMP+1
+(1)    4306 : 16                         tab
+(1)    4307 : 86 00                      ldaa    #0
+(1)    4309 : 49                         rola
+(1)    430A : DD 6F                      std     TMP             ; the two high bytes
+(1)    430C : 96 75                      ldaa    A2
+(1)    430E : D6 78                      ldab    B1+1
+(1)    4310 : 3D                         mul                     ; a2*b0
+(1)    4311 : D3 6F                      addd    TMP
+(1)    4313 : DD 6F                      std     TMP
+(1)    4315 : 96 63                      ldaa    FPA+3
+(1)    4317 : D6 76                      ldab    B2
+(1)    4319 : 3D                         mul                     ; a0*b2
+(1)    431A : D3 6F                      addd    TMP
+(1)    431C : 24 08                      bcc     fmul_low16
+(1)    431E : 7C 00 72                   inc     PR+1
+(1)    4321 : 26 03                      bne     fmul_low16
+(1)    4323 : 7C 00 71                   inc     PR
+(1)    4326 :                    fmul_low16:
+(1)    4326 : D3 73                      addd    PR+2
+(1)    4328 : DD 73                      std     PR+2
+(1)    432A : 24 08                      bcc     fmul_product
+(1)    432C : 7C 00 72                   inc     PR+1
+(1)    432F : 26 03                      bne     fmul_product
+(1)    4331 : 7C 00 71                   inc     PR
+(1)    4334 :                    fmul_product:
+(1)    4334 : DC 71                      ldd     PR
+(1)    4336 : 2B 0E                      bmi     fmul_normal
+(1)    4338 : 78 00 74                   asl     PR+3
+(1)    433B : 79 00 73                   rol     PR+2
+(1)    433E : 59                         rolb
+(1)    433F : 49                         rola
+(1)    4340 : DD 71                      std     PR
+(1)    4342 : DC 79                      ldd     EW
+(1)    4344 : 20 05                      bra     fmul_range
+(1)    4346 :                    fmul_normal:
+(1)    4346 : DC 79                      ldd     EW
+(1)    4348 : C3 00 01                   addd    #1
+(1)    434B :                    fmul_range:
+(1)    434B : 2F 15                      ble     fmul_underflow  ; exponent<=0
+(1)    434D : 1A 83 00 FF                cpd     #255
+(1)    4351 : 2C 12                      bge     fmul_overflow   ; exponent>=FF
+(1)    4353 : DE 72                      ldx     PR+1
+(1)    4355 : DF 62                      stx     FPA+2
+(1)    4357 : 17                         tba
+(1)    4358 : D6 71                      ldab    PR
+(1)    435A : 58                         aslb                    ; the hidden bit out
+(1)    435B : 44                         lsra
+(1)    435C : 56                         rorb                    ; exponent bit 0
+(1)    435D : 9A 6D                      oraa    SG
+(1)    435F : DD 60                      std     FPA
+(1)    4361 : 39                         rts
+(1)    4362 :                    fmul_underflow:
+(1)    4362 : 7E 42 12                   jmp     fmul_zero
+(1)    4365 :                    fmul_overflow:
+(1)    4365 : 96 6D                      ldaa    SG
+(1)    4367 : 8A 7F                      oraa    #$7F
+(1)    4369 : C6 7F                      ldab    #$7F
+(1)    436B : DD 60                      std     FPA
+(1)    436D : CC FF FF                   ldd     #$FFFF
+(1)    4370 : DD 62                      std     FPA+2
+(1)    4372 : 39                         rts
+       4373 :                            include "ffp_misc.inc"
+(1)    4373 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    4373 :
+(1)    4373 :                    ;;; FDIV, FCMP, FLTI, FLTL, FIXI and FIXL of our own fast floating point
+(1)    4373 :                    ;;; (ffp.inc), with its working storage.
+(1)    4373 :
+(1)    4373 :                    ;;; FDIV's exits, before it to be in reach
+(1)    4373 :                    fdiv_zero:
+(1)    4373 : 4F                         clra
+(1)    4374 : 5F                         clrb
+(1)    4375 : DD 60                      std     FPA
+(1)    4377 : DD 62                      std     FPA+2
+(1)    4379 : 39                         rts
+(1)    437A :                    fdiv_clamp:
+(1)    437A : 96 6D                      ldaa    SG
+(1)    437C : 8A 7F                      oraa    #$7F
+(1)    437E : C6 7F                      ldab    #$7F
+(1)    4380 : DD 60                      std     FPA
+(1)    4382 : CC FF FF                   ldd     #$FFFF
+(1)    4385 : DD 62                      std     FPA+2
+(1)    4387 : 39                         rts
+(1)    4388 :
+(1)    4388 :                    ;;; FPA=FPA/B; B=0 clamps, then A=0 gives 0
+(1)    4388 :                    ;;; Restoring division of the 24-bit mantissas, one quotient bit a step,
+(1)    4388 :                    ;;; the quotient in MB.
+(1)    4388 :                    ffp_fdiv:
+(1)    4388 : A6 00                      ldaa    0,x
+(1)    438A : 98 60                      eora    FPA
+(1)    438C : 84 80                      anda    #$80
+(1)    438E : 97 6D                      staa    SG              ; result sign
+(1)    4390 : EC 00                      ldd     0,x
+(1)    4392 : 05                         asld                    ; A=B's exponent
+(1)    4393 : 4D                         tsta
+(1)    4394 : 27 E4                      beq     fdiv_clamp      ; B=0
+(1)    4396 : 97 7B                      staa    EA
+(1)    4398 : 54                         lsrb
+(1)    4399 : CA 80                      orab    #$80
+(1)    439B : D7 76                      stab    B2
+(1)    439D : EC 02                      ldd     2,x
+(1)    439F : DD 77                      std     B1              ; B's mantissa
+(1)    43A1 : DC 60                      ldd     FPA
+(1)    43A3 : 05                         asld                    ; A=A's exponent
+(1)    43A4 : 4D                         tsta
+(1)    43A5 : 27 CC                      beq     fdiv_zero       ; A=0
+(1)    43A7 : 16                         tab
+(1)    43A8 : 4F                         clra
+(1)    43A9 : D0 7B                      subb    EA
+(1)    43AB : 82 00                      sbca    #0
+(1)    43AD : C3 00 7F                   addd    #127
+(1)    43B0 : DD 79                      std     EW              ; exponent difference+127
+(1)    43B2 : 7F 00 71                   clr     PR
+(1)    43B5 : D6 61                      ldab    FPA+1
+(1)    43B7 : CA 80                      orab    #$80
+(1)    43B9 : D7 72                      stab    PR+1
+(1)    43BB : DC 62                      ldd     FPA+2
+(1)    43BD : DD 73                      std     PR+2            ; A's mantissa
+(1)    43BF : 96 72                      ldaa    PR+1
+(1)    43C1 : 91 76                      cmpa    B2
+(1)    43C3 : 26 04                      bne     fdiv_order
+(1)    43C5 : DC 73                      ldd     PR+2
+(1)    43C7 : 93 77                      subd    B1
+(1)    43C9 :                    fdiv_order:
+(1)    43C9 : 24 13                      bhs     fdiv_start      ; B's mantissa<=A's
+(1)    43CB : 78 00 74                   asl     PR+3
+(1)    43CE : 79 00 73                   rol     PR+2
+(1)    43D1 : 79 00 72                   rol     PR+1
+(1)    43D4 : 79 00 71                   rol     PR
+(1)    43D7 : DC 79                      ldd     EW
+(1)    43D9 : 83 00 01                   subd    #1
+(1)    43DC : DD 79                      std     EW
+(1)    43DE :                    fdiv_start:
+(1)    43DE : 86 18                      ldaa    #24
+(1)    43E0 : 97 7B                      staa    EA
+(1)    43E2 :                    fdiv_loop:
+(1)    43E2 : DC 73                      ldd     PR+2
+(1)    43E4 : 93 77                      subd    B1
+(1)    43E6 : DD 6F                      std     TMP
+(1)    43E8 : 96 72                      ldaa    PR+1
+(1)    43EA : 92 76                      sbca    B2
+(1)    43EC : D6 71                      ldab    PR
+(1)    43EE : C2 00                      sbcb    #0
+(1)    43F0 : 25 08                      bcs     fdiv_shift      ; C=1: no quotient bit
+(1)    43F2 : D7 71                      stab    PR
+(1)    43F4 : 97 72                      staa    PR+1
+(1)    43F6 : DC 6F                      ldd     TMP
+(1)    43F8 : DD 73                      std     PR+2
+(1)    43FA :                    fdiv_shift:                     ; quotient bit=NOT C
+(1)    43FA : 79 00 6A                   rol     MB+2
+(1)    43FD : 79 00 69                   rol     MB+1
+(1)    4400 : 79 00 68                   rol     MB
+(1)    4403 : 78 00 74                   asl     PR+3
+(1)    4406 : 79 00 73                   rol     PR+2
+(1)    4409 : 79 00 72                   rol     PR+1
+(1)    440C : 79 00 71                   rol     PR
+(1)    440F : 7A 00 7B                   dec     EA
+(1)    4412 : 26 CE                      bne     fdiv_loop
+(1)    4414 : 73 00 68                   com     MB
+(1)    4417 : 73 00 69                   com     MB+1
+(1)    441A : 73 00 6A                   com     MB+2
+(1)    441D : DC 79                      ldd     EW
+(1)    441F : 2F 15                      ble     fdiv_underflow  ; exponent<=0
+(1)    4421 : 83 00 FF                   subd    #255
+(1)    4424 : 2C 13                      bge     fdiv_overflow   ; exponent>=FF
+(1)    4426 : DC 69                      ldd     MB+1
+(1)    4428 : DD 62                      std     FPA+2
+(1)    442A : D6 68                      ldab    MB
+(1)    442C : 58                         aslb                    ; the hidden bit out
+(1)    442D : 96 7A                      ldaa    EW+1
+(1)    442F : 44                         lsra
+(1)    4430 : 56                         rorb                    ; exponent bit 0
+(1)    4431 : 9A 6D                      oraa    SG
+(1)    4433 : DD 60                      std     FPA
+(1)    4435 : 39                         rts
+(1)    4436 :                    fdiv_underflow:
+(1)    4436 : 7E 43 73                   jmp     fdiv_zero
+(1)    4439 :                    fdiv_overflow:
+(1)    4439 : 7E 43 7A                   jmp     fdiv_clamp
+(1)    443C :
+(1)    443C :                    ;;; Compare FPA with B, the flags set as by SUBD of signed integers:
+(1)    443C :                    ;;; any float of exponent 0 is zero. D and X are kept.
+(1)    443C :                    ffp_fcmp:
+(1)    443C : 36                         psha
+(1)    443D : 37                         pshb
+(1)    443E : EC 00                      ldd     0,x
+(1)    4440 : 8D 31                      bsr     fcmp_key
+(1)    4442 : DD 6F                      std     TMP             ; B's high word as a signed key
+(1)    4444 : DC 60                      ldd     FPA
+(1)    4446 : 8D 2B                      bsr     fcmp_key        ; A's
+(1)    4448 : 93 6F                      subd    TMP
+(1)    444A : 26 24                      bne     fcmp_exit
+(1)    444C : DC 6F                      ldd     TMP
+(1)    444E : 27 20                      beq     fcmp_exit       ; both zero
+(1)    4450 : 2B 0E                      bmi     fcmp_neg
+(1)    4452 : EC 02                      ldd     2,x             ; unsigned low words as signed
+(1)    4454 : 88 80                      eora    #$80
+(1)    4456 : DD 6F                      std     TMP
+(1)    4458 : DC 62                      ldd     FPA+2
+(1)    445A : 88 80                      eora    #$80
+(1)    445C : 93 6F                      subd    TMP
+(1)    445E : 20 10                      bra     fcmp_exit
+(1)    4460 :                    fcmp_neg:
+(1)    4460 : EC 02                      ldd     2,x             ; and reversed
+(1)    4462 : 88 7F                      eora    #$7F
+(1)    4464 : C8 FF                      eorb    #$FF
+(1)    4466 : DD 6F                      std     TMP
+(1)    4468 : DC 62                      ldd     FPA+2
+(1)    446A : 88 7F                      eora    #$7F
+(1)    446C : C8 FF                      eorb    #$FF
+(1)    446E : 93 6F                      subd    TMP
+(1)    4470 :                    fcmp_exit:
+(1)    4470 : 33                         pulb
+(1)    4471 : 32                         pula
+(1)    4472 : 39                         rts
+(1)    4473 :                    fcmp_key:
+(1)    4473 : 85 7F                      bita    #$7F
+(1)    4475 : 26 07                      bne     fcmp_key_nz
+(1)    4477 : C5 80                      bitb    #$80
+(1)    4479 : 26 03                      bne     fcmp_key_nz
+(1)    447B : 4F                         clra
+(1)    447C : 5F                         clrb
+(1)    447D : 39                         rts
+(1)    447E :                    fcmp_key_nz:
+(1)    447E : 4D                         tsta
+(1)    447F : 2A 04                      bpl     fcmp_key_exit
+(1)    4481 : 88 7F                      eora    #$7F
+(1)    4483 : C8 FF                      eorb    #$FF
+(1)    4485 :                    fcmp_key_exit:
+(1)    4485 : 39                         rts
+(1)    4486 :
+(1)    4486 :                    ;;; FPA=float(D)
+(1)    4486 :                    ffp_flti:
+(1)    4486 : 7F 00 6D                   clr     SG
+(1)    4489 : 83 00 00                   subd    #0
+(1)    448C : 27 39                      beq     flti_zero
+(1)    448E : 2A 0B                      bpl     flti_pos
+(1)    4490 : 43                         coma
+(1)    4491 : 53                         comb
+(1)    4492 : C3 00 01                   addd    #1
+(1)    4495 : 36                         psha
+(1)    4496 : 86 80                      ldaa    #$80
+(1)    4498 : 97 6D                      staa    SG
+(1)    449A : 32                         pula
+(1)    449B :                    flti_pos:
+(1)    449B : 36                         psha
+(1)    449C : 86 8E                      ldaa    #142            ; the exponent of D*2^-16
+(1)    449E : 97 6C                      staa    EXP
+(1)    44A0 : 32                         pula
+(1)    44A1 : 4D                         tsta
+(1)    44A2 : 26 0A                      bne     flti_bits
+(1)    44A4 : 17                         tba
+(1)    44A5 : 5F                         clrb
+(1)    44A6 : 36                         psha
+(1)    44A7 : 96 6C                      ldaa    EXP
+(1)    44A9 : 80 08                      suba    #8
+(1)    44AB : 97 6C                      staa    EXP
+(1)    44AD : 32                         pula
+(1)    44AE :                    flti_bits:
+(1)    44AE : 4D                         tsta
+(1)    44AF : 2B 06                      bmi     flti_pack
+(1)    44B1 :                    flti_loop:
+(1)    44B1 : 7A 00 6C                   dec     EXP
+(1)    44B4 : 05                         asld
+(1)    44B5 : 2A FA                      bpl     flti_loop
+(1)    44B7 :                    flti_pack:
+(1)    44B7 : D7 62                      stab    FPA+2
+(1)    44B9 : 7F 00 63                   clr     FPA+3
+(1)    44BC : 16                         tab
+(1)    44BD : 58                         aslb                    ; the hidden bit out
+(1)    44BE : 96 6C                      ldaa    EXP
+(1)    44C0 : 44                         lsra
+(1)    44C1 : 56                         rorb                    ; exponent bit 0
+(1)    44C2 : 9A 6D                      oraa    SG
+(1)    44C4 : DD 60                      std     FPA
+(1)    44C6 : 39                         rts
+(1)    44C7 :                    flti_zero:
+(1)    44C7 : DD 60                      std     FPA
+(1)    44C9 : DD 62                      std     FPA+2
+(1)    44CB : 39                         rts
+(1)    44CC :
+(1)    44CC :                    ;;; FPA=float(D:X)
+(1)    44CC :                    ffp_fltl:
+(1)    44CC : DD 71                      std     PR
+(1)    44CE : DF 73                      stx     PR+2
+(1)    44D0 : 7F 00 6D                   clr     SG
+(1)    44D3 : 4D                         tsta
+(1)    44D4 : 2A 14                      bpl     fltl_pos
+(1)    44D6 : 86 80                      ldaa    #$80
+(1)    44D8 : 97 6D                      staa    SG
+(1)    44DA : CC 00 00                   ldd     #0
+(1)    44DD : 93 73                      subd    PR+2
+(1)    44DF : DD 73                      std     PR+2
+(1)    44E1 : CC 00 00                   ldd     #0
+(1)    44E4 : D2 72                      sbcb    PR+1
+(1)    44E6 : 92 71                      sbca    PR
+(1)    44E8 : DD 71                      std     PR
+(1)    44EA :                    fltl_pos:
+(1)    44EA : 86 9E                      ldaa    #158            ; the exponent of D:X*2^-32
+(1)    44EC : 97 6C                      staa    EXP
+(1)    44EE : DC 71                      ldd     PR
+(1)    44F0 : 26 10                      bne     fltl_byte
+(1)    44F2 : DC 73                      ldd     PR+2
+(1)    44F4 : 27 D1                      beq     flti_zero       ; +0
+(1)    44F6 : DD 71                      std     PR
+(1)    44F8 : 7F 00 73                   clr     PR+2
+(1)    44FB : 7F 00 74                   clr     PR+3
+(1)    44FE : 86 8E                      ldaa    #158-16
+(1)    4500 : 97 6C                      staa    EXP
+(1)    4502 :                    fltl_byte:
+(1)    4502 : 96 71                      ldaa    PR
+(1)    4504 : 26 11                      bne     fltl_bits
+(1)    4506 : DC 72                      ldd     PR+1
+(1)    4508 : DD 71                      std     PR
+(1)    450A : 96 74                      ldaa    PR+3
+(1)    450C : 97 73                      staa    PR+2
+(1)    450E : 7F 00 74                   clr     PR+3
+(1)    4511 : 96 6C                      ldaa    EXP
+(1)    4513 : 80 08                      suba    #8
+(1)    4515 : 97 6C                      staa    EXP
+(1)    4517 :                    fltl_bits:
+(1)    4517 : DC 71                      ldd     PR
+(1)    4519 : 2B 0F                      bmi     fltl_pack
+(1)    451B :                    fltl_loop:
+(1)    451B : 7A 00 6C                   dec     EXP
+(1)    451E : 78 00 74                   asl     PR+3
+(1)    4521 : 79 00 73                   rol     PR+2
+(1)    4524 : 59                         rolb
+(1)    4525 : 49                         rola
+(1)    4526 : 2A F3                      bpl     fltl_loop
+(1)    4528 : DD 71                      std     PR
+(1)    452A :                    fltl_pack:
+(1)    452A : DC 72                      ldd     PR+1
+(1)    452C : DD 62                      std     FPA+2
+(1)    452E : D6 71                      ldab    PR
+(1)    4530 : 58                         aslb                    ; the hidden bit out
+(1)    4531 : 96 6C                      ldaa    EXP
+(1)    4533 : 44                         lsra
+(1)    4534 : 56                         rorb                    ; exponent bit 0
+(1)    4535 : 9A 6D                      oraa    SG
+(1)    4537 : DD 60                      std     FPA
+(1)    4539 : 39                         rts
+(1)    453A :
+(1)    453A :                    ;;; D=int(FPA), truncated toward zero, clamped
+(1)    453A :                    ffp_fixi:
+(1)    453A : DC 60                      ldd     FPA
+(1)    453C : 05                         asld                    ; A=exponent
+(1)    453D : 81 7F                      cmpa    #127
+(1)    453F : 25 20                      blo     fixi_zero       ; |A|<1
+(1)    4541 : 81 8E                      cmpa    #142
+(1)    4543 : 24 1F                      bhs     fixi_clamp
+(1)    4545 : 40                         nega
+(1)    4546 : 8B 8E                      adda    #142
+(1)    4548 : 97 6C                      staa    EXP             ; 1 to 15 places right
+(1)    454A : 96 61                      ldaa    FPA+1
+(1)    454C : 8A 80                      oraa    #$80
+(1)    454E : D6 62                      ldab    FPA+2           ; the high 16 bits of the mantissa
+(1)    4550 :                    fixi_loop:
+(1)    4550 : 04                         lsrd
+(1)    4551 : 7A 00 6C                   dec     EXP
+(1)    4554 : 26 FA                      bne     fixi_loop
+(1)    4556 : 7D 00 60                   tst     FPA
+(1)    4559 : 2A 05                      bpl     fixi_exit
+(1)    455B : 43                         coma
+(1)    455C : 53                         comb
+(1)    455D : C3 00 01                   addd    #1
+(1)    4560 :                    fixi_exit:
+(1)    4560 : 39                         rts
+(1)    4561 :                    fixi_zero:
+(1)    4561 : 4F                         clra
+(1)    4562 : 5F                         clrb
+(1)    4563 : 39                         rts
+(1)    4564 :                    fixi_clamp:
+(1)    4564 : 7D 00 60                   tst     FPA
+(1)    4567 : 2B 04                      bmi     fixi_min
+(1)    4569 : CC 7F FF                   ldd     #$7FFF
+(1)    456C : 39                         rts
+(1)    456D :                    fixi_min:
+(1)    456D : CC 80 00                   ldd     #$8000
+(1)    4570 : 39                         rts
+(1)    4571 :
+(1)    4571 :                    ;;; D:X=int(FPA), truncated toward zero, clamped
+(1)    4571 :                    ffp_fixl:
+(1)    4571 : DC 60                      ldd     FPA
+(1)    4573 : 05                         asld                    ; A=exponent
+(1)    4574 : 81 7F                      cmpa    #127
+(1)    4576 : 25 5B                      blo     fixl_zero       ; |A|<1
+(1)    4578 : 81 9E                      cmpa    #158
+(1)    457A : 24 5D                      bhs     fixl_clamp
+(1)    457C : 40                         nega
+(1)    457D : 8B 9E                      adda    #158
+(1)    457F : 97 6C                      staa    EXP             ; 1 to 31 places right
+(1)    4581 : 96 61                      ldaa    FPA+1
+(1)    4583 : 8A 80                      oraa    #$80
+(1)    4585 : 97 71                      staa    PR
+(1)    4587 : DC 62                      ldd     FPA+2
+(1)    4589 : DD 72                      std     PR+1
+(1)    458B : 7F 00 74                   clr     PR+3            ; the mantissa*2^8
+(1)    458E :                    fixl_bytes:
+(1)    458E : 96 6C                      ldaa    EXP
+(1)    4590 : 81 08                      cmpa    #8
+(1)    4592 : 25 11                      blo     fixl_bits
+(1)    4594 : 80 08                      suba    #8
+(1)    4596 : 97 6C                      staa    EXP
+(1)    4598 : DC 72                      ldd     PR+1
+(1)    459A : DD 73                      std     PR+2
+(1)    459C : 96 71                      ldaa    PR
+(1)    459E : 97 72                      staa    PR+1
+(1)    45A0 : 7F 00 71                   clr     PR
+(1)    45A3 : 20 E9                      bra     fixl_bytes
+(1)    45A5 :                    fixl_bits:
+(1)    45A5 : 4D                         tsta
+(1)    45A6 : 27 11                      beq     fixl_sign
+(1)    45A8 :                    fixl_loop:
+(1)    45A8 : 74 00 71                   lsr     PR
+(1)    45AB : 76 00 72                   ror     PR+1
+(1)    45AE : 76 00 73                   ror     PR+2
+(1)    45B1 : 76 00 74                   ror     PR+3
+(1)    45B4 : 7A 00 6C                   dec     EXP
+(1)    45B7 : 26 EF                      bne     fixl_loop
+(1)    45B9 :                    fixl_sign:
+(1)    45B9 : DC 71                      ldd     PR
+(1)    45BB : DE 73                      ldx     PR+2
+(1)    45BD : 7D 00 60                   tst     FPA
+(1)    45C0 : 2A 10                      bpl     fixl_exit
+(1)    45C2 : CC 00 00                   ldd     #0
+(1)    45C5 : 93 73                      subd    PR+2
+(1)    45C7 : DD 73                      std     PR+2
+(1)    45C9 : CC 00 00                   ldd     #0
+(1)    45CC : D2 72                      sbcb    PR+1
+(1)    45CE : 92 71                      sbca    PR
+(1)    45D0 : DE 73                      ldx     PR+2
+(1)    45D2 :                    fixl_exit:
+(1)    45D2 : 39                         rts
+(1)    45D3 :                    fixl_zero:
+(1)    45D3 : 4F                         clra
+(1)    45D4 : 5F                         clrb
+(1)    45D5 : CE 00 00                   ldx     #0
+(1)    45D8 : 39                         rts
+(1)    45D9 :                    fixl_clamp:
+(1)    45D9 : 7D 00 60                   tst     FPA
+(1)    45DC : 2B 07                      bmi     fixl_min
+(1)    45DE : CC 7F FF                   ldd     #$7FFF
+(1)    45E1 : CE FF FF                   ldx     #$FFFF
+(1)    45E4 : 39                         rts
+(1)    45E5 :                    fixl_min:
+(1)    45E5 : CC 80 00                   ldd     #$8000
+(1)    45E8 : CE 00 00                   ldx     #0
+(1)    45EB : 39                         rts
