@@ -113,7 +113,7 @@ loop_i:
         bl      @divu16         R1=B/F
         mov     R1, @vQ         Q=B/F
         mov     R1, R0
-        mpys                    R1=Q*Q
+        mpys    R1              R1=Q*Q
         a       R3, R1          R1=P*P+Q*Q
         mov     R1, @vT         T=P*P+Q*Q
 
