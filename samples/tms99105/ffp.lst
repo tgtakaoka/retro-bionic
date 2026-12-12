@@ -1,0 +1,741 @@
+          0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "tms99105.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            *** TMS99105
+(1)       0 :                            include "../tms9900/tms9900.inc"
+(2)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                            *** TMS9900
+(2)       0 :                            cpu     tms9900
+(2)       0 :                            *** Status Register
+(2)       0 : =8000              ST_LGT:         equ     ?1000000000000000 ; Logical Greater Than
+(2)       0 : =4000              ST_AGT:         equ     ?0100000000000000 ; Arithmetic Greater Than
+(2)       0 : =2000              ST_EQ:          equ     ?0010000000000000 ; Equal
+(2)       0 : =1000              ST_C:           equ     ?0001000000000000 ; Carry
+(2)       0 : =800               ST_OV:          equ     ?0000100000000000 ; Overflow
+(2)       0 : =400               ST_OP:          equ     ?0000010000000000 ; Parity
+(2)       0 : =200               ST_X:           equ     ?0000001000000000 ; XOP
+(2)       0 : =F                 ST_INT_gm:      equ     ?0000000000001111 ; Interrupt mask
+(2)       0 :                            *** Vector
+(2)       0 : =0                 VEC_RESET:      equ     >0000   ; Reset
+(2)       0 : =4                 VEC_INT1:       equ     >0004   ; INT1
+(2)       0 : =10                VEC_INT4:       equ     >0010   ; INT4
+(2)       0 : =40                VEC_XOP0:       equ     >0040   ; XOP 0
+(2)       0 : =44                VEC_XOP1:       equ     >0044   ; XOP 1
+(2)       0 : =48                VEC_XOP2:       equ     >0048   ; XOP 2
+(2)       0 : =4C                VEC_XOP3:       equ     >004C   ; XOP 3
+(2)       0 : =50                VEC_XOP4:       equ     >0050   ; XOP 4
+(2)       0 : =54                VEC_XOP5:       equ     >0054   ; XOP 5
+(2)       0 : =58                VEC_XOP6:       equ     >0058   ; XOP 6
+(2)       0 : =5C                VEC_XOP7:       equ     >005C   ; XOP 7
+(2)       0 : =60                VEC_XOP8:       equ     >0060   ; XOP 8
+(2)       0 : =64                VEC_XOP9:       equ     >0064   ; XOP 9
+(2)       0 : =68                VEC_XOP10:      equ     >0068   ; XOP 10
+(2)       0 : =6C                VEC_XOP11:      equ     >006C   ; XOP 11
+(2)       0 : =70                VEC_XOP12:      equ     >0070   ; XOP 12
+(2)       0 : =74                VEC_XOP13:      equ     >0074   ; XOP 13
+(2)       0 : =78                VEC_XOP14:      equ     >0078   ; XOP 14
+(2)       0 : =7C                VEC_XOP15:      equ     >007C   ; XOP 15
+(1)       0 :                            cpu     tms99105
+(1)       0 :                            *** Status Register
+(1)       0 : =800               ST_AF:          equ     ST_OV             ; Arithmetic fault
+(1)       0 : =100               ST_PRV:         equ     ?0000000100000000 ; Privileged mode
+(1)       0 : =80                ST_MAP:         equ     ?0000000010000000 ; Map select
+(1)       0 : =20                ST_AFIE:        equ     ?0000000000100000 ; Arithmetic fault interrupt enable
+(1)       0 : =10                ST_EM:          equ     ?0000000000010000 ; XOP emulate enable
+(1)       0 :                            *** Vector
+(1)       0 : =8                 VEC_INT2:       equ     >0008   ; INT2
+(1)       0 : =C                 VEC_INT3:       equ     >000C   ; INT3
+(1)       0 : =14                VEC_INT5:       equ     >0014   ; INT5
+(1)       0 : =18                VEC_INT6:       equ     >0018   ; INT6
+(1)       0 : =1C                VEC_INT7:       equ     >001C   ; INT7
+(1)       0 : =20                VEC_INT8:       equ     >0020   ; INT8
+(1)       0 : =24                VEC_INT9:       equ     >0024   ; INT9
+(1)       0 : =28                VEC_INT10:      equ     >0028   ; INT10
+(1)       0 : =2C                VEC_INT11:      equ     >002C   ; INT11
+(1)       0 : =30                VEC_INT12:      equ     >0030   ; INT12
+(1)       0 : =34                VEC_INT13:      equ     >0034   ; INT13
+(1)       0 : =38                VEC_INT14:      equ     >0038   ; INT14
+(1)       0 : =3C                VEC_INT15:      equ     >003C   ; INT15
+          0 :                            include "../tms9900/ffp_entry.inc"
+(1)       0 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    *** The entry points of our own fast floating point, ffp.asm, through
+(1)       0 :                    *** its jump table at FFP, called by BL. A and the result are in R0:R1,
+(1)       0 :                    *** B in R2:R3, a float's high word in R0 or R2. Each entry may change
+(1)       0 :                    *** R0-R8, keeps R9-R15 but R11, the link; FCMP keeps every register.
+(1)       0 : =3000              FFP:    equ     >3000
+(1)       0 : =3000              FADD:   equ     FFP+0*4         R0:R1=R0:R1+R2:R3
+(1)       0 : =3004              FSUB:   equ     FFP+1*4         R0:R1=R0:R1-R2:R3
+(1)       0 : =3008              FMUL:   equ     FFP+2*4         R0:R1=R0:R1*R2:R3
+(1)       0 : =300C              FDIV:   equ     FFP+3*4         R0:R1=R0:R1/R2:R3
+(1)       0 : =3010              FCMP:   equ     FFP+4*4         ST=R0:R1 compared with R2:R3
+(1)       0 : =3014              FLTI:   equ     FFP+5*4         R0:R1=float(R1)
+(1)       0 : =3018              FLTL:   equ     FFP+6*4         R0:R1=float(R0:R1)
+(1)       0 : =301C              FIXI:   equ     FFP+7*4         R1=int(R0:R1)
+(1)       0 : =3020              FIXL:   equ     FFP+8*4         R0:R1=long(R0:R1)
+          0 :
+          0 :                    *** ffp.inc and ffp_fmul.inc, our own fast floating point with the
+          0 :                    *** TMS99105's double-word instructions, and ../tms9900/ffp_misc.inc,
+          0 :                    *** as firmware entered through a jump table at FFP in ffp_entry.inc's
+          0 :                    *** order. fmandel_ffp loads it off the SD card as tms99105/ffp.hex.
+       3000 :                            org     FFP
+       3000 : 0460 304C                  b       @ffp_fadd
+       3004 : 0460 3048                  b       @ffp_fsub
+       3008 : 0460 3200                  b       @ffp_fmul
+       300C : 0460 32D2                  b       @ffp_fdiv
+       3010 : 0460 3376                  b       @ffp_fcmp
+       3014 : 0460 33E0                  b       @ffp_flti
+       3018 : 0460 341E                  b       @ffp_fltl
+       301C : 0460 347C                  b       @ffp_fixi
+       3020 : 0460 34BE                  b       @ffp_fixl
+       3024 :
+       3024 :                            include "ffp.inc"
+(1)    3024 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)    3024 :
+(1)    3024 :                    *** Our own fast single precision, ../tms9900/ffp.inc's FADD and FSUB
+(1)    3024 :                    *** rewritten with the TMS99105's double-word instructions: AM and SM
+(1)    3024 :                    *** add and subtract the mantissas, SLAM and SRAM shift them. The same
+(1)    3024 :                    *** spec and registers: A and the result in R0:R1, B in R2:R3, R0-R8
+(1)    3024 :                    *** scratch; the routines run in the caller's workspace.
+(1)    3024 :
+(1)    3024 :                    *** FADD's ends, here within its jumps' reach
+(1)    3024 :                    fadd_b_zero:
+(1)    3024 : C100                       mov     R0, R4
+(1)    3026 : 0244 7F80                  andi    R4, >7F80
+(1)    302A : 130A                       jeq     ffp_zero        both are zero
+(1)    302C : 045B                       rt
+(1)    302E :                    fadd_a_zero:
+(1)    302E : C002                       mov     R2, R0
+(1)    3030 : C043                       mov     R3, R1
+(1)    3032 : 045B                       rt
+(1)    3034 :
+(1)    3034 :                    *** The largest number of the sign in bit 15 of R0
+(1)    3034 :                    ffp_clamp:
+(1)    3034 : 0240 8000                  andi    R0, >8000
+(1)    3038 : 0260 7F7F                  ori     R0, >7F7F
+(1)    303C : 0701                       seto    R1
+(1)    303E : 045B                       rt
+(1)    3040 :
+(1)    3040 :                    ffp_zero:
+(1)    3040 : 04C0                       clr     R0
+(1)    3042 : 04C1                       clr     R1
+(1)    3044 : 045B                       rt
+(1)    3046 :
+(1)    3046 :                    ffp_k7f00:
+(1)    3046 : 7F00                       data    >7F00
+(1)    3048 :
+(1)    3048 :                    *** FSUB: R0:R1=R0:R1-R2:R3
+(1)    3048 :                    ffp_fsub:
+(1)    3048 : 0222 8000                  ai      R2, >8000
+(1)    304C :                    *** FADD: R0:R1=R0:R1+R2:R3
+(1)    304C :                    *** The 24-bit mantissas add as they are; a subtraction takes them from
+(1)    304C :                    *** bit 31, so the smaller one keeps a guard byte of what it loses.
+(1)    304C :                    ffp_fadd:
+(1)    304C : C142                       mov     R2, R5
+(1)    304E : 0245 7F80                  andi    R5, >7F80       R5=B's exponent<<7
+(1)    3052 : 13E8                       jeq     fadd_b_zero
+(1)    3054 : C100                       mov     R0, R4
+(1)    3056 : 0244 7F80                  andi    R4, >7F80       R4=A's exponent<<7
+(1)    305A : 13E9                       jeq     fadd_a_zero
+(1)    305C : C200                       mov     R0, R8
+(1)    305E : 2A02                       xor     R2, R8
+(1)    3060 : 1159                       jlt     fadd_differ     the signs differ
+(1)    3062 : 6105                       s       R5, R4          R4=(A's exponent-B's)<<7
+(1)    3064 : 1134                       jlt     fadd_b_big
+(1)    3066 : 1346                       jeq     fadd_same
+(1)    3068 : C200                       mov     R0, R8          A is bigger
+(1)    306A : 0248 FF80                  andi    R8, >FF80
+(1)    306E : 0228 FF80                  ai      R8, -128        R8=sign|(exponent-1)<<7
+(1)    3072 : C180                       mov     R0, R6
+(1)    3074 : 0246 007F                  andi    R6, >007F
+(1)    3078 : 0266 0080                  ori     R6, >0080
+(1)    307C : C1C1                       mov     R1, R7          R6:R7=A's mantissa
+(1)    307E : 0242 007F                  andi    R2, >007F
+(1)    3082 : 0262 0080                  ori     R2, >0080       R2:R3=B's mantissa
+(1)    3086 :                    *** R6:R7+R2:R3 shifted right by the exponent difference<<7 in R4
+(1)    3086 :                    fadd_align:
+(1)    3086 : A104                       a       R4, R4          R4=exponent difference<<8
+(1)    3088 : 0284 1000                  ci      R4, 16*256
+(1)    308C : 1415                       jhe     fadd_far
+(1)    308E : C004                       mov     R4, R0
+(1)    3090 : 001C 4002                  sram    R2, R0          the smaller aligned to the bigger
+(1)    3094 :                    fadd_add:
+(1)    3094 : 002A 4182                  am      R2, R6
+(1)    3098 : 0286 0100                  ci      R6, >0100
+(1)    309C : 1404                       jhe     fadd_over
+(1)    309E :                    *** R0:R1=R6:R7 with R8=sign|(exponent-1)<<7
+(1)    309E :                    fadd_pack:
+(1)    309E : A188                       a       R8, R6          the hidden bit makes the exponent
+(1)    30A0 : C006                       mov     R6, R0
+(1)    30A2 : C047                       mov     R7, R1
+(1)    30A4 : 045B                       rt
+(1)    30A6 :                    fadd_over:
+(1)    30A6 : 001C 4046                  sram    R6, 1
+(1)    30AA : 0228 0080                  ai      R8, 128
+(1)    30AE : 2220 3046                  coc     @ffp_k7f00, R8
+(1)    30B2 : 16F5                       jne     fadd_pack
+(1)    30B4 : C008                       mov     R8, R0          exponent >FF
+(1)    30B6 : 10BE                       jmp     ffp_clamp
+(1)    30B8 :                    fadd_far:
+(1)    30B8 : 0284 1900                  ci      R4, 25*256
+(1)    30BC : 14F0                       jhe     fadd_pack       the smaller is below the bigger's last bit
+(1)    30BE : C0C2                       mov     R2, R3
+(1)    30C0 : 04C2                       clr     R2
+(1)    30C2 : 0224 F000                  ai      R4, -16*256
+(1)    30C6 : C004                       mov     R4, R0
+(1)    30C8 : 001C 4002                  sram    R2, R0
+(1)    30CC : 10E3                       jmp     fadd_add
+(1)    30CE :                    fadd_b_big:
+(1)    30CE : 0504                       neg     R4
+(1)    30D0 : C202                       mov     R2, R8
+(1)    30D2 : 0248 FF80                  andi    R8, >FF80
+(1)    30D6 : 0228 FF80                  ai      R8, -128        R8=sign|(exponent-1)<<7
+(1)    30DA : C182                       mov     R2, R6
+(1)    30DC : 0246 007F                  andi    R6, >007F
+(1)    30E0 : 0266 0080                  ori     R6, >0080
+(1)    30E4 : C1C3                       mov     R3, R7          R6:R7=B's mantissa
+(1)    30E6 : C080                       mov     R0, R2
+(1)    30E8 : 0242 007F                  andi    R2, >007F
+(1)    30EC : 0262 0080                  ori     R2, >0080
+(1)    30F0 : C0C1                       mov     R1, R3          R2:R3=A's mantissa
+(1)    30F2 : 10C9                       jmp     fadd_align
+(1)    30F4 :                    fadd_same:
+(1)    30F4 : C200                       mov     R0, R8
+(1)    30F6 : 0248 FF80                  andi    R8, >FF80
+(1)    30FA : 0228 FF80                  ai      R8, -128        R8=sign|(exponent-1)<<7
+(1)    30FE : C180                       mov     R0, R6
+(1)    3100 : 0246 007F                  andi    R6, >007F
+(1)    3104 : 0266 0080                  ori     R6, >0080
+(1)    3108 : C1C1                       mov     R1, R7
+(1)    310A : 0242 007F                  andi    R2, >007F
+(1)    310E : 0262 0080                  ori     R2, >0080
+(1)    3112 : 10C0                       jmp     fadd_add        always carries
+(1)    3114 :
+(1)    3114 :                    *** The signs differ: the magnitudes subtract
+(1)    3114 :                    fadd_differ:
+(1)    3114 : 6105                       s       R5, R4          R4=(A's exponent-B's)<<7
+(1)    3116 : 1145                       jlt     fsub_b_big
+(1)    3118 : 1357                       jeq     fsub_same
+(1)    311A : C200                       mov     R0, R8          A is bigger
+(1)    311C : 0248 8000                  andi    R8, >8000       R8=sign
+(1)    3120 : A144                       a       R4, R5
+(1)    3122 : 0225 FF80                  ai      R5, -128        R5=(exponent-1)<<7
+(1)    3126 : C180                       mov     R0, R6
+(1)    3128 : 0246 007F                  andi    R6, >007F
+(1)    312C : 0266 0080                  ori     R6, >0080
+(1)    3130 : C1C1                       mov     R1, R7          R6:R7=A's mantissa
+(1)    3132 : 0242 007F                  andi    R2, >007F
+(1)    3136 : 0262 0080                  ori     R2, >0080       R2:R3=B's mantissa
+(1)    313A :                    *** R6:R7-R2:R3, the mantissas from bit 31, the smaller shifted right
+(1)    313A :                    *** by the exponent difference<<7 in R4
+(1)    313A :                    fsub_align:
+(1)    313A : 001D 4206                  slam    R6, 8
+(1)    313E : 0284 0C80                  ci      R4, 25*128
+(1)    3142 : 1420                       jhe     fsub_pack       the smaller is below the bigger's last bit
+(1)    3144 : A104                       a       R4, R4          R4=exponent difference<<8
+(1)    3146 : 0200 0800                  li      R0, 8*256
+(1)    314A : 6004                       s       R4, R0
+(1)    314C : 1103                       jlt     fsub_right
+(1)    314E : 001D 4002                  slam    R2, R0          up by 8-difference
+(1)    3152 : 1006                       jmp     fsub_sub
+(1)    3154 :                    fsub_right:
+(1)    3154 : 0500                       neg     R0
+(1)    3156 : 0280 1000                  ci      R0, 16*256
+(1)    315A : 1420                       jhe     fsub_far
+(1)    315C : 001C 4002                  sram    R2, R0          down by difference-8
+(1)    3160 :                    fsub_sub:
+(1)    3160 : 0029 4182                  sm      R2, R6
+(1)    3164 :                    *** Normalize R6:R7, nonzero, down from (exponent-1)<<7 in R5
+(1)    3164 :                    fsub_norm:
+(1)    3164 : 110F                       jlt     fsub_pack
+(1)    3166 :                    fsub_byte:
+(1)    3166 : 0286 0080                  ci      R6, >0080
+(1)    316A : 1406                       jhe     fsub_bit
+(1)    316C : 001D 4206                  slam    R6, 8           a byte at a time
+(1)    3170 : 0225 FC00                  ai      R5, -8*128
+(1)    3174 : 1110                       jlt     fsub_zero
+(1)    3176 : 10F7                       jmp     fsub_byte
+(1)    3178 :                    fsub_bit:
+(1)    3178 : 0225 FF80                  ai      R5, -128
+(1)    317C : 110C                       jlt     fsub_zero
+(1)    317E : 001D 4046                  slam    R6, 1
+(1)    3182 : 15FA                       jgt     fsub_bit
+(1)    3184 :                    *** R0:R1=R6:R7 from bit 31 with R5=(exponent-1)<<7, R8=sign
+(1)    3184 :                    fsub_pack:
+(1)    3184 : 001C 4206                  sram    R6, 8
+(1)    3188 : 0246 00FF                  andi    R6, >00FF
+(1)    318C : A185                       a       R5, R6          the hidden bit makes the exponent
+(1)    318E : E188                       soc     R8, R6
+(1)    3190 : C006                       mov     R6, R0
+(1)    3192 : C047                       mov     R7, R1
+(1)    3194 : 045B                       rt
+(1)    3196 :                    fsub_zero:
+(1)    3196 : 04C0                       clr     R0
+(1)    3198 : 04C1                       clr     R1
+(1)    319A : 045B                       rt
+(1)    319C :                    fsub_far:
+(1)    319C : C0C2                       mov     R2, R3          down by 24
+(1)    319E : 04C2                       clr     R2
+(1)    31A0 : 10DF                       jmp     fsub_sub
+(1)    31A2 :                    fsub_b_big:
+(1)    31A2 : 0504                       neg     R4
+(1)    31A4 : C202                       mov     R2, R8
+(1)    31A6 : 0248 8000                  andi    R8, >8000       R8=sign
+(1)    31AA : 0225 FF80                  ai      R5, -128        R5=(exponent-1)<<7
+(1)    31AE : C182                       mov     R2, R6
+(1)    31B0 : 0246 007F                  andi    R6, >007F
+(1)    31B4 : 0266 0080                  ori     R6, >0080
+(1)    31B8 : C1C3                       mov     R3, R7          R6:R7=B's mantissa
+(1)    31BA : C080                       mov     R0, R2
+(1)    31BC : 0242 007F                  andi    R2, >007F
+(1)    31C0 : 0262 0080                  ori     R2, >0080
+(1)    31C4 : C0C1                       mov     R1, R3          R2:R3=A's mantissa
+(1)    31C6 : 10B9                       jmp     fsub_align
+(1)    31C8 :                    fsub_same:
+(1)    31C8 : C200                       mov     R0, R8
+(1)    31CA : 0248 8000                  andi    R8, >8000       R8=sign
+(1)    31CE : 0225 FF80                  ai      R5, -128        R5=(exponent-1)<<7
+(1)    31D2 : C180                       mov     R0, R6
+(1)    31D4 : 0246 007F                  andi    R6, >007F
+(1)    31D8 : 0266 0080                  ori     R6, >0080
+(1)    31DC : C1C1                       mov     R1, R7
+(1)    31DE : 0242 007F                  andi    R2, >007F
+(1)    31E2 : 0262 0080                  ori     R2, >0080
+(1)    31E6 : 0029 4182                  sm      R2, R6
+(1)    31EA : 1507                       jgt     fsub_same_norm
+(1)    31EC : 13D4                       jeq     fsub_zero
+(1)    31EE : 0546                       inv     R6              B is bigger
+(1)    31F0 : 0507                       neg     R7
+(1)    31F2 : 1601                       jne     fsub_same_negated
+(1)    31F4 : 0586                       inc     R6
+(1)    31F6 :                    fsub_same_negated:
+(1)    31F6 : 0228 8000                  ai      R8, >8000
+(1)    31FA :                    fsub_same_norm:
+(1)    31FA : 001D 4206                  slam    R6, 8
+(1)    31FE : 10B2                       jmp     fsub_norm
+       3200 :                            include "ffp_fmul.inc"
+(1)    3200 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)    3200 :
+(1)    3200 :                    *** FMUL: R0:R1=R0:R1*R2:R3
+(1)    3200 :                    *** Each mantissa is H, its top 16 bits, and L, its low 8 bits shifted
+(1)    3200 :                    *** up 8; the product is H1*H2+(H1*L2)>>16+(L1*H2)>>16.
+(1)    3200 :                    *** ../tms9900/ffp_fmul.inc with SLAM shifting the product up a bit.
+(1)    3200 :                    ffp_fmul:
+(1)    3200 : C200                       mov     R0, R8
+(1)    3202 : 0248 7F80                  andi    R8, >7F80       R8=A's exponent<<7
+(1)    3206 : 1362                       jeq     fmul_zero
+(1)    3208 : 8080                       c       R0, R2
+(1)    320A : 1602                       jne     fmul_general
+(1)    320C : 80C1                       c       R1, R3
+(1)    320E : 1334                       jeq     fmul_square
+(1)    3210 :                    fmul_general:
+(1)    3210 : C1C2                       mov     R2, R7
+(1)    3212 : 0247 7F80                  andi    R7, >7F80
+(1)    3216 : 135A                       jeq     fmul_zero
+(1)    3218 : A207                       a       R7, R8          R8=the exponents' sum<<7
+(1)    321A : C1C0                       mov     R0, R7
+(1)    321C : 29C2                       xor     R2, R7
+(1)    321E : 0247 8000                  andi    R7, >8000       R7=the sign of the product
+(1)    3222 : C141                       mov     R1, R5
+(1)    3224 : D001                       movb    R1, R0
+(1)    3226 : 06C0                       swpb    R0
+(1)    3228 : 0260 8000                  ori     R0, >8000       R0=H1
+(1)    322C : 06C5                       swpb    R5
+(1)    322E : 0245 FF00                  andi    R5, >FF00       R5=L1
+(1)    3232 : D083                       movb    R3, R2
+(1)    3234 : 06C2                       swpb    R2
+(1)    3236 : 0262 8000                  ori     R2, >8000       R2=H2
+(1)    323A : 06C3                       swpb    R3
+(1)    323C : 0243 FF00                  andi    R3, >FF00       R3=L2
+(1)    3240 : 38C0                       mpy     R0, R3          R3=(H1*L2)>>16
+(1)    3242 : 3942                       mpy     R2, R5          R5=(L1*H2)>>16
+(1)    3244 : 3802                       mpy     R2, R0          R0:R1=H1*H2
+(1)    3246 : A0C5                       a       R5, R3
+(1)    3248 : 1701                       jnc     fmul_add
+(1)    324A : 0580                       inc     R0
+(1)    324C :                    fmul_add:
+(1)    324C : A043                       a       R3, R1
+(1)    324E : 1701                       jnc     fmul_norm
+(1)    3250 : 0580                       inc     R0
+(1)    3252 :                    *** R0:R1=the product, R8=the exponents' sum<<7, R7=sign
+(1)    3252 :                    fmul_norm:
+(1)    3252 : C000                       mov     R0, R0
+(1)    3254 : 1104                       jlt     fmul_top
+(1)    3256 : 001D 4040                  slam    R0, 1
+(1)    325A : 0228 FF80                  ai      R8, -128
+(1)    325E :                    fmul_top:
+(1)    325E : 0228 C080                  ai      R8, -127*128    (exponent-1)<<7
+(1)    3262 : 0288 7E80                  ci      R8, >7E80
+(1)    3266 : 1B2C                       jh      fmul_range
+(1)    3268 : 06C0                       swpb    R0
+(1)    326A : 06C1                       swpb    R1
+(1)    326C : D040                       movb    R0, R1          R1=the low word
+(1)    326E : 0240 00FF                  andi    R0, >00FF
+(1)    3272 : A008                       a       R8, R0          the hidden bit makes the exponent
+(1)    3274 : E007                       soc     R7, R0
+(1)    3276 : 045B                       rt
+(1)    3278 :                    *** A squared: H*H+2*((H*L)>>16), positive
+(1)    3278 :                    fmul_square:
+(1)    3278 : A208                       a       R8, R8          R8=the exponents' sum<<7
+(1)    327A : C141                       mov     R1, R5
+(1)    327C : D001                       movb    R1, R0
+(1)    327E : 06C0                       swpb    R0
+(1)    3280 : 0260 8000                  ori     R0, >8000       R0=H
+(1)    3284 : 06C5                       swpb    R5
+(1)    3286 : 0245 FF00                  andi    R5, >FF00       R5=L
+(1)    328A : 3940                       mpy     R0, R5          R5=(H*L)>>16
+(1)    328C : 3800                       mpy     R0, R0          R0:R1=H*H
+(1)    328E : A145                       a       R5, R5
+(1)    3290 : 1701                       jnc     fmul_square_add
+(1)    3292 : 0580                       inc     R0
+(1)    3294 :                    fmul_square_add:
+(1)    3294 : A045                       a       R5, R1
+(1)    3296 : 1701                       jnc     fmul_square_norm
+(1)    3298 : 0580                       inc     R0
+(1)    329A :                    fmul_square_norm:
+(1)    329A : C000                       mov     R0, R0
+(1)    329C : 1104                       jlt     fmul_square_top
+(1)    329E : 001D 4040                  slam    R0, 1
+(1)    32A2 : 0228 FF80                  ai      R8, -128
+(1)    32A6 :                    fmul_square_top:
+(1)    32A6 : 0228 C080                  ai      R8, -127*128    (exponent-1)<<7
+(1)    32AA : 0288 7E80                  ci      R8, >7E80
+(1)    32AE : 1B07                       jh      fmul_square_range
+(1)    32B0 : 06C0                       swpb    R0
+(1)    32B2 : 06C1                       swpb    R1
+(1)    32B4 : D040                       movb    R0, R1          R1=the low word
+(1)    32B6 : 0240 00FF                  andi    R0, >00FF
+(1)    32BA : A008                       a       R8, R0          the hidden bit makes the exponent
+(1)    32BC : 045B                       rt
+(1)    32BE :                    fmul_square_range:
+(1)    32BE : 04C7                       clr     R7              positive
+(1)    32C0 :                    fmul_range:
+(1)    32C0 : 0288 C000                  ci      R8, >C000
+(1)    32C4 : 1403                       jhe     fmul_zero       underflow
+(1)    32C6 : C007                       mov     R7, R0
+(1)    32C8 : 0460 3034                  b       @ffp_clamp
+(1)    32CC :                    fmul_zero:
+(1)    32CC : 04C0                       clr     R0
+(1)    32CE : 04C1                       clr     R1
+(1)    32D0 : 045B                       rt
+       32D2 :                            include "../tms9900/ffp_misc.inc"
+(1)    32D2 :                    *** -*- mode: asm; mode: flyspell-prog; -*-
+(1)    32D2 :
+(1)    32D2 :                    *** FDIV, FCMP, FLTI, FLTL, FIXI and FIXL of ffp.inc, which the
+(1)    32D2 :                    *** TMS9995 and TMS99105 libraries share.
+(1)    32D2 :
+(1)    32D2 :                    *** FDIV: R0:R1=R0:R1/R2:R3; a zero R2:R3 gives the largest number of
+(1)    32D2 :                    *** the sign. The quotient of the 24-bit mantissas, a bit at a time.
+(1)    32D2 :                    ffp_fdiv:
+(1)    32D2 : C200                       mov     R0, R8
+(1)    32D4 : 2A02                       xor     R2, R8          bit 15: the sign of the quotient
+(1)    32D6 : C142                       mov     R2, R5
+(1)    32D8 : 0245 7F80                  andi    R5, >7F80
+(1)    32DC : 1346                       jeq     fdiv_clamp      division by zero
+(1)    32DE : C100                       mov     R0, R4
+(1)    32E0 : 0244 7F80                  andi    R4, >7F80
+(1)    32E4 : 1345                       jeq     fdiv_zero
+(1)    32E6 : 6105                       s       R5, R4
+(1)    32E8 : 0224 3F80                  ai      R4, 127*128     R4=exponent<<7
+(1)    32EC : 0240 007F                  andi    R0, >007F
+(1)    32F0 : 0260 0080                  ori     R0, >0080       R0:R1=A's mantissa
+(1)    32F4 : 0242 007F                  andi    R2, >007F
+(1)    32F8 : 0262 0080                  ori     R2, >0080       R2:R3=B's mantissa
+(1)    32FC : 8080                       c       R0, R2
+(1)    32FE : 1B09                       jh      fdiv_divide
+(1)    3300 : 1A02                       jl      fdiv_shift
+(1)    3302 : 80C1                       c       R1, R3
+(1)    3304 : 1406                       jhe     fdiv_divide
+(1)    3306 :                    fdiv_shift:
+(1)    3306 : A000                       a       R0, R0          A's mantissa below B's: doubled
+(1)    3308 : A041                       a       R1, R1
+(1)    330A : 1701                       jnc     fdiv_shifted
+(1)    330C : 0580                       inc     R0
+(1)    330E :                    fdiv_shifted:
+(1)    330E : 0224 FF80                  ai      R4, -128
+(1)    3312 :                    fdiv_divide:
+(1)    3312 : C144                       mov     R4, R5
+(1)    3314 : 0225 FF80                  ai      R5, -128
+(1)    3318 : 0285 7E80                  ci      R5, >7E80
+(1)    331C : 1B21                       jh      fdiv_range
+(1)    331E : 04C6                       clr     R6
+(1)    3320 : 04C7                       clr     R7              R6:R7=quotient
+(1)    3322 : 0205 0018                  li      R5, 24
+(1)    3326 :                    fdiv_loop:
+(1)    3326 : A186                       a       R6, R6
+(1)    3328 : A1C7                       a       R7, R7
+(1)    332A : 1701                       jnc     fdiv_compare
+(1)    332C : 0586                       inc     R6
+(1)    332E :                    fdiv_compare:
+(1)    332E : 8080                       c       R0, R2
+(1)    3330 : 1A08                       jl      fdiv_next
+(1)    3332 : 1B02                       jh      fdiv_subtract
+(1)    3334 : 80C1                       c       R1, R3
+(1)    3336 : 1A05                       jl      fdiv_next
+(1)    3338 :                    fdiv_subtract:
+(1)    3338 : 6043                       s       R3, R1
+(1)    333A : 1801                       joc     fdiv_subtract_high
+(1)    333C : 0600                       dec     R0
+(1)    333E :                    fdiv_subtract_high:
+(1)    333E : 6002                       s       R2, R0
+(1)    3340 : 0587                       inc     R7
+(1)    3342 :                    fdiv_next:
+(1)    3342 : A000                       a       R0, R0
+(1)    3344 : A041                       a       R1, R1
+(1)    3346 : 1701                       jnc     fdiv_count
+(1)    3348 : 0580                       inc     R0
+(1)    334A :                    fdiv_count:
+(1)    334A : 0605                       dec     R5
+(1)    334C : 16EC                       jne     fdiv_loop
+(1)    334E : 0246 007F                  andi    R6, >007F
+(1)    3352 : E184                       soc     R4, R6
+(1)    3354 : 0248 8000                  andi    R8, >8000
+(1)    3358 : E188                       soc     R8, R6
+(1)    335A : C006                       mov     R6, R0
+(1)    335C : C047                       mov     R7, R1
+(1)    335E : 045B                       rt
+(1)    3360 :                    fdiv_range:
+(1)    3360 : C104                       mov     R4, R4
+(1)    3362 : 1306                       jeq     fdiv_zero       underflow
+(1)    3364 : 0284 C000                  ci      R4, >C000
+(1)    3368 : 1403                       jhe     fdiv_zero
+(1)    336A :                    fdiv_clamp:
+(1)    336A : C008                       mov     R8, R0
+(1)    336C : 0460 3034                  b       @ffp_clamp
+(1)    3370 :                    fdiv_zero:
+(1)    3370 : 04C0                       clr     R0
+(1)    3372 : 04C1                       clr     R1
+(1)    3374 : 045B                       rt
+(1)    3376 :
+(1)    3376 :                    *** FCMP: compare R0:R1 with R2:R3, ST as C of two longs leaves it for
+(1)    3376 :                    *** JGT, JLT, JEQ and JNE; keeps every register
+(1)    3376 :                    ffp_fcmp:
+(1)    3376 : C000                       mov     R0, R0
+(1)    3378 : 1115                       jlt     fcmp_slow
+(1)    337A : C082                       mov     R2, R2
+(1)    337C : 1113                       jlt     fcmp_slow
+(1)    337E : 0280 0080                  ci      R0, >0080
+(1)    3382 : 1A10                       jl      fcmp_slow       A is zero
+(1)    3384 : 0282 0080                  ci      R2, >0080
+(1)    3388 : 1A0D                       jl      fcmp_slow       B is zero
+(1)    338A : 8080                       c       R0, R2          both positive
+(1)    338C : 160A                       jne     fcmp_return
+(1)    338E : 80C1                       c       R1, R3
+(1)    3390 : 1B05                       jh      fcmp_gt
+(1)    3392 : 1307                       jeq     fcmp_return
+(1)    3394 :                    fcmp_lt:
+(1)    3394 : 8820 33DA 33DC             c       @fcmp_k0, @fcmp_k1
+(1)    339A : 045B                       rt
+(1)    339C :                    fcmp_gt:
+(1)    339C : 8820 33DC 33DA             c       @fcmp_k1, @fcmp_k0
+(1)    33A2 :                    fcmp_return:
+(1)    33A2 : 045B                       rt
+(1)    33A4 :                    fcmp_slow:
+(1)    33A4 : 2420 33DE                  czc     @fcmp_kexp, R0
+(1)    33A8 : 130D                       jeq     fcmp_a_zero
+(1)    33AA : 24A0 33DE                  czc     @fcmp_kexp, R2
+(1)    33AE : 1310                       jeq     fcmp_b_zero
+(1)    33B0 : C000                       mov     R0, R0
+(1)    33B2 : 15F4                       jgt     fcmp_gt         A positive, B negative
+(1)    33B4 : C082                       mov     R2, R2
+(1)    33B6 : 15EE                       jgt     fcmp_lt         A negative, B positive
+(1)    33B8 : 8002                       c       R2, R0          both negative: the magnitudes reversed
+(1)    33BA : 16F3                       jne     fcmp_return
+(1)    33BC : 8043                       c       R3, R1
+(1)    33BE : 1BEE                       jh      fcmp_gt
+(1)    33C0 : 13F0                       jeq     fcmp_return
+(1)    33C2 : 10E8                       jmp     fcmp_lt
+(1)    33C4 :                    fcmp_a_zero:
+(1)    33C4 : 24A0 33DE                  czc     @fcmp_kexp, R2
+(1)    33C8 : 1306                       jeq     fcmp_eq
+(1)    33CA : C082                       mov     R2, R2
+(1)    33CC : 11E7                       jlt     fcmp_gt
+(1)    33CE : 10E2                       jmp     fcmp_lt
+(1)    33D0 :                    fcmp_b_zero:
+(1)    33D0 : C000                       mov     R0, R0
+(1)    33D2 : 11E0                       jlt     fcmp_lt
+(1)    33D4 : 10E3                       jmp     fcmp_gt
+(1)    33D6 :                    fcmp_eq:
+(1)    33D6 : 8000                       c       R0, R0
+(1)    33D8 : 045B                       rt
+(1)    33DA :                    fcmp_k0:
+(1)    33DA : 0000                       data    0
+(1)    33DC :                    fcmp_k1:
+(1)    33DC : 0001                       data    1
+(1)    33DE :                    fcmp_kexp:
+(1)    33DE : 7F80                       data    >7F80
+(1)    33E0 :
+(1)    33E0 :                    *** FLTI: R0:R1=float(R1)
+(1)    33E0 :                    ffp_flti:
+(1)    33E0 : 04C0                       clr     R0
+(1)    33E2 : C201                       mov     R1, R8          bit 15: the sign
+(1)    33E4 : 131B                       jeq     flti_return
+(1)    33E6 : 1501                       jgt     flti_positive
+(1)    33E8 : 0501                       neg     R1
+(1)    33EA :                    flti_positive:
+(1)    33EA : 0248 8000                  andi    R8, >8000
+(1)    33EE : 0205 4680                  li      R5, (127+15-1)*128 (exponent-1)<<7 if bit 15 is the top one
+(1)    33F2 : 0281 0100                  ci      R1, >0100
+(1)    33F6 : 1403                       jhe     flti_bit
+(1)    33F8 : 06C1                       swpb    R1              a byte at a time
+(1)    33FA : 0225 FC00                  ai      R5, -8*128
+(1)    33FE :                    flti_bit:
+(1)    33FE : C041                       mov     R1, R1
+(1)    3400 : 1104                       jlt     flti_pack
+(1)    3402 :                    flti_shift:
+(1)    3402 : 0225 FF80                  ai      R5, -128
+(1)    3406 : A041                       a       R1, R1
+(1)    3408 : 15FC                       jgt     flti_shift
+(1)    340A :                    flti_pack:
+(1)    340A : C001                       mov     R1, R0
+(1)    340C : 06C0                       swpb    R0
+(1)    340E : 0240 00FF                  andi    R0, >00FF
+(1)    3412 : A005                       a       R5, R0          the hidden bit makes the exponent
+(1)    3414 : E008                       soc     R8, R0
+(1)    3416 : 06C1                       swpb    R1
+(1)    3418 : 0241 FF00                  andi    R1, >FF00
+(1)    341C :                    flti_return:
+(1)    341C : 045B                       rt
+(1)    341E :                    *** FLTL: R0:R1=float(R0:R1), truncated
+(1)    341E :                    ffp_fltl:
+(1)    341E : C200                       mov     R0, R8
+(1)    3420 : 1104                       jlt     fltl_negative
+(1)    3422 : 1607                       jne     fltl_nonzero
+(1)    3424 : C041                       mov     R1, R1
+(1)    3426 : 1605                       jne     fltl_nonzero
+(1)    3428 :                    fltl_return:
+(1)    3428 : 045B                       rt
+(1)    342A :                    fltl_negative:
+(1)    342A : 0540                       inv     R0
+(1)    342C : 0501                       neg     R1
+(1)    342E : 1601                       jne     fltl_nonzero
+(1)    3430 : 0580                       inc     R0
+(1)    3432 :                    fltl_nonzero:
+(1)    3432 : 0248 8000                  andi    R8, >8000       R8=sign
+(1)    3436 : 0205 4E80                  li      R5, (127+31-1)*128 (exponent-1)<<7 if bit 31 is the top one
+(1)    343A : C000                       mov     R0, R0
+(1)    343C : 1604                       jne     fltl_byte
+(1)    343E : C001                       mov     R1, R0          a word at a time
+(1)    3440 : 04C1                       clr     R1
+(1)    3442 : 0225 F800                  ai      R5, -16*128
+(1)    3446 :                    fltl_byte:
+(1)    3446 : 0280 0100                  ci      R0, >0100
+(1)    344A : 1407                       jhe     fltl_bit
+(1)    344C : 0A80                       sla     R0, 8           a byte at a time
+(1)    344E : C101                       mov     R1, R4
+(1)    3450 : 0984                       srl     R4, 8
+(1)    3452 : E004                       soc     R4, R0
+(1)    3454 : 0A81                       sla     R1, 8
+(1)    3456 : 0225 FC00                  ai      R5, -8*128
+(1)    345A :                    fltl_bit:
+(1)    345A : C000                       mov     R0, R0
+(1)    345C : 1107                       jlt     fltl_pack
+(1)    345E : A000                       a       R0, R0
+(1)    3460 : A041                       a       R1, R1
+(1)    3462 : 1701                       jnc     fltl_shifted
+(1)    3464 : 0580                       inc     R0
+(1)    3466 :                    fltl_shifted:
+(1)    3466 : 0225 FF80                  ai      R5, -128
+(1)    346A : 10F7                       jmp     fltl_bit
+(1)    346C :                    fltl_pack:
+(1)    346C : 06C0                       swpb    R0
+(1)    346E : 06C1                       swpb    R1
+(1)    3470 : D040                       movb    R0, R1
+(1)    3472 : 0240 00FF                  andi    R0, >00FF
+(1)    3476 : A005                       a       R5, R0          the hidden bit makes the exponent
+(1)    3478 : E008                       soc     R8, R0
+(1)    347A : 045B                       rt
+(1)    347C :
+(1)    347C :                    *** FIXI: R1=int(R0:R1), truncated toward zero; out of range gives >7FFF
+(1)    347C :                    *** or >8000
+(1)    347C :                    ffp_fixi:
+(1)    347C : C200                       mov     R0, R8          bit 15: the sign
+(1)    347E : C140                       mov     R0, R5
+(1)    3480 : 0245 7F80                  andi    R5, >7F80
+(1)    3484 : 0285 3F80                  ci      R5, 127*128
+(1)    3488 : 1A12                       jl      fixi_zero       below 1
+(1)    348A : 0285 4700                  ci      R5, (127+15)*128
+(1)    348E : 1411                       jhe     fixi_clamp
+(1)    3490 : 06C0                       swpb    R0
+(1)    3492 : 06C1                       swpb    R1
+(1)    3494 : D040                       movb    R0, R1
+(1)    3496 : 0261 8000                  ori     R1, >8000       R1=the mantissa's top 16 bits
+(1)    349A : 0200 4700                  li      R0, (127+15)*128
+(1)    349E : 6005                       s       R5, R0
+(1)    34A0 : 0970                       srl     R0, 7           R0=142-exponent, the shift count
+(1)    34A2 : 0901                       srl     R1, R0
+(1)    34A4 : C208                       mov     R8, R8
+(1)    34A6 : 1101                       jlt     fixi_negative
+(1)    34A8 : 045B                       rt
+(1)    34AA :                    fixi_negative:
+(1)    34AA : 0501                       neg     R1
+(1)    34AC : 045B                       rt
+(1)    34AE :                    fixi_zero:
+(1)    34AE : 04C1                       clr     R1
+(1)    34B0 : 045B                       rt
+(1)    34B2 :                    fixi_clamp:
+(1)    34B2 : 0201 7FFF                  li      R1, >7FFF
+(1)    34B6 : C208                       mov     R8, R8
+(1)    34B8 : 1501                       jgt     fixi_return
+(1)    34BA : 0581                       inc     R1
+(1)    34BC :                    fixi_return:
+(1)    34BC : 045B                       rt
+(1)    34BE :
+(1)    34BE :                    *** FIXL: R0:R1=int(R0:R1), truncated toward zero; out of range gives
+(1)    34BE :                    *** >7FFFFFFF or >80000000
+(1)    34BE :                    ffp_fixl:
+(1)    34BE : C200                       mov     R0, R8          bit 15: the sign
+(1)    34C0 : C140                       mov     R0, R5
+(1)    34C2 : 0245 7F80                  andi    R5, >7F80
+(1)    34C6 : 0285 3F80                  ci      R5, 127*128
+(1)    34CA : 1A28                       jl      fixl_zero       below 1
+(1)    34CC : 0285 4F00                  ci      R5, (127+31)*128
+(1)    34D0 : 1428                       jhe     fixl_clamp
+(1)    34D2 : 06C0                       swpb    R0
+(1)    34D4 : 06C1                       swpb    R1
+(1)    34D6 : 04C7                       clr     R7
+(1)    34D8 : D1C1                       movb    R1, R7
+(1)    34DA : D040                       movb    R0, R1
+(1)    34DC : 0261 8000                  ori     R1, >8000       R1:R7=the mantissa from bit 31
+(1)    34E0 : 0200 4F00                  li      R0, (127+31)*128
+(1)    34E4 : 6005                       s       R5, R0
+(1)    34E6 : 0970                       srl     R0, 7           R0=158-exponent, the shift count
+(1)    34E8 : 1310                       jeq     fixl_sign
+(1)    34EA : 0280 0010                  ci      R0, 16
+(1)    34EE : 1407                       jhe     fixl_far
+(1)    34F0 : 0907                       srl     R7, R0
+(1)    34F2 : C101                       mov     R1, R4
+(1)    34F4 : 0901                       srl     R1, R0
+(1)    34F6 : 0500                       neg     R0
+(1)    34F8 : 0A04                       sla     R4, R0
+(1)    34FA : E1C4                       soc     R4, R7
+(1)    34FC : 1006                       jmp     fixl_sign
+(1)    34FE :                    fixl_far:
+(1)    34FE : C1C1                       mov     R1, R7
+(1)    3500 : 04C1                       clr     R1
+(1)    3502 : 0220 FFF0                  ai      R0, -16
+(1)    3506 : 1301                       jeq     fixl_sign
+(1)    3508 : 0907                       srl     R7, R0
+(1)    350A :                    fixl_sign:
+(1)    350A : C208                       mov     R8, R8
+(1)    350C : 1504                       jgt     fixl_return
+(1)    350E : 0541                       inv     R1
+(1)    3510 : 0507                       neg     R7
+(1)    3512 : 1601                       jne     fixl_return
+(1)    3514 : 0581                       inc     R1
+(1)    3516 :                    fixl_return:
+(1)    3516 : C001                       mov     R1, R0
+(1)    3518 : C047                       mov     R7, R1
+(1)    351A : 045B                       rt
+(1)    351C :                    fixl_zero:
+(1)    351C : 04C0                       clr     R0
+(1)    351E : 04C1                       clr     R1
+(1)    3520 : 045B                       rt
+(1)    3522 :                    fixl_clamp:
+(1)    3522 : 0200 7FFF                  li      R0, >7FFF
+(1)    3526 : 0701                       seto    R1
+(1)    3528 : C208                       mov     R8, R8
+(1)    352A : 1502                       jgt     fixl_clamp_return
+(1)    352C : 0580                       inc     R0
+(1)    352E : 04C1                       clr     R1
+(1)    3530 :                    fixl_clamp_return:
+(1)    3530 : 045B                       rt
