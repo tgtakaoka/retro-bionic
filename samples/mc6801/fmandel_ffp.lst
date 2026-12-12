@@ -1,0 +1,506 @@
+          0 :                            include "mc6801.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; MC6801/MC6803
+(1)       0 :                            cpu     6801
+(1)       0 :                    ;;; Condition Code Register (CC)
+(1)       0 : =1                 CC_CARRY      equ  %00000001   ; set to 1 if carry occurred
+(1)       0 : =2                 CC_OVERFLOW   equ  %00000010   ; set to 1 if overflow occurred
+(1)       0 : =4                 CC_ZERO       equ  %00000100   ; set to 1 if result is zero
+(1)       0 : =8                 CC_NEGATIVE   equ  %00001000   ; set to 1 if result is negative
+(1)       0 : =10                CC_IRQ        equ  %00010000   ; if 1, IRQ is masked
+(1)       0 : =20                CC_HALF_CARRY equ  %00100000   ; if 1, decimal carry from least digit occurred
+(1)       0 :
+(1)       0 :                    ;;; Internal Register Area
+(1)       0 : =0                 DDR1:   equ     $00          ; $00: Port 1 Data Direction Register
+(1)       0 : =1                 DDR2:   equ     $01          ; $01: Port 2 Data Direction Register
+(1)       0 : =2                 PORT1:  equ     $02          ; $02: Port 1 Data Register
+(1)       0 : =3                 PORT2:  equ     $03          ; $03: Port 2 Data Register
+(1)       0 : =4                 DDR3:   equ     $04          ; $04: Port 3 Data Direction Register
+(1)       0 : =5                 DDR4:   equ     $05          ; $05: Port 4 Data Direction Register
+(1)       0 : =6                 PORT3:  equ     $06          ; $06: Port 3 Data Register
+(1)       0 : =7                 PORT4:  equ     $07          ; $07: Port 4 Data Register
+(1)       0 : =8                 TCSR:   equ     $08          ; $08: Timer Control and Status Register
+(1)       0 : =9                 TCNT:   equ     $09          ; $09: Timer Counter
+(1)       0 : =B                 TOCR:   equ     $0B          ; $0B: Output Compare Register
+(1)       0 : =D                 TCAP:   equ     $0D          ; $0D: Input Capture Register
+(1)       0 : =F                 P3CSR:  equ     $0F          ; $0F: Port 3 Control and Status Register
+(1)       0 : =10                RMCR:   equ     $10          ; $10: Rate and Mode Control Registers
+(1)       0 : =11                TRCSR:  equ     $11          ; $11: Transmit Receive Control and Status Register
+(1)       0 : =12                SCRDR:  equ     $12          ; $12: Receiver Data Register
+(1)       0 : =13                SCTDR:  equ     $13          ; $13: Transmit Data Register
+(1)       0 : =14                RAMCR:  equ     $14          ; $14: RAM Control Register
+(1)       0 :
+(1)       0 :                    ;;; Port 2 Data Register
+(1)       0 : =E0                PC_gm:  equ     %11100000       ; PC group mask
+(1)       0 : =5                 PC_gp:  equ     5               ; PC group position
+(1)       0 : =20                PC0_bm: equ     %00100000       ; PC0
+(1)       0 : =40                PC1_bm: equ     %01000000       ; PC1
+(1)       0 : =80                PC2_bm: equ     %10000000       ; PC2
+(1)       0 :
+(1)       0 :                    ;;; Port 3 Control and Status Register
+(1)       0 : =8                 P3_LATCH_bm:    equ     %00001000 ; Latch Enable
+(1)       0 : =10                P3_OSS_bm:      equ     %00010000 ; Output Strobe Select
+(1)       0 : =40                P3_IS3IE_bm:    equ     %01000000 ; IS3 IRQ1 Enable
+(1)       0 : =80                P3_IS3F_bm:     equ     %10000000 ; IS3 Flag
+(1)       0 :
+(1)       0 :                    ;;; RAM Control Register
+(1)       0 : =40                RAME_bm:        equ     %01000000 ; RAM Enable
+(1)       0 : =80                STBY_PWR_bm:    equ     %10000000 ; Standby Power status
+(1)       0 :
+(1)       0 :                    ;;; Timer Control and Status Register
+(1)       0 : =1                 TCSR_OLVL_bm:   equ     %00000001 ; Output Level
+(1)       0 : =2                 TCSR_IEDG_bm:   equ     %00000010 ; Input Edge. 0=negative/1=positive
+(1)       0 : =4                 TCSR_ETOI_bm:   equ     %00000100 ; Enable Timer Overflow Interrupt for IRQ2
+(1)       0 : =8                 TCSR_EOCI_bm:   equ     %00001000 ; Enable Output Compare Interrupt for IRQ2
+(1)       0 : =10                TCSR_EICI_bm:   equ     %00010000 ; Enable Input Capture Interrupt for IRQ2
+(1)       0 : =20                TCSR_TOF_bm:    equ     %00100000 ; Timer Overflow Flag
+(1)       0 : =40                TCSR_OCF_bm:    equ     %01000000 ; Output Compare Flag
+(1)       0 : =80                TCSR_ICF_bm:    equ     %10000000 ; Input Capture Flag
+(1)       0 :
+(1)       0 :                    ;;; Serial Communication Interface
+(1)       0 :                    ;;; Rate and Mode Control Registers
+(1)       0 :                            ;; Speed Select
+(1)       0 : =3                 SS_gm:          equ     %00000011 ; Group mask
+(1)       0 : =0                 SS_DIV16_gc:    equ     %00000000 ; E/16
+(1)       0 : =1                 SS_DIV128_gc:   equ     %00000001 ; E/128
+(1)       0 : =2                 SS_DIV1024_gc:  equ     %00000010 ; E/1024
+(1)       0 : =3                 SS_DIV4096_gc:  equ     %00000011 ; E/4096
+(1)       0 :                            ;; Clock Control and Format Select
+(1)       0 : =C                 CCFS_gm:        equ     %00001100 ; Group mask
+(1)       0 : =0                 CCFS_BIPH_gc:   equ     %00000000 ; Bi-Phase
+(1)       0 : =4                 CCFS_NRZ_gc:    equ     %00000100 ; NRZ
+(1)       0 : =8                 CCFS_NRZO_gc:   equ     %00001000 ; NRZ P22=Clock Output
+(1)       0 : =C                 CCFS_NRZI_gc:   equ     %00001100 ; NRZ P22=Clock Input
+(1)       0 :                    ;;; Transmit/Receive Control and Status Register
+(1)       0 : =1                 TRCSR_WU_bm:    equ     %00000001 ; Wake-up on idle line
+(1)       0 : =2                 TRCSR_TE_bm:    equ     %00000010 ; Transmit Enable; if set, P24 is output
+(1)       0 : =4                 TRCSR_TIE_bm:   equ     %00000100 ; Transmit Interrupt Enable for IRQ2
+(1)       0 : =8                 TRCSR_RE_bm:    equ     %00001000 ; Receiver Enable; if set, P23 is input
+(1)       0 : =10                TRCSR_RIE_bm:   equ     %00010000 ; Receiver Interrupt Enable for IRQ2
+(1)       0 : =20                TRCSR_TDRE_bm:  equ     %00100000 ; Transmit Data Register Empty
+(1)       0 : =40                TRCSR_ORFE_bm:  equ     %01000000 ; Overrun Framing Error
+(1)       0 : =80                TRCSR_RDRF_bm:  equ     %10000000 ; Receive Data Register Full
+(1)       0 :
+(1)       0 :                    ;;; Vector
+(1)       0 : =FFF0              VEC_SCI:        equ     $FFF0  ; $FFF0: SCI Interrupt (TDRE+RDRF+ORFE)
+(1)       0 : =FFF2              VEC_TOF:        equ     $FFF2  ; $FFF2: Timer Overflow Interrupt
+(1)       0 : =FFF4              VEC_OCF:        equ     $FFF4  ; $FFF4: Output Compare Interrupt
+(1)       0 : =FFF6              VEC_ICF:        equ     $FFF6  ; $FFF6: Input Capture Interrupt
+(1)       0 : =FFF8              VEC_IRQ1:       equ     $FFF8  ; $FFF8: Maskable Interrupt Request 1
+(1)       0 : =FFFA              VEC_SWI:        equ     $FFFA  ; $FFFA: Software Interrupt
+(1)       0 : =FFFC              VEC_NMI:        equ     $FFFC  ; $FFFC: Non Maskable Interrupt
+(1)       0 : =FFFE              VEC_RESET:      equ     $FFFE  ; $FFFE: Reset
+          0 :
+          0 :                    ;;; MC6850 Asynchronous Communication Interface Adapter
+          0 : =DF00              ACIA:   equ     $DF00
+          0 :                            include "../mc6800/mc6850.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; MC6850
+(1)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(1)       0 :
+(1)       0 :                    ;;; Control register (write)
+(1)       0 : =DF00              ACIA_control:   equ     ACIA+0
+(1)       0 :                            ;; Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm:         equ     %11    ; Group mask
+(1)       0 : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(1)       0 : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(1)       0 : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(1)       0 : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(1)       0 :                            ;; Word Select Bits
+(1)       0 : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(1)       0 : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            ;; Transmit Control Bits
+(1)       0 : =60                TCB_gm:         equ     %01100000 ; Group mask
+(1)       0 : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                                                      ; Transmit Break Level
+(1)       0 : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(1)       0 :
+(1)       0 :                    ;;; Status register (read)
+(1)       0 : =DF00              ACIA_status:    equ     ACIA+0
+(1)       0 : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(1)       0 : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(1)       0 : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(1)       0 : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(1)       0 : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(1)       0 : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(1)       0 :
+(1)       0 :                    ;;; Data register
+(1)       0 : =DF01              ACIA_data:      equ     ACIA+1          ; Data register
+          0 : =94                RX_INT_TX_NO:   equ     WSB_8N1_gc|RIEB_bm
+          0 : =B4                RX_INT_TX_INT:  equ     WSB_8N1_gc|RIEB_bm|TCB_EI_gc
+          0 :
+         40 :                            org     $40
+         40 :                    ;;; Working space for fmandel_ffp.inc, below ffp.asm's FPA at $60
+         40 :                    vCA:    rmb     4
+         44 :                    vCB:    rmb     4
+         48 :                    vA:     rmb     4
+         4C :                    vB:     rmb     4
+         50 :                    vQ:     rmb     4
+         54 :                    vT:     rmb     4
+         58 :                    vY:     rmb     2
+         5A :                    vX:     rmb     2
+         5C :                    vI:     rmb     1
+         5D :
+       2000 :                            org     $2000
+       2000 : =80                rx_queue_size:  equ     128
+       2000 :                    rx_queue:       rmb     rx_queue_size
+       2080 : =80                tx_queue_size:  equ     128
+       2080 :                    tx_queue:       rmb     tx_queue_size
+       2100 :
+       1000 :                            org     $1000
+       1000 : =FFF               stack:  equ     *-1             ; MC6801's SP is post-decrement/pre-increment
+       1000 :
+       FFF2 :                            org     $FFF2           ; MC68HC11 IRQ
+       FFF2 : 02 C5                      fdb     isr_irq
+       FFF4 :
+       FFF6 :                            org     $FFF6           ; MC68HC11 SWI
+       FFF6 : FF F6                      fdb     $FFF6
+       FFF8 :
+       FFF8 :                            org     VEC_IRQ1
+       FFF8 : 02 C5                      fdb     isr_irq
+       FFFA :
+       FFFA :                            org     VEC_SWI
+       FFFA : FF FA                      fdb     VEC_SWI         ; for halt to system
+       FFFC :
+       FFFE :                            org     VEC_RESET
+       FFFE : 01 00                      fdb     initialize
+      10000 :
+        100 :                            org     $0100
+        100 :                    initialize:
+        100 : 8E 0F FF                   lds     #stack
+        103 : CE 20 00                   ldx     #rx_queue
+        106 : C6 80                      ldab    #rx_queue_size
+        108 : BD 02 7E                   jsr     queue_init
+        10B : CE 20 80                   ldx     #tx_queue
+        10E : C6 80                      ldab    #tx_queue_size
+        110 : BD 02 7E                   jsr     queue_init
+        113 :                            ;; initialize ACIA
+        113 : 86 03                      ldaa    #CDS_RESET_gc   ; master reset
+        115 : B7 DF 00                   staa    ACIA_control
+        118 : 86 94                      ldaa    #RX_INT_TX_NO
+        11A : B7 DF 00                   staa    ACIA_control
+        11D : 0E                         cli                     ; enable IRQ
+        11E :
+        11E :                    loop:
+        11E : BD 01 59                   jsr     fmandel
+        121 : BD 01 33                   jsr     newline
+        124 : 20 F8                      bra     loop
+        126 :
+        126 :                    ;;; Get character
+        126 :                    ;;; @return A
+        126 :                    ;;; @return CC.C 0 if no character
+        126 :                    ;;; @clobber X
+        126 :                    getchar:
+        126 : 0F                         sei                     ; disable IRQ
+        127 : CE 20 00                   ldx     #rx_queue
+        12A : BD 02 A9                   jsr     queue_remove
+        12D : 0E                         cli                     ; enable IRQ
+        12E : 39                         rts
+        12F :
+        12F :                    ;;; Put character
+        12F :                    ;;; @param A
+        12F :                    putspace:
+        12F : 86 20                      ldaa    #' '
+        131 : 20 06                      bra     putchar
+        133 :                    newline:
+        133 : 86 0D                      ldaa    #$0D
+        135 : 8D 02                      bsr     putchar
+        137 : 86 0A                      ldaa    #$0A
+        139 :                    putchar:
+        139 : 3C                         pshx
+        13A : 36                         psha
+        13B : CE 20 80                   ldx     #tx_queue
+        13E :                    putchar_retry:
+        13E : 0F                         sei                     ; disable IRQ
+        13F : BD 02 8D                   jsr     queue_add
+        142 : 0E                         cli                     ; enable IRQ
+        143 : 24 F9                      bcc     putchar_retry   ; branch if queue is full
+        145 : 86 B4                      ldaa    #RX_INT_TX_INT  ; enable Tx interrupt
+        147 : B7 DF 00                   staa    ACIA_control
+        14A : 32                         pula
+        14B : 38                         pulx
+        14C : 39                         rts
+        14D :
+        14D :                            include "fmandel_ffp.inc"
+(1)     14D :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     14D :
+(1)     14D :                    ;;; samples/arith/fmandel.c in single precision by calls to our own fast
+(1)     14D :                    ;;; floating point firmware (ffp.asm), the calls of ../i8086's
+(1)     14D :                    ;;; fmandel_ffp: 2*A*B is A*B added to itself. A is FPA in the direct
+(1)     14D :                    ;;; page and B the float X points to. A NUL from the console halts to
+(1)     14D :                    ;;; system.
+(1)     14D : 3D 3B 98 C8        kCA:    fdb     $3D3B,$98C8     ; 0.0458
+(1)     151 : 3D AA A8 EB        kCB:    fdb     $3DAA,$A8EB     ; 0.08333
+(1)     155 : 40 80 00 00        k4:     fdb     $4080,$0000     ; 4.0
+(1)     159 :
+(1)     159 :                    fmandel:
+(1)     159 : CC FF F4                   ldd     #-12
+(1)     15C : DD 58                      std     vY              ; Y=-12
+(1)     15E :                    loop_y:
+(1)     15E : CC FF CF                   ldd     #-49
+(1)     161 : DD 5A                      std     vX              ; X=-49
+(1)     163 :                    loop_x:
+(1)     163 : DC 5A                      ldd     vX
+(1)     165 : BD 40 0F                   jsr     ffpFlti
+(1)     168 : CE 01 4D                   ldx     #kCA
+(1)     16B : BD 40 06                   jsr     ffpMul
+(1)     16E : DC 60                      ldd     FPA
+(1)     170 : DD 40                      std     vCA
+(1)     172 : DD 48                      std     vA
+(1)     174 : DC 62                      ldd     FPA+2
+(1)     176 : DD 42                      std     vCA+2           ; CA=X*0.0458
+(1)     178 : DD 4A                      std     vA+2            ; A=CA
+(1)     17A : DC 58                      ldd     vY
+(1)     17C : BD 40 0F                   jsr     ffpFlti
+(1)     17F : CE 01 51                   ldx     #kCB
+(1)     182 : BD 40 06                   jsr     ffpMul
+(1)     185 : DC 60                      ldd     FPA
+(1)     187 : DD 44                      std     vCB
+(1)     189 : DD 4C                      std     vB
+(1)     18B : DC 62                      ldd     FPA+2
+(1)     18D : DD 46                      std     vCB+2           ; CB=Y*0.08333
+(1)     18F : DD 4E                      std     vB+2            ; B=CB
+(1)     191 : 7F 00 5C                   clr     vI              ; I=0
+(1)     194 : DC 4C                      ldd     vB
+(1)     196 : DD 60                      std     FPA
+(1)     198 : DC 4E                      ldd     vB+2
+(1)     19A : DD 62                      std     FPA+2
+(1)     19C :                    loop_i:                         ; FPA=B
+(1)     19C : CE 00 4C                   ldx     #vB
+(1)     19F : BD 40 06                   jsr     ffpMul
+(1)     1A2 : DC 60                      ldd     FPA
+(1)     1A4 : DD 50                      std     vQ
+(1)     1A6 : DC 62                      ldd     FPA+2
+(1)     1A8 : DD 52                      std     vQ+2            ; Q=B*B
+(1)     1AA : DC 48                      ldd     vA
+(1)     1AC : DD 60                      std     FPA
+(1)     1AE : DC 4A                      ldd     vA+2
+(1)     1B0 : DD 62                      std     FPA+2
+(1)     1B2 : CE 00 48                   ldx     #vA
+(1)     1B5 : BD 40 06                   jsr     ffpMul          ; A*A
+(1)     1B8 : CE 00 50                   ldx     #vQ
+(1)     1BB : BD 40 03                   jsr     ffpSub          ; A*A-B*B
+(1)     1BE : CE 00 40                   ldx     #vCA
+(1)     1C1 : BD 40 00                   jsr     ffpAdd
+(1)     1C4 : DC 60                      ldd     FPA
+(1)     1C6 : DD 54                      std     vT
+(1)     1C8 : DC 62                      ldd     FPA+2
+(1)     1CA : DD 56                      std     vT+2            ; T=A*A-B*B+CA
+(1)     1CC : DC 48                      ldd     vA
+(1)     1CE : DD 60                      std     FPA
+(1)     1D0 : DC 4A                      ldd     vA+2
+(1)     1D2 : DD 62                      std     FPA+2
+(1)     1D4 : CE 00 4C                   ldx     #vB
+(1)     1D7 : BD 40 06                   jsr     ffpMul          ; A*B
+(1)     1DA : CE 00 60                   ldx     #FPA
+(1)     1DD : BD 40 00                   jsr     ffpAdd          ; 2*A*B
+(1)     1E0 : CE 00 44                   ldx     #vCB
+(1)     1E3 : BD 40 00                   jsr     ffpAdd
+(1)     1E6 : DC 60                      ldd     FPA
+(1)     1E8 : DD 4C                      std     vB
+(1)     1EA : DC 62                      ldd     FPA+2
+(1)     1EC : DD 4E                      std     vB+2            ; B=2*A*B+CB
+(1)     1EE : DC 54                      ldd     vT
+(1)     1F0 : DD 48                      std     vA
+(1)     1F2 : DC 56                      ldd     vT+2
+(1)     1F4 : DD 4A                      std     vA+2            ; A=T
+(1)     1F6 : CE 00 4C                   ldx     #vB
+(1)     1F9 : BD 40 06                   jsr     ffpMul
+(1)     1FC : DC 60                      ldd     FPA
+(1)     1FE : DD 50                      std     vQ
+(1)     200 : DC 62                      ldd     FPA+2
+(1)     202 : DD 52                      std     vQ+2            ; Q=B*B
+(1)     204 : DC 48                      ldd     vA
+(1)     206 : DD 60                      std     FPA
+(1)     208 : DC 4A                      ldd     vA+2
+(1)     20A : DD 62                      std     FPA+2
+(1)     20C : CE 00 48                   ldx     #vA
+(1)     20F : BD 40 06                   jsr     ffpMul          ; A*A
+(1)     212 : CE 00 50                   ldx     #vQ
+(1)     215 : BD 40 00                   jsr     ffpAdd          ; A*A+B*B
+(1)     218 : CE 01 55                   ldx     #k4
+(1)     21B : BD 40 0C                   jsr     ffpCmp
+(1)     21E : 2E 18                      bgt     print_i         ; if A*A+B*B>4
+(1)     220 : 7C 00 5C                   inc     vI              ; I+=1
+(1)     223 : 96 5C                      ldaa    vI
+(1)     225 : 81 10                      cmpa    #16
+(1)     227 : 24 0B                      bhs     print_space
+(1)     229 : DC 4C                      ldd     vB
+(1)     22B : DD 60                      std     FPA
+(1)     22D : DC 4E                      ldd     vB+2
+(1)     22F : DD 62                      std     FPA+2
+(1)     231 : 7E 01 9C                   jmp     loop_i          ; if I<16
+(1)     234 :                    print_space:
+(1)     234 : 86 20                      ldaa    #' '
+(1)     236 : 20 08                      bra     print_char
+(1)     238 :                    print_i:
+(1)     238 : CE 02 6E                   ldx     #print_table
+(1)     23B : D6 5C                      ldab    vI
+(1)     23D : 3A                         abx
+(1)     23E : A6 00                      ldaa    0,x
+(1)     240 :                    print_char:
+(1)     240 : BD 01 39                   jsr     putchar
+(1)     243 : BD 01 26                   jsr     getchar
+(1)     246 : 24 04                      bcc     next_x
+(1)     248 : 4D                         tsta
+(1)     249 : 26 01                      bne     next_x
+(1)     24B : 3F                         swi                     ; halt to system
+(1)     24C :                    next_x:
+(1)     24C : DC 5A                      ldd     vX
+(1)     24E : C3 00 01                   addd    #1
+(1)     251 : DD 5A                      std     vX              ; X+=1
+(1)     253 : 83 00 1E                   subd    #30
+(1)     256 : 2A 03                      bpl     next_y
+(1)     258 : 7E 01 63                   jmp     loop_x          ; if X<30
+(1)     25B :                    next_y:
+(1)     25B : BD 01 33                   jsr     newline
+(1)     25E : DC 58                      ldd     vY
+(1)     260 : C3 00 01                   addd    #1
+(1)     263 : DD 58                      std     vY              ; Y+=1
+(1)     265 : 83 00 0D                   subd    #13
+(1)     268 : 2A 03                      bpl     fmandel_end
+(1)     26A : 7E 01 5E                   jmp     loop_y          ; if Y<13
+(1)     26D :                    fmandel_end:
+(1)     26D : 39                         rts
+(1)     26E :
+(1)     26E :                    print_table:
+(1)     26E : 30 31 32 33 34 35          fcc     "0123456789ABCDEF"
+        274 : 36 37 38 39 41 42
+        27A : 43 44 45 46
+        27E :                            include "ffp_entry.inc" ; ffp.asm, loaded apart
+(1)     27E :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     27E :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(1)     27E :                    ;;; through its jump table at FFP, 3 bytes a slot. A and the result are
+(1)     27E :                    ;;; FPA, a float in the direct page; B is the float X points to; see
+(1)     27E :                    ;;; ffp.inc. FFPW is the firmware's working storage, also in the direct
+(1)     27E :                    ;;; page, which the program must leave alone.
+(1)     27E : =4000              FFP:            equ     $4000
+(1)     27E : =60                FPA:            equ     $60     ; 4 bytes
+(1)     27E : =64                FFPW:           equ     $64     ; to $7F
+(1)     27E : =4000              ffpAdd:         equ     FFP+0   ; FPA=FPA+B
+(1)     27E : =4003              ffpSub:         equ     FFP+3   ; FPA=FPA-B
+(1)     27E : =4006              ffpMul:         equ     FFP+6   ; FPA=FPA*B
+(1)     27E : =4009              ffpDiv:         equ     FFP+9   ; FPA=FPA/B
+(1)     27E : =400C              ffpCmp:         equ     FFP+12  ; CC=FPA-B as signed integers
+(1)     27E : =400F              ffpFlti:        equ     FFP+15  ; FPA=float(D)
+(1)     27E : =4012              ffpFltl:        equ     FFP+18  ; FPA=float(D:X)
+(1)     27E : =4015              ffpFixi:        equ     FFP+21  ; D=int(FPA)
+(1)     27E : =4018              ffpFixl:        equ     FFP+24  ; D:X=int(FPA)
+        27E :                            include "queue.inc"
+(1)     27E :                    ;;; [queue] queue structure
+(1)     27E : =0                 queue_len:      equ     0       ; queue length
+(1)     27E : =1                 queue_size:     equ     1       ; buffer size
+(1)     27E : =2                 queue_put:      equ     2       ; queue put index
+(1)     27E : =3                 queue_get:      equ     3       ; queue get index
+(1)     27E : =4                 queue_buf:      equ     4       ; buffer start offset
+(1)     27E :
+(1)     27E :                    ;;; [queue] Initialize queue
+(1)     27E :                    ;;; @param X queue work space pointer
+(1)     27E :                    ;;; @param B queue work space size
+(1)     27E :                    ;;; @clobber B
+(1)     27E :                    queue_init:
+(1)     27E : 37                         pshb
+(1)     27F : 3C                         pshx
+(1)     280 :                    queue_init_loop:
+(1)     280 : 6F 00                      clr     0,x
+(1)     282 : 08                         inx
+(1)     283 : 5A                         decb
+(1)     284 : 26 FA                      bne     queue_init_loop
+(1)     286 : 38                         pulx
+(1)     287 : 33                         pulb
+(1)     288 : C0 04                      subb    #queue_buf
+(1)     28A : E7 01                      stab    queue_size,x
+(1)     28C : 39                         rts
+(1)     28D :
+(1)     28D :                    ;;; [queue] Add an element to queue
+(1)     28D :                    ;;; @param X queue work space pointer
+(1)     28D :                    ;;; @param A an element
+(1)     28D :                    ;;; @return CC.C 0 if queue is full
+(1)     28D :                    queue_add:
+(1)     28D : 37                 	pshb
+(1)     28E : E6 00                      ldab    queue_len,x
+(1)     290 : E1 01                      cmpb    queue_size,x
+(1)     292 : 24 13                      bhs     queue_add_return ; carry is cleared
+(1)     294 : E6 02                      ldab    queue_put,x     ; 8 bits offset
+(1)     296 : 3C                         pshx
+(1)     297 : 3A                         abx                     ; X+=B
+(1)     298 : A7 04                      staa    queue_buf,x     ; store an element
+(1)     29A : 38                         pulx
+(1)     29B : 6C 00                      inc     queue_len,x
+(1)     29D : 5C                         incb
+(1)     29E : E7 02                      stab    queue_put,x
+(1)     2A0 : E1 01                      cmpb    queue_size,x
+(1)     2A2 : 25 03                      blo     queue_add_return ; carry is set
+(1)     2A4 : 6F 02                      clr     queue_put,x
+(1)     2A6 : 0D                         sec                     ; set carry
+(1)     2A7 :                    queue_add_return:
+(1)     2A7 : 33                 	pulb
+(1)     2A8 : 39                         rts
+(1)     2A9 :
+(1)     2A9 :                    ;;; [queue] Remove an element from queue
+(1)     2A9 :                    ;;; @param X queue work space pointer
+(1)     2A9 :                    ;;; @return A an element
+(1)     2A9 :                    ;;; @return CC.C 0 if queue is empty
+(1)     2A9 :                    queue_remove:
+(1)     2A9 : 6D 00                      tst     queue_len,x
+(1)     2AB : 26 02                      bne     queue_remove_elem
+(1)     2AD : 0C                         clc                     ; clear carry
+(1)     2AE : 39                         rts
+(1)     2AF :                    queue_remove_elem:
+(1)     2AF : 37                 	pshb
+(1)     2B0 : E6 03                      ldab    queue_get,x     ; 8 bits offset
+(1)     2B2 : 3C                         pshx
+(1)     2B3 : 3A                         abx                     ; X+=B
+(1)     2B4 : A6 04                      ldaa    queue_buf,x     ; read an element
+(1)     2B6 : 38                         pulx
+(1)     2B7 : 6A 00                      dec     queue_len,x
+(1)     2B9 : 5C                         incb
+(1)     2BA : E7 03                      stab    queue_get,x
+(1)     2BC : E1 01                      cmpb    queue_size,x
+(1)     2BE : 25 03                      blo     queue_remove_return ; carry is set
+(1)     2C0 : 6F 03                      clr     queue_get,x
+(1)     2C2 : 0D                         sec                     ; set carry
+(1)     2C3 :                    queue_remove_return:
+(1)     2C3 : 33                         pulb
+(1)     2C4 : 39                         rts
+(1)     2C5 :
+(1)     2C5 :                    ;;; Local Variables:
+(1)     2C5 :                    ;;; mode: asm
+(1)     2C5 :                    ;;; End:
+(1)     2C5 :                    ;;; vim: set ft=asm et ts=4 sw=4:
+        2C5 :
+        2C5 :                    isr_irq:
+        2C5 : F6 DF 00                   ldab    ACIA_status
+        2C8 : C5 80                      bitb    #IRQF_bm
+        2CA : 27 1C                      beq     isr_irq_exit
+        2CC : C5 01                      bitb    #RDRF_bm
+        2CE : 27 09                      beq     isr_irq_send
+        2D0 : B6 DF 01                   ldaa    ACIA_data       ; receive character
+        2D3 : CE 20 00                   ldx     #rx_queue
+        2D6 : BD 02 8D                   jsr     queue_add
+        2D9 :                    isr_irq_send:
+        2D9 : C5 02                      bitb    #TDRE_bm
+        2DB : 27 0B                      beq     isr_irq_exit
+        2DD : CE 20 80                   ldx     #tx_queue
+        2E0 : BD 02 A9                   jsr     queue_remove
+        2E3 : 24 04                      bcc     isr_irq_send_empty
+        2E5 : B7 DF 01                   staa    ACIA_data       ; send character
+        2E8 :                    isr_irq_exit:
+        2E8 : 3B                         rti
+        2E9 :                    isr_irq_send_empty:
+        2E9 : 86 94                      ldaa    #RX_INT_TX_NO
+        2EB : B7 DF 00                   staa    ACIA_control    ; disable Tx interrupt
+        2EE : 3B                         rti
