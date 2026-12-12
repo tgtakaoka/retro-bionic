@@ -6,7 +6,7 @@ ASM=asm
 # The samples and NitrOS-9's bootstraps; their disks are `make nitros9`
 # and `make nitros9l2`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     fmandel_mc6839.s19 mc6839.s19 hc11fp.s19 fmandel_ffp.s19 ffp.s19 \
+     fmandel_mc6839.s19 mc6839.s19 fmandel_ffp.s19 ffp.s19 \
      mc6x09.s19 nitros9.s19 mc6829.s19 nitros9l2.s19
 
 %.s19:	%.asm
@@ -14,8 +14,6 @@ all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
 
 # fmandel's image split in two: fmandel_mc6839.s19, the program, and
 # mc6839.s19, the floating-point ROM at 4000, loaded like a ROM.
-# hc11fp.s19, HC11FP behind the MC6839 interface, loads there in its
-# place.
 fmandel_mc6839.s19 mc6839.s19 &: fmandel_mc6839.asm
 	$(ASM) -l fmandel_mc6839.lst -o fmandel_mc6839.all fmandel_mc6839.asm
 	awk '!/^S1/ || substr($$0, 5, 4) < "4000" || substr($$0, 5, 4) >= "FF00"' \
