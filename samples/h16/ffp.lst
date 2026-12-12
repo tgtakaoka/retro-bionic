@@ -1,0 +1,372 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "h16.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            cpu     h16
+(1)       0 :                    ;;; Exception vectors, offsets from EBR (User's Manual Table 4-13)
+(1)       0 : =0                 VEC_RESET:      equ     $000            ; SSP, then PC
+(1)       0 : =8                 VEC_BUSERR:     equ     $008
+(1)       0 : =10                VEC_ILLEGAL:    equ     $010
+(1)       0 : =14                VEC_ZERODIV:    equ     $014
+(1)       0 : =1C                VEC_TRAP:       equ     $01C
+(1)       0 : =20                VEC_PRIV:       equ     $020
+(1)       0 : =24                VEC_TRACE:      equ     $024
+(1)       0 : =34                VEC_BANK:       equ     $034            ; bank mode violation
+(1)       0 : =74                VEC_IRQ1:       equ     $074
+(1)       0 : =78                VEC_IRQ0:       equ     $078
+(1)       0 : =7C                VEC_NMI:        equ     $07C
+(1)       0 : =80                VEC_TRAPA0:     equ     $080
+(1)       0 : =BC                VEC_TRAPA15:    equ     $0BC
+          0 :                            include "ffp_entry.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; The entry points of our own fast floating point, ffp.asm, through its
+(1)       0 :                    ;;; jump table at FFP. Each takes A in R0, B in R1, returns in R0 and may
+(1)       0 :                    ;;; change R0-R7; FCMP changes only the flags.
+(1)       0 : =4000              FFP:    equ     $4000
+(1)       0 : =4000              FADD:   equ     FFP+0*4         ; R0=R0+R1
+(1)       0 : =4004              FSUB:   equ     FFP+1*4         ; R0=R0-R1
+(1)       0 : =4008              FMUL:   equ     FFP+2*4         ; R0=R0*R1
+(1)       0 : =400C              FDIV:   equ     FFP+3*4         ; R0=R0/R1
+(1)       0 : =4010              FCMP:   equ     FFP+4*4         ; flags=R0 compared with R1
+(1)       0 : =4014              FLTI:   equ     FFP+5*4         ; R0=float(R0.W)
+(1)       0 : =4018              FLTL:   equ     FFP+6*4         ; R0=float(R0)
+(1)       0 : =401C              FIXI:   equ     FFP+7*4         ; R0=int(R0), a word sign extended
+(1)       0 : =4020              FIXL:   equ     FFP+8*4         ; R0=long(R0)
+          0 :
+          0 :                    ;;; ffp.inc as firmware, entered through a jump table at FFP in
+          0 :                    ;;; ffp_entry.inc's order. fmandel_ffp loads it off the SD card as
+          0 :                    ;;; h16/ffp.s19.
+       4000 :                            org     FADD
+       4000 : 99 00 23                   bra.w   ffp_fadd
+       4004 :                            org     FSUB
+       4004 : 99 00 1C                   bra.w   ffp_fsub
+       4008 :                            org     FMUL
+       4008 : 99 00 AB                   bra.w   ffp_fmul
+       400C :                            org     FDIV
+       400C : 99 01 1F                   bra.w   ffp_fdiv
+       4010 :                            org     FCMP
+       4010 : 99 01 79                   bra.w   ffp_fcmp
+       4014 :                            org     FLTI
+       4014 : 99 01 B3                   bra.w   ffp_flti
+       4018 :                            org     FLTL
+       4018 : 99 01 B1                   bra.w   ffp_fltl
+       401C :                            org     FIXI
+       401C : 99 01 EB                   bra.w   ffp_fixi
+       4020 :                            org     FIXL
+       4020 : 99 02 0B                   bra.w   ffp_fixl
+       4023 :
+       4023 :                            include "ffp.inc"
+(1)    4023 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    4023 :
+(1)    4023 :                    ;;; Our own fast single-precision floating point, in the spirit of
+(1)    4023 :                    ;;; Motorola's MC68343 Fast Floating Point: IEEE single layout, but
+(1)    4023 :                    ;;; truncated results, no rounding modes, no infinities, NaNs or flags.
+(1)    4023 :                    ;;;
+(1)    4023 :                    ;;; A biased exponent of 0 is zero, whatever the mantissa. Results never
+(1)    4023 :                    ;;; have the exponent H'FF, and operands with it are out of range: a zero
+(1)    4023 :                    ;;; result is +0, an underflow +0, and an overflow the largest finite
+(1)    4023 :                    ;;; number of its sign. FMUL drops the product of the operands' low
+(1)    4023 :                    ;;; mantissa bytes, as FFP does.
+(1)    4023 :                    ;;;
+(1)    4023 :                    ;;; A and the result are in R0, B in R1; R2-R7 are scratch, except in
+(1)    4023 :                    ;;; FCMP, which keeps every register.
+(1)    4023 :
+(1)    4023 :                    ;;; FSUB: R0=R0-R1
+(1)    4023 :                    ffp_fsub:
+(1)    4023 : 6E 3F 41                   bnot.l  #31, r1
+(1)    4026 :                    ;;; FADD: R0=R0+R1
+(1)    4026 :                    ffp_fadd:
+(1)    4026 : 2E 02                      mov.l   r0, r2
+(1)    4028 : 22 22                      add.l   r2, r2          ; R2=|A|<<1
+(1)    402A : 2E 13                      mov.l   r1, r3
+(1)    402C : 22 33                      add.l   r3, r3          ; R3=|B|<<1
+(1)    402E : 2A 32                      cmp.l   r3, r2
+(1)    4030 : A4 04 04                   bcc.b   fadd_ordered    ; |A|>=|B|
+(1)    4033 : B3 01                      xch     r0, r1
+(1)    4035 : B3 23                      xch     r2, r3
+(1)    4037 :                    fadd_ordered:
+(1)    4037 : 66 38 43                   shlr.l  #24, r3         ; R3=exponent of B
+(1)    403A : A0 71                      beq.b   fadd_b_zero
+(1)    403C : 66 38 42                   shlr.l  #24, r2         ; R2=exponent of A
+(1)    403F : 2E 24                      mov.l   r2, r4
+(1)    4041 : 26 34                      sub.l   r3, r4          ; R4=exponent difference
+(1)    4043 : 1A 19 44                   cmp.l   #25, r4
+(1)    4046 : A4 04 69                   bcc.b   fadd_return     ; B is below A's last bit
+(1)    4049 : 36 21                      sub.l   #1, r2          ; R2=exponent-1, as ffp_pack takes it
+(1)    404B : 2E 05                      mov.l   r0, r5
+(1)    404D : 66 A8 45                   shll.l  #8, r5
+(1)    4050 : 6E 1F 45                   bset.l  #31, r5         ; R5=A's mantissa from bit 31
+(1)    4053 : 2E 16                      mov.l   r1, r6
+(1)    4055 : 66 A8 46                   shll.l  #8, r6
+(1)    4058 : 6E 1F 46                   bset.l  #31, r6
+(1)    405B : 62 24 46                   shlr.l  r4, r6          ; R6=B's, aligned to A's
+(1)    405E : 86 40 41                   xor.l   r0, r1          ; bit 31: the signs differ
+(1)    4061 : A4 0B 0C                   bmi.b   fadd_sub
+(1)    4064 : 22 65                      add.l   r6, r5
+(1)    4066 : A4 04 1D                   bcc.b   pack_ok
+(1)    4069 : 66 61 45                   rotxr.l #1, r5          ; the carry back in
+(1)    406C : 32 21                      add.l   #1, r2
+(1)    406E : 98 0E                      bra.b   ffp_pack
+(1)    4070 :                    fadd_sub:
+(1)    4070 : 26 65                      sub.l   r6, r5
+(1)    4072 : A0 3F                      beq.b   ffp_zero
+(1)    4074 : A4 0B 0F                   bmi.b   pack_ok
+(1)    4077 :                    fadd_norm:
+(1)    4077 : 36 21                      sub.l   #1, r2
+(1)    4079 : 22 55                      add.l   r5, r5
+(1)    407B : A4 0A F9                   bpl.b   fadd_norm
+(1)    407E :                    ;;; Pack R0's sign, R2=exponent-1 and R5=mantissa from bit 31.
+(1)    407E :                    ffp_pack:
+(1)    407E : 0A 72 00 FD 42             cmp.l   #253, r2
+(1)    4083 : A4 02 16                   bhi.b   pack_range
+(1)    4086 :                    pack_ok:
+(1)    4086 : 66 B7 42                   shll.l  #23, r2
+(1)    4089 : 66 28 45                   shlr.l  #8, r5
+(1)    408C : 22 52                      add.l   r5, r2          ; the hidden bit makes the exponent
+(1)    408E : 5A 40                      tst.l   r0
+(1)    4090 : A4 0B 03                   bmi.b   pack_negative
+(1)    4093 : 2E 20                      mov.l   r2, r0
+(1)    4095 : BB                         rts
+(1)    4096 :                    pack_negative:
+(1)    4096 : 6E 1F 42                   bset.l  #31, r2
+(1)    4099 : 2E 20                      mov.l   r2, r0
+(1)    409B : BB                         rts
+(1)    409C :                    pack_range:
+(1)    409C : 5A 42                      tst.l   r2
+(1)    409E : A4 0B 12                   bmi.b   ffp_zero        ; underflow
+(1)    40A1 :                    ;;; The largest number of R0's sign
+(1)    40A1 :                    ffp_clamp:
+(1)    40A1 : 22 00                      add.l   r0, r0          ; CX=sign
+(1)    40A3 : 0E F3 FE FF FF FF          mov.l   #$FEFFFFFF, r0
+(1)    40A9 : 66 61 40                   rotxr.l #1, r0
+(1)    40AC : BB                         rts
+(1)    40AD :                    fadd_b_zero:
+(1)    40AD : 66 38 42                   shlr.l  #24, r2
+(1)    40B0 : A0 01                      beq.b   ffp_zero        ; both are zero
+(1)    40B2 :                    fadd_return:
+(1)    40B2 : BB                         rts
+(1)    40B3 :                    ffp_zero:
+(1)    40B3 : 3E 00                      mov.l   #0, r0
+(1)    40B5 : BB                         rts
+(1)    40B6 :
+(1)    40B6 :                    ;;; FMUL: R0=R0*R1
+(1)    40B6 :                    ;;; Each 24-bit mantissa is H, its top 16 bits, and L, its low 8; the
+(1)    40B6 :                    ;;; product is H1*H2 plus (H1*L2)>>8 and (L1*H2)>>8.
+(1)    40B6 :                    ffp_fmul:
+(1)    40B6 : 2E 02                      mov.l   r0, r2
+(1)    40B8 : 22 22                      add.l   r2, r2
+(1)    40BA : 66 38 42                   shlr.l  #24, r2         ; R2=exponent of A
+(1)    40BD : A0 F4                      beq.b   ffp_zero
+(1)    40BF : 2A 01                      cmp.l   r0, r1
+(1)    40C1 : B0 2C                      bne.b   fmul_general
+(1)    40C3 :                    ;;; A squared: H*H and 2*((H*L)>>8)
+(1)    40C3 :                    fmul_square:
+(1)    40C3 : 22 22                      add.l   r2, r2
+(1)    40C5 : 06 71 7F 42                sub.l   #127, r2        ; R2=exponent-1 if H*H>=2^31
+(1)    40C9 : 2E 05                      mov.l   r0, r5
+(1)    40CB : 66 28 45                   shlr.l  #8, r5
+(1)    40CE : 6D 0F 45                   bset.w  #15, r5         ; R5.W=H
+(1)    40D1 : 2E 06                      mov.l   r0, r6
+(1)    40D3 : AC 06                      extu.w  r6              ; R6.W=L
+(1)    40D5 : EE 50 45 46                mulxu.w r5, r6          ; R6=H*L
+(1)    40D9 : 66 28 46                   shlr.l  #8, r6
+(1)    40DC : 22 66                      add.l   r6, r6
+(1)    40DE : EE 50 45 45                mulxu.w r5, r5          ; R5=H*H
+(1)    40E2 : 3E 00                      mov.l   #0, r0          ; positive
+(1)    40E4 :                    fmul_add:
+(1)    40E4 : 22 65                      add.l   r6, r5
+(1)    40E6 : A4 0B 95                   bmi.b   ffp_pack        ; the product from bit 31
+(1)    40E9 : 22 55                      add.l   r5, r5
+(1)    40EB : 36 21                      sub.l   #1, r2
+(1)    40ED : 98 8F                      bra.b   ffp_pack
+(1)    40EF :                    fmul_general:
+(1)    40EF : 2E 13                      mov.l   r1, r3
+(1)    40F1 : 22 33                      add.l   r3, r3
+(1)    40F3 : 66 38 43                   shlr.l  #24, r3         ; R3=exponent of B
+(1)    40F6 : A0 BB                      beq.b   ffp_zero
+(1)    40F8 : 22 32                      add.l   r3, r2
+(1)    40FA : 06 71 7F 42                sub.l   #127, r2        ; R2=exponent-1 if H1*H2>=2^31
+(1)    40FE : 2E 05                      mov.l   r0, r5
+(1)    4100 : 66 28 45                   shlr.l  #8, r5
+(1)    4103 : 6D 0F 45                   bset.w  #15, r5         ; R5.W=H1
+(1)    4106 : 2E 14                      mov.l   r1, r4
+(1)    4108 : 66 28 44                   shlr.l  #8, r4
+(1)    410B : 6D 0F 44                   bset.w  #15, r4         ; R4.W=H2
+(1)    410E : 2E 16                      mov.l   r1, r6
+(1)    4110 : AC 06                      extu.w  r6              ; R6.W=L2
+(1)    4112 : EE 50 45 46                mulxu.w r5, r6          ; R6=H1*L2
+(1)    4116 : 2E 03                      mov.l   r0, r3
+(1)    4118 : AC 03                      extu.w  r3              ; R3.W=L1
+(1)    411A : EE 50 44 43                mulxu.w r4, r3          ; R3=L1*H2
+(1)    411E : 66 28 46                   shlr.l  #8, r6
+(1)    4121 : 66 28 43                   shlr.l  #8, r3
+(1)    4124 : 22 36                      add.l   r3, r6
+(1)    4126 : EE 50 44 45                mulxu.w r4, r5          ; R5=H1*H2
+(1)    412A : 86 C1                      xor.l   r1, r0          ; bit 31: the sign
+(1)    412C : 98 B6                      bra.b   fmul_add
+(1)    412E :
+(1)    412E :                    ;;; FDIV: R0=R0/R1; a zero R1 gives the largest number of the sign
+(1)    412E :                    ;;; The 24-bit quotient of the mantissas, A's shifted up 23, one bit a
+(1)    412E :                    ;;; step.
+(1)    412E :                    ffp_fdiv:
+(1)    412E : 2E 02                      mov.l   r0, r2
+(1)    4130 : 22 22                      add.l   r2, r2
+(1)    4132 : 66 38 42                   shlr.l  #24, r2         ; R2=exponent of A
+(1)    4135 : 2E 13                      mov.l   r1, r3
+(1)    4137 : 22 33                      add.l   r3, r3
+(1)    4139 : 66 38 43                   shlr.l  #24, r3         ; R3=exponent of B
+(1)    413C : 2E 04                      mov.l   r0, r4
+(1)    413E : 82 73 00 7F FF FF          and.l   #$7FFFFF, r4
+       4144 : 44
+(1)    4145 : 6E 17 44                   bset.l  #23, r4         ; R4=A's mantissa
+(1)    4148 : 2E 15                      mov.l   r1, r5
+(1)    414A : 82 73 00 7F FF FF          and.l   #$7FFFFF, r5
+       4150 : 45
+(1)    4151 : 6E 17 45                   bset.l  #23, r5         ; R5=B's mantissa
+(1)    4154 : 86 C1                      xor.l   r1, r0          ; bit 31: the sign
+(1)    4156 : 5A 43                      tst.l   r3
+(1)    4158 : A1 FF 46                   beq     ffp_clamp       ; division by zero
+(1)    415B : 5A 42                      tst.l   r2
+(1)    415D : A1 FF 53                   beq     ffp_zero
+(1)    4160 : 26 32                      sub.l   r3, r2
+(1)    4162 : 12 7E 42                   add.l   #126, r2        ; R2=exponent-1 if A's mantissa>=B's
+(1)    4165 : 2A 54                      cmp.l   r5, r4
+(1)    4167 : A4 04 04                   bcc.b   fdiv_divide
+(1)    416A : 22 44                      add.l   r4, r4
+(1)    416C : 36 21                      sub.l   #1, r2
+(1)    416E :                    fdiv_divide:
+(1)    416E : 3E 60                      mov.l   #0, r6          ; R6=quotient
+(1)    4170 : 1E 18 43                   mov.l   #24, r3
+(1)    4173 :                    fdiv_bit:
+(1)    4173 : 22 66                      add.l   r6, r6
+(1)    4175 : 2A 54                      cmp.l   r5, r4
+(1)    4177 : A4 05 04                   bcs.b   fdiv_next
+(1)    417A : 26 54                      sub.l   r5, r4
+(1)    417C : 32 61                      add.l   #1, r6
+(1)    417E :                    fdiv_next:
+(1)    417E : 22 44                      add.l   r4, r4
+(1)    4180 : 36 31                      sub.l   #1, r3
+(1)    4182 : B0 EF                      bne.b   fdiv_bit
+(1)    4184 : 66 A8 46                   shll.l  #8, r6
+(1)    4187 : 2E 65                      mov.l   r6, r5
+(1)    4189 : 99 FE F2                   bra     ffp_pack
+(1)    418C :
+(1)    418C :                    ;;; FCMP: compare R0 with R1, the flags as CMP.L R1,R0 of two longs
+(1)    418C :                    ;;; leaves them; keeps every register
+(1)    418C :                    ffp_fcmp:
+(1)    418C : 0A 73 00 80 00 00          cmp.l   #$800000, r1
+       4192 : 41
+(1)    4193 : A4 0D 03                   blt.b   fcmp_slow       ; B is negative or zero
+(1)    4196 : 2A 10                      cmp.l   r1, r0          ; A in order against a positive B
+(1)    4198 : BB                         rts
+(1)    4199 :                    ;;; Both as longs that compare in order: zero, or a negative's magnitude
+(1)    4199 :                    ;;; negated.
+(1)    4199 :                    fcmp_slow:
+(1)    4199 : 72 6F 00 1C                stm.l   r2-r4, @-sp
+(1)    419D : 2E 02                      mov.l   r0, r2
+(1)    419F : A8 0D                      bsr.b   fcmp_key
+(1)    41A1 : 2E 23                      mov.l   r2, r3
+(1)    41A3 : 2E 12                      mov.l   r1, r2
+(1)    41A5 : A8 07                      bsr.b   fcmp_key
+(1)    41A7 : 2A 23                      cmp.l   r2, r3
+(1)    41A9 : 76 5F 00 1C                ldm.l   @sp+, r2-r4     ; keeps the flags
+(1)    41AD : BB                         rts
+(1)    41AE :                    ;;; R2=the long R2 compares as; R4 is scratch
+(1)    41AE :                    fcmp_key:
+(1)    41AE : 2E 24                      mov.l   r2, r4
+(1)    41B0 : 22 44                      add.l   r4, r4
+(1)    41B2 : 0A 73 01 00 00 00          cmp.l   #$1000000, r4
+       41B8 : 44
+(1)    41B9 : A4 05 0B                   bcs.b   fcmp_key_zero   ; exponent 0
+(1)    41BC : 5A 42                      tst.l   r2
+(1)    41BE : A4 0A 05                   bpl.b   fcmp_key_return
+(1)    41C1 : 6E 5F 42                   bclr.l  #31, r2
+(1)    41C4 : 8E 42                      neg.l   r2
+(1)    41C6 :                    fcmp_key_return:
+(1)    41C6 : BB                         rts
+(1)    41C7 :                    fcmp_key_zero:
+(1)    41C7 : 3E 20                      mov.l   #0, r2
+(1)    41C9 : BB                         rts
+(1)    41CA :
+(1)    41CA :                    ;;; FLTI: R0=float(R0.W)
+(1)    41CA :                    ffp_flti:
+(1)    41CA : BD 00                      exts.l  r0
+(1)    41CC :                    ;;; FLTL: R0=float(R0), truncated
+(1)    41CC :                    ffp_fltl:
+(1)    41CC : 2E 05                      mov.l   r0, r5
+(1)    41CE : A0 39                      beq.b   fltl_return
+(1)    41D0 : A4 0A 02                   bpl.b   fltl_positive
+(1)    41D3 : 8E 45                      neg.l   r5
+(1)    41D5 :                    fltl_positive:
+(1)    41D5 : 0E 72 00 9D 42             mov.l   #157, r2        ; exponent-1 if bit 31 is the top one
+(1)    41DA : 0A 73 00 01 00 00          cmp.l   #$10000, r5
+       41E0 : 45
+(1)    41E1 : A4 04 06                   bcc.b   fltl_byte
+(1)    41E4 : EB 45                      swap.w  r5              ; the low word up
+(1)    41E6 : 06 71 10 42                sub.l   #16, r2
+(1)    41EA :                    fltl_byte:
+(1)    41EA : 0A 73 01 00 00 00          cmp.l   #$1000000, r5
+       41F0 : 45
+(1)    41F1 : A4 04 05                   bcc.b   fltl_bit
+(1)    41F4 : 66 A8 45                   shll.l  #8, r5
+(1)    41F7 : 36 28                      sub.l   #8, r2
+(1)    41F9 :                    fltl_bit:
+(1)    41F9 : 5A 45                      tst.l   r5
+(1)    41FB : A5 0B FE 7F                bmi     ffp_pack
+(1)    41FF :                    fltl_shift:
+(1)    41FF : 36 21                      sub.l   #1, r2
+(1)    4201 : 22 55                      add.l   r5, r5
+(1)    4203 : A4 0A F9                   bpl.b   fltl_shift
+(1)    4206 : 99 FE 75                   bra     ffp_pack
+(1)    4209 :                    fltl_return:
+(1)    4209 : BB                         rts
+(1)    420A :
+(1)    420A :                    ;;; FIXI: R0=int(R0) as a word, sign extended to the long; truncated
+(1)    420A :                    ;;; toward zero; out of range gives H'7FFF or -H'8000
+(1)    420A :                    ffp_fixi:
+(1)    420A : 2E 02                      mov.l   r0, r2
+(1)    420C : 22 22                      add.l   r2, r2
+(1)    420E : 66 38 42                   shlr.l  #24, r2
+(1)    4211 : 06 71 7F 42                sub.l   #127, r2        ; R2=exponent-127
+(1)    4215 : A5 0D FE 9A                blt     ffp_zero        ; below 1
+(1)    4219 : 1A 0F 42                   cmp.l   #15, r2
+(1)    421C : A4 05 24                   bcs.b   fix_shift
+(1)    421F : 5A 40                      tst.l   r0
+(1)    4221 : A4 0B 05                   bmi.b   fixi_negative
+(1)    4224 : 0E F2 7F FF                mov.l   #$7FFF, r0
+(1)    4228 : BB                         rts
+(1)    4229 :                    fixi_negative:
+(1)    4229 : 0E F2 80 00                mov.l   #-$8000, r0
+(1)    422D : BB                         rts
+(1)    422E :
+(1)    422E :                    ;;; FIXL: R0=int(R0), truncated toward zero; out of range gives
+(1)    422E :                    ;;; H'7FFFFFFF or H'80000000
+(1)    422E :                    ffp_fixl:
+(1)    422E : 2E 02                      mov.l   r0, r2
+(1)    4230 : 22 22                      add.l   r2, r2
+(1)    4232 : 66 38 42                   shlr.l  #24, r2
+(1)    4235 : 06 71 7F 42                sub.l   #127, r2        ; R2=exponent-127
+(1)    4239 : A5 0D FE 76                blt     ffp_zero        ; below 1
+(1)    423D : 1A 1F 42                   cmp.l   #31, r2
+(1)    4240 : A4 04 1A                   bcc.b   fixl_clamp
+(1)    4243 :                    ;;; R0 shifted down by 31-R2, its mantissa from bit 31, the sign applied
+(1)    4243 :                    fix_shift:
+(1)    4243 : 2E 03                      mov.l   r0, r3
+(1)    4245 : 66 A8 43                   shll.l  #8, r3
+(1)    4248 : 6E 1F 43                   bset.l  #31, r3         ; R3=the mantissa from bit 31
+(1)    424B : 1E 1F 44                   mov.l   #31, r4
+(1)    424E : 26 24                      sub.l   r2, r4
+(1)    4250 : 62 24 43                   shlr.l  r4, r3
+(1)    4253 : 5A 40                      tst.l   r0
+(1)    4255 : A4 0A 02                   bpl.b   fix_positive
+(1)    4258 : 8E 43                      neg.l   r3
+(1)    425A :                    fix_positive:
+(1)    425A : 2E 30                      mov.l   r3, r0
+(1)    425C : BB                         rts
+(1)    425D :                    fixl_clamp:
+(1)    425D : 5A 40                      tst.l   r0
+(1)    425F : A4 0B 07                   bmi.b   fixl_negative
+(1)    4262 : 0E F3 7F FF FF FF          mov.l   #$7FFFFFFF, r0
+(1)    4268 : BB                         rts
+(1)    4269 :                    fixl_negative:
+(1)    4269 : 0E F3 80 00 00 00          mov.l   #$80000000, r0
+(1)    426F : BB                         rts
