@@ -344,7 +344,9 @@ the CPU at the debugger's prompt through `F$Debug`, the written blocks on the ca
 then; `F$Debug` with A=255 resets the board. Both are the super user's.
 
 `samples/hd6309` builds the same port for the HD6309 in native mode, with
-`make nitros9-dsk` there.
+`make nitros9-dsk` there. Its kernel carries `nitros9/modules/fnproc.patch`: the frame
+the kernel builds to enter a signal intercept, as on Ctrl-C at the shell, takes E and F
+too, as native mode's RTI pulls them.
 
 ### NitrOS-9 on the network
 

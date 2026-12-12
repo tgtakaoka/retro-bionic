@@ -1,0 +1,26 @@
+--- a/fnproc.asm
++++ b/fnproc.asm
+@@ -51,11 +51,23 @@
+ * Set up new return stack for RTI.
+                     pshs      u,y,d     ; new PC (sigvec), new U (sigdat), same Y
+                     ldu       6+R$X,s   ; old X via U
++                  IFNE    H6309
++* Native mode: RTI takes E and F too, so the frame is CC A B E F DP X Y U PC.
++                    lda       6+R$DP,s  ; old DP
++                    pshs      u,a       ; same X, same DP
++                    ldw       9+R$E,s   ; old E and F
++                    pshsw               ; same E and F
++                    ldb       <P$Signal,x ; signal
++                    pshs      b         ; new B (signal)
++                    ldd       12+R$CC,s ; old CC and A
++                    pshs      d         ; same A / CC
++                  ELSE
+                     lda       <P$Signal,x ; signal ...
+                     ldb       6+R$DP,s  ; and old DP ...
+                     tfr       d,y       ; via Y
+                     ldd       6+R$CC,s  ; old CC and A via D
+                     pshs      u,y,d     ; same X, same DP / new B (signal), same A / CC
++                  ENDC
+                     clrb                ; clear B
+ savesig@            stb       <P$Signal,x ; clear process's signal
+ restorevec@         ldd       <P$SWI2,x ; get SWI2 vector stored in process descriptor
