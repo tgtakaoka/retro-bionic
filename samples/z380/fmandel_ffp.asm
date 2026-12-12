@@ -1,6 +1,9 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
+;;; samples/arith/fmandel.c in float, by calls to our own fast floating
+;;; point, ffp.hex, which L loads off the SD card.
         include "z380.inc"
         include "usart.inc"
+        include "../z80/ffp_entry.inc"
 ADDR_MASK:      equ     0148H   ; address bits memory decodes
 
         org     2000H
@@ -8,20 +11,6 @@ rx_queue_size:  equ     128
 rx_queue:       ds      rx_queue_size
 tx_queue_size:  equ     128
 tx_queue:       ds      tx_queue_size
-
-        org     0080H
-;;; Working space for ../i8080/fmandel.inc
-fpr:    ds      18              ; FPAL's floating-point record
-vCA:    ds      4               ; the variables, low byte first
-vCB:    ds      4
-vA:     ds      4
-vB:     ds      4
-vP:     ds      4
-vQ:     ds      4
-vN:     ds      4               ; the 32-bit integer of FLTDS
-vY:     ds      1
-vX:     ds      1
-vI:     ds      1
 
         org     1000H
 stack:          equ     $
@@ -87,10 +76,6 @@ init_usart:
         ;; im      2
 
         ei
-        ld      BC, fpr
-        push    BC
-        ld      BC, 0           ; FERHND, the default error handler
-        call    FSET            ; pops the FPR address
 
 loop:
         call    fmandel
@@ -154,11 +139,8 @@ halt_to_system:
         ld      (ORG_RST38), A  ; RST 38H at its vector: exit to the debugger
         rst     38H
 
-;;; The 8080's fmandel, which calls FPAL.
         align   2
-        cpu     8080
-        include "../i8080/fmandel.inc"
-        cpu     z380
+        include "../z80/fmandel_ffp.inc"
 
         include "queue.inc"
         include "queue_wait.inc"
@@ -202,12 +184,5 @@ isr_intr_send_empty:
         ex      AF, AF'
         ei
         reti
-
-
-;;; FPAL, which ../i8080/fpal-conv.py makes from Intel's FPAL.LIB, at
-;;; 4000H as in samples/i8080, whose fpal.hex the card holds.
-        org     4000H
-        cpu     8080
-        include "../i8080/fpal.inc"
 
         end
