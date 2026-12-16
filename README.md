@@ -144,7 +144,7 @@ CPUs still to be supported.
 
 | Project | Role |
 |---|---|
-| [**libasm**](https://github.com/tgtakaoka/libasm) | The assembler and disassembler engine — 41 architectures, 119 CPU variants, small enough to run on an AVR |
+| [**libasm**](https://github.com/tgtakaoka/libasm) | The assembler and disassembler engine — 42 architectures, 121 CPU variants, small enough to run on an AVR |
 | [**libcli**](https://github.com/tgtakaoka/libcli) | The serial command-line front end the debugger is built on |
 | [**dip**](https://github.com/tgtakaoka/dip) | Draws the pinout diagrams from the TOML files in [`pinout/`](pinout) |
 
