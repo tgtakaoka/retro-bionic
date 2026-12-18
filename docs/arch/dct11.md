@@ -46,8 +46,6 @@ clock rests high and the pins are read at the end of a period: #RAS is
 seen in the period it falls in with the address still on DAL, and a read's
 lookup rides the period that brings #CAS. **[bench]**
 
-- The PS after power-up, as `MFPS` reads it.
-
 ## Our own fast floating point **[code]**
 
 `samples/pdp11/ffp.asm` is our own single precision for fmandel, in the

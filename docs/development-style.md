@@ -102,8 +102,9 @@ test it. **[code]**
 
 ### The halt port **[hw]**
 
-The Teensy builds with `USB_DUAL_SERIAL`: `/dev/ttyACM0` is the debugger
-console, and **any byte written to `/dev/ttyACM1` aborts a running CPU**
+The Teensy builds with `USB_TRIPLE_SERIAL`: `/dev/ttyACM0` is the debugger
+console, `/dev/ttyACM1` the log output, and **any byte written to
+`/dev/ttyACM1` aborts a running CPU**
 (`serialEventUSB1()` → `Pins::isrHaltSwitch()` → `_halted`, polled by
 `loop()`). It is the only way to stop a run that does not end on its own,
 provided the wait loops are bounded.
@@ -142,14 +143,15 @@ a clearer name), one bench per session. A session takes one with
 `scripts/bionic-bench.py lock NAME`, or queues with `reserve`;
 `bionic-control.py`, and every tool built on it, then talks to the bench the
 session holds and refuses one another session holds. The bench's USB
-serials, console, halt port and SLIP line, follow from its Teensy's serial number.
+serials, console, halt port and network line, follow from its Teensy's serial number.
 
 A logic analyzer is locked the same way: a resource added with
 `scripts/bionic-bench.py add NAME kind=logic mcp=URL`, its Logic 2 MCP
 server. `logic-analyzer.py` captures on the one the session holds (or
 `BIONIC_LOGIC`, or the only one) and refuses one another session holds;
 Logic 2's MCP tools called directly cannot check, so lock the analyzer first.
-A capture it starts keeps at most 10 ms and stays open for a look until the
+A capture it starts keeps at most 10 ms (40 ms for a trigger with
+`long = true`) and stays open for a look until the
 next start closes it; one that never triggers is stopped, not exported, and
 an export takes only that capture's channels.
 
@@ -857,8 +859,8 @@ before trusting a new channel set. The register save after reset injects
 known instruction bytes on reads and writes known register values, so
 swapped strobes (crossed read and write) show at once.
 
-The `schematics/<board>/*_bionic.toml` pin maps are hand-written and have been
-wrong (reversed data pins, wrong port, duplicated pin); check them against the
+The older `schematics/<board>/*_bionic.toml` pin maps are hand-written (newer
+ones come from `scripts/kicad/bionic_toml.py`) and have been wrong (reversed data pins, wrong port, duplicated pin); check them against the
 board's netlist (`kicad-cli sch export netlist`) and the PCB's pad nets, not
 the other way round.
 
@@ -1071,6 +1073,7 @@ read them before touching its code.
 - [TMS7000 family](arch/tms7000.md)
 - [TMS370](arch/tms370.md)
 - [Z8](arch/z8.md)
+- [Z8000 (Z8001 / Z8002)](arch/z8000.md)
 - [PDP-8 (IM6100 / HD6120)](arch/pdp8.md)
 - [DCT11](arch/dct11.md)
 - [DCJ11](arch/dcj11.md)
