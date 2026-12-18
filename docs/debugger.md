@@ -37,7 +37,7 @@ From the header of `debugger/debugger.cpp`:
 | `F` | List files on SD card |
 | `O` | Mount a disk image — `drive file` mounts it on that drive, `drive` unmounts, Enter lists; `sync` and `cache [on\|off\|through\|back]` drive the [disk cache](#disk-cache) |
 | `Y` | YMODEM a file onto or off the SD card — `put [file [offset [size]]]`, `get file [offset [len]]`; `crc file [chunk]` lists its CRC-32s, `rm file` deletes |
-| `I` | Show I/O devices, Enter changing none; `dev` selects or turns one on, `-dev` turns it off, `dev addr [vec]` also sets its base and interrupt vector |
+| `I` | Show I/O devices, Enter changing none; `dev` selects or turns one on, `-dev` turns it off, `dev addr rx [tx]` also sets its base and Rx/Tx interrupt vectors |
 | `W` | Write identity EEPROM |
 | `V` | Toggle verbose mode |
 | `?` | Print version and usage |
@@ -46,7 +46,7 @@ Separate `d`/`p` and `m`/`M` pairs exist because Harvard-architecture targets ha
 program and data address spaces. `P` sets an area of the target's memory
 space, which the target names and gives its meaning: the Z86's protect
 area, write-protected ROM, or the V20/V30's 8080EMU area, which holds 8080
-code. It works only on targets that report `hasProtectArea()`; elsewhere
+code. It works only on targets whose memory has such an area; elsewhere
 it prints `No area`.
 
 On a CPU clocked from a timer (see [hardware.md](hardware.md#clocking-the-cpu)),
@@ -64,6 +64,7 @@ as built.
 #define ENABLE_SDCARD
 // #define WITH_ASSEMBLER
 #define WITH_DISASSEMBLER
+// #define ENABLE_SERIAL_HANDLER
 ```
 
 So the **disassembler is present but the assembler is not**. `U` — upload over the serial
@@ -115,7 +116,7 @@ Emulated memory lives in the Teensy's RAM (`debugger/mems.cpp`):
 | `ExtMemory` | 16 MB | `EXTMEM` — the Teensy 4.1's optional PSRAM |
 
 Byte- and word-addressed CPUs are both supported, in either endianness, and the listing
-radix can be octal for the PDP-8 targets. What a target leaves of `EXTMEM` above its
+radix can be octal for the PDP-8 and PDP-11 targets. What a target leaves of `EXTMEM` above its
 address space holds the [disk cache](#disk-cache).
 
 ## I/O devices
@@ -160,9 +161,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
 - **Address mask** (Z380) — `debugger/z380/devs_z380.cpp`: `AMASK`, one port at
   0148H holding the number of address lines memory decodes, 32 after a reset. A 64K
   system writes 16, and an access above FFFFH then lands in its 64K.
-- **Sector disk** (8080, 8085, Z80 family, 8086 family, 68000 family) —
+- **Sector disk** (8080, 8085, Z80 family, 8086 family, Z8000, 68000 family) —
   `debugger/sector_disk.cpp`: `DISK`, a paravirtual CP/M disk 10H above the USART: port
-  50H, or 0150H on the Z180, HD64180S, Z280 and Z380; on the 68000 boards, byte registers
+  50H, or 0150H on the Z180, HD64180S, Z280, Z380 and Z8000; on the 68000 boards, byte registers
   at FFFFE0H. A command moves one sector while the CPU waits; DMAX (+7)
   extends DMA past 64K. Four drives are image files on the SD card, in the target's formats:
   `ibm-3740` (8" floppy, any image up to 256256 bytes) or `hd8` (exactly 8 MB); the
@@ -217,9 +218,10 @@ alone; a reset clears only the device's own registers and pending interrupts.
   interrupt type 2 by default, which raises NMI and stops the run in the debugger;
   `I NPX 0 type` makes it raise INTR with that type instead.
 
-For microcontroller targets with a serial port on the die, that port is bridged to your
-terminal instead of an emulated chip. Handlers exist for CDP1802, INS8060, INS8070, i8051,
-i8085 SIO, MC6801, MC68HC11, MC68HC05C0, TLCS-90, TMS7002, Z86 and Z88.
+For microcontroller targets with a serial port on the die, a build with
+`ENABLE_SERIAL_HANDLER` bridges that port to your terminal instead of an emulated chip.
+Handlers exist for CDP1802, INS8060, INS8070, i8051, i8085 SIO, MC6801, MC68HC11,
+MC68HC12, MC68HC05C0, TLCS-90, TMS7002, Z86 and Z88.
 
 ## Files on the SD card
 

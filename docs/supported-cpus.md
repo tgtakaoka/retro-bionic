@@ -112,7 +112,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>✅</td><td><code>Z88C00</code></td><td>Super8; differs from Z86C91 only in clock phase</td></tr>
 <tr><td rowspan="4"><code>z80</code></td><td>✅</td><td><code>Z80</code></td><td></td></tr>
 <tr><td>✅</td><td><code>NSC800</code></td><td>Multiplexed bus held across refresh cycles</td></tr>
-<tr><td>✅</td><td><code>KL5C80A12</code></td><td>Improved bus, runs zero-wait so <code>READY</code> is unusable</td></tr>
+<tr><td>✅</td><td><code>KL5C80A12</code></td><td>XIN from FlexPWM at 18.75 MHz, cycles held by <code>ERDY</code> in the wait states SCR1 inserts</td></tr>
 <tr><td>🚧</td><td><code>KL5C8400C</code></td><td>Z80 or KC80 mode chosen by <code>CNFG</code></td></tr>
 <tr><td rowspan="2"><code>z180</code></td><td>✅</td><td><code>Z180</code></td><td>PLCC and QFP boards</td></tr>
 <tr><td>✅</td><td><code>HD64180S</code></td><td>Hitachi original of the Z180</td></tr>

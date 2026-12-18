@@ -18,7 +18,7 @@ CPU up; a finished adapter does not need it.
 | 48-pin ZIF socket | Accepts the mezzanine or a CPU adapter |
 | HALT/RUN switch | Interrupt-driven break into a running program (`PIN_USRSW`, pin 24) |
 | Power indicator LED | Sits beside the ZIF socket lever, where you cannot miss it |
-| USB 2.0 Serial/PD | Power and the two serial ports |
+| USB 2.0 Serial/PD | Power and the three serial ports |
 
 > **The power indicator LED is placed next to the ZIF socket lever deliberately.** While it is
 > lit the socket is live. Never work the lever, and never insert or remove an adapter, until
@@ -33,12 +33,13 @@ software at all, so there the holders are not merely convenient but the only way
 keeps its value.
 
 The Teensy's own USB port carries the debugger console. The second USB serial port is the
-**software HALT**, the third the DCJ11's SLIP line — see [build.md](build.md).
+**software HALT** and the log output, the third a target's network line, SLIP or NitrOS-9's
+DriveWire — see [build.md](build.md).
 
-## 2. CPU adapter — 73 boards
+## 2. CPU adapter — 84 boards
 
-One board per processor, and usually almost empty: the CPU, its identity EEPROM, a couple of
-LEDs, decoupling, and two 48-pin connectors down to the base. Everything else is the base
+One board per processor, and usually almost empty: the CPU, its identity EEPROM, a power
+indicator LED, decoupling, and two 48-pin connectors down to the base. Everything else is the base
 board's job.
 
 > **The LED on the adapter is a power indicator.** While it is lit the board is live. Do not
@@ -46,8 +47,8 @@ board's job.
 
 Two things push parts back onto the adapter:
 
-- **Power.** Boards needing rails other than 5 V generate them on the adapter, from a
-  `dcdc+12v.kicad_sch` and/or `dcdc-5v.kicad_sch` sheet beside the board's own schematic.
+- **Power.** Boards needing rails other than 5 V generate them on the adapter, from
+  `dcdc*.kicad_sch` sheets (`dcdc+12v`, `dcdc-5v`, ...) beside the board's own schematic.
   [Awkward chips](#awkward-chips) lists which parts, and what else they demand.
 - **Address width.** CPUs with a large address space carry an **address bus multiplexer**,
   so more address lines than the connector has can be presented in groups. The TMS9900
@@ -69,7 +70,7 @@ Every board has a rendered PDF schematic next to its KiCad project, e.g.
 
 ## 3. Mezzanine — `schematics/mezzanine/`
 
-A prototyping board, not a required layer. It carries a CPU socket, two 74HCT157
+A prototyping board, not a required layer. It carries a CPU socket, two 74AHCT157
 multiplexers, an 11AA010 identity EEPROM and a power indicator LED, and is used to bring a
 new processor up on the bench before its own adapter is designed. Finished adapters plug
 straight into the base.
@@ -132,7 +133,7 @@ The Teensy is the CPU's oscillator, driving its clock input in one of two ways.
   rate, whatever the firmware is doing, so the CPU runs its internal cycles at that rate.
   The firmware follows the bus by the CPU's strobes or clock output, and holds each bus
   cycle with the CPU's wait input until it has served it. The CPU is parked the same
-  way, or by withholding its bus grant (the INS8060's and INS8070's `#ENIN`). This needs the clock input on a FlexPWM pin (`P46`, `P47`, or the P8085's and NSC800's `P50`) and a wait input
+  way, or by withholding its bus grant (the INS8060's and INS8070's `#ENIN`). This needs the clock input on a FlexPWM pin (`P46`, `P47`, the P8080's `P53`, or the P8085's and NSC800's `P50`) and a wait input
   that can hold a cycle indefinitely. It is the only choice for a CPU with a minimum
   clock rate, an oscillator monitor or a PLL.
 
@@ -144,6 +145,7 @@ These boards run from a timer:
 | MC68HC16Z1 | `P47`, EXTAL | `P45`, `#DSACK1` | 10 MHz |
 | TMS370Cx5x | `P46`, CLKIN | `P54`, `#WAIT` | 18.75 MHz |
 | SCN2650 | `P46`, CLOCK | `P55`, `#OPACK` | 1.25 MHz |
+| CP1610 | `P46`, PHI1; `P47`, PHI2 | `P54`, BDRDY | 2 MHz |
 | INS8060, INS8070 | `P46`, XIN | `P52`, `#HOLD` | 4.05 MHz |
 | P8085 | `P50`, X1 | `P52`, READY | 10 MHz |
 | P8080 | `P53`, PHI1; `P47`, PHI2 | `P54`, READY | 2.59 MHz |
@@ -196,7 +198,7 @@ at 8 bits: HLDA moves from `P36` to the unconnected `P33`, and `P36` takes a cop
 
 Every adapter carries a Microchip **11AA010** UNI/O serial EEPROM holding a 16-byte name.
 At boot the firmware bit-bangs the UNI/O protocol on pin 34 (`PIN_ID`), reads the string,
-and instantiates the matching target — this is why one firmware image serves all 62 targets.
+and instantiates the matching target — this is why one firmware image serves all 64 targets.
 Holding the user switch low during reset forces the null target instead. The `W` command
 writes a new identity string.
 
@@ -248,5 +250,5 @@ keyed so neither family can reach the wrong base — see [3v3-base.md](3v3-base.
 
 ## Manufacturing
 
-Boards are designed in KiCad 8 or 9 and manufactured at JLCPCB as 2- and 4-layer PCBs. Gerbers
+Boards are designed in KiCad 9 or 10 and manufactured at JLCPCB as 2- and 4-layer PCBs. Gerbers
 are committed next to each project, so any board here can be ordered as-is.

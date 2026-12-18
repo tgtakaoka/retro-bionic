@@ -1,7 +1,7 @@
 # Samples
 
 [`samples/`](../samples) holds the same handful of programs ported to every supported
-architecture — 43 CPU directories plus one host-side reference. Each contains the assembly
+architecture — 56 CPU directories plus one host-side reference. Each contains the assembly
 source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debugger.
 
 ## The programs
@@ -9,7 +9,7 @@ source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debu
 | Program | What it does |
 |---|---|
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809), the HC11FP package (MC68HC11), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080 and 8085), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, tuned for the MC68HC11, and MC6800; MC146805E2, with MUL for the MC68HC05C0, and rewritten for the MC68HC08AZ0; H16; DCT11; Z80 and KL5C80, with MLT for the Z180 and MULTUW for the Z280 and Z380; MC68HC12 and MC68HC16; MN1610 code on the MN1613; TMS9900, and tuned for the TMS9995 and TMS99105; INS8070) |
+| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809), the HC11FP package (MC68HC11), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080 and 8085), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, tuned for the MC68HC11, and MC6800; MC146805E2, with MUL for the MC68HC05C0, and rewritten for the MC68HC08AZ0; H16; H8/500; DCT11; Z80 and KL5C80, with MLT for the Z180 and MULTUW for the Z280 and Z380; MC68HC12 and MC68HC16; MN1610 code on the MN1613; TMS9900, and tuned for the TMS9995 and TMS99105; INS8070) |
 | `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
 | `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
 | `echo` | Serial echo, polled |
@@ -23,7 +23,8 @@ Where a family runs the same binary code, each CPU directory's `.asm` is only a 
 the `cpu` directive, the reset entry and vectors, and setup. The program itself is a
 shared include in the family's base directory, so a new variant adds harnesses, not
 copies. `samples/i8086` holds the x86 programs (`mandelbrot.inc`, `arith.inc`, `echo*.inc`,
-the `io.inc` console), which `samples/i8087` and later 80186-80486 harnesses include; a
+the `io.inc` console), which the `samples/i8087`, `samples/i80186` and `samples/v30` harnesses
+include (the 80186 has its own `mandelbrot.inc`); a
 shared include names no CPU and stays in the 8086 instruction set.
 
 A few directories carry real vintage software as well:
@@ -170,13 +171,15 @@ misbehaves on real silicon, this is what its output is compared against.
 
 ## Building a sample
 
-Each directory has a Makefile driving the `asm` tool from
+Each CPU directory has a Makefile driving the `asm` tool from
 [libasm](https://github.com/tgtakaoka/libasm):
 
 ```make
 ASM=asm
 
-all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 mc6x09.s19
+all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
+     fmandel_mc6839.s19 mc6839.s19 fmandel_ffp.s19 ffp.s19 \
+     mc6x09.s19 nitros9.s19 mc6829.s19 nitros9l2.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<

@@ -11,7 +11,7 @@ Dependencies are declared in `platformio.ini` and resolved by PlatformIO:
 
 | Library | Version | Role |
 |---|---|---|
-| [`tgtakaoka/libasm`](https://github.com/tgtakaoka/libasm) | 2.0.3 | Assembler and disassembler for every target |
+| [`tgtakaoka/libasm`](https://github.com/tgtakaoka/libasm) | 2.0.7 | Assembler and disassembler for every target |
 | [`tgtakaoka/libcli`](https://github.com/tgtakaoka/libcli) | 1.5.1 | Serial command-line interface |
 
 ## Build and flash
@@ -30,7 +30,7 @@ the host tests. Every Teensy build defines `-D TUNE_CLOCK`, for `K`:
 platform = teensy
 board = teensy41
 framework = arduino
-build_flags = -D TEENSY_OPT_FAST_LTO -D USB_DUAL_SERIAL
+build_flags = -D TEENSY_OPT_FAST_LTO -D USB_TRIPLE_SERIAL -D TUNE_CLOCK -D ITCM_OVERLAY
 upload_protocol = teensy-cli
 ```
 
@@ -43,8 +43,8 @@ upload_protocol = teensy-cli
 | Port | Role |
 |---|---|
 | First (`Serial`) | The debugger console — this is where you type commands |
-| Second (`SerialUSB1`) | **Software HALT** — sending any character here breaks into a running program |
-| Third (`SerialUSB2`) | A target's second line: the DCJ11's DL11 at 176500 and the 8086's USART2 at 48H, the SLIP lines of 2.11BSD and Minix |
+| Second (`SerialUSB1`) | **Software HALT** — sending any character here breaks into a running program; also the firmware's log output (`Logger`) |
+| Third (`SerialUSB2`) | A target's second line: the DCJ11's DL11 at 176500, the 8086's USART2 at 48H and the 6809's ACIA2 at DF04 — the SLIP lines of 2.11BSD and Minix and NitrOS-9's DriveWire line, which [`scripts/bionic-net.py`](../scripts/bionic-net.py) serves on the host |
 
 All run at **115200 8N1**. The second port is the software equivalent of the HALT/RUN
 switch on the base board: any byte arriving on it fires `serialEventUSB1()`, which calls
@@ -92,5 +92,5 @@ The database is also generated automatically before each build by
 ## Continuous integration
 
 [`.github/workflows/platformio-ci.yml`](../.github/workflows/platformio-ci.yml) installs both
-libraries, runs the host tests (`pio test -e native`) and `pio ci -c platformio.ini -e teensy41
-debugger` on every push and pull request.
+libraries, runs the host tests (`pio test -e native`) and `pio run -e teensy41` on every pull
+request, and on pushes to `main` and `devel` that change more than docs and sample sources.

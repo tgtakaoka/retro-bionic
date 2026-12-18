@@ -2,7 +2,7 @@
 
 Part of [Development style](../development-style.md): read General first.
 
-**Pitfalls.** The debugger's `restore()` ends in `RTF` on both chips, and
+**Pitfalls.** The debugger's `restore()` sets the flags with `RTF` on both chips, and
 on the IM6100 `RTF` enables interrupts after the next instruction whatever
 IEFF was. **[hw]** Resuming inside an interrupt handler whose request is
 still pending would take the interrupt again and overwrite the return

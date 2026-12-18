@@ -1,7 +1,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.md)
 [![PlatformIO CI](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml/badge.svg)](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml)
 [![Targets](https://img.shields.io/badge/CPU%20targets-64-orange.svg)](docs/supported-cpus.md)
-[![Boards](https://img.shields.io/badge/KiCad%20boards-73-green.svg)](schematics)
+[![Boards](https://img.shields.io/badge/KiCad%20boards-84-green.svg)](schematics)
 
 <div align="center">
 
@@ -20,7 +20,7 @@
 - [Debugger](docs/debugger.md) — full command reference
 - [Build & run](docs/build.md) — toolchain, flashing, serial ports
 - [Samples](docs/samples.md) — the programs and how to run them
-- [Operating systems](docs/operating-systems.md) — CP/M, MS-DOS, NitrOS-9 and Unix booted from SD-card disk images
+- [Operating systems](docs/operating-systems.md) — CP/M, MS-DOS, Minix, NitrOS-9 and Unix booted from SD-card disk images
 - [CPU speed by an assembly-language Mandelbrot](docs/mandelbrot.md) — the benchmark's seconds per frame on each chip
 
 ## What is this?
@@ -67,7 +67,7 @@ its own pinout in a small TOML file. See **[docs/hardware.md](docs/hardware.md)*
 - **Emulated peripherals** — MC6850 ACIA and i8251 USART — and on-chip serial ports of MCU
   targets bridged to your terminal (`I`).
 - **Disk images on the SD card** behind emulated disk controllers (`L`, `O`), enough to
-  boot [CP/M 2.2, CP/M-86, MS-DOS, CP/M-68K, CP/M-8000, NitrOS-9, Unix V6, Unix V7 and 2.11BSD](docs/operating-systems.md).
+  boot [CP/M 2.2, CP/M-86, MS-DOS, Minix, CP/M-68K, CP/M-8000, NitrOS-9, Unix V6, Unix V7 and 2.11BSD](docs/operating-systems.md).
 - **Automatic board identification** from a UNI/O serial EEPROM, plus **runtime variant
   detection**: one 6502 board reports `MOS6502`, `G65SC02`, `R65C02`, `W65C02S` or
   `W65C816S` depending on which die actually responds.
@@ -134,8 +134,8 @@ CPUs still to be supported.
 
 | Path | Contents |
 |---|---|
-| [`debugger/`](debugger) | Teensy 4.1 firmware — shared framework plus 30 per-family back ends |
-| [`schematics/`](schematics) | KiCad projects: base, mezzanine, PLCC adapter and 73 CPU adapter boards, with gerbers and PDFs |
+| [`debugger/`](debugger) | Teensy 4.1 firmware — shared framework plus 33 per-family back ends |
+| [`schematics/`](schematics) | KiCad projects: base, mezzanine, PLCC adapter and 84 CPU adapter boards, with gerbers and PDFs |
 | [`pinout/`](pinout) | Pin-map definitions consumed by [dip](https://github.com/tgtakaoka/dip) |
 | [`samples/`](samples) | Test programs — Mandelbrot, arithmetic suites, serial echo — ported to every CPU |
 | [`scripts/`](scripts) | Bench control, regression, cycle recording and timing scripts, and the PlatformIO `compile_commands.json` helper |
