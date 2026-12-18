@@ -887,6 +887,8 @@ def case_gountil(board, n=3, regress=None):
 
 
 DISASM = re.compile(r'[0-9A-F]{3,8}: ([0-9A-F]{2,6} )+ +\S+')
+# The rest of a long instruction's bytes, on a line of their own.
+CONTINUED = re.compile(r'^[0-9A-F]{3,8}: ([0-9A-F]{2,6} ?)+\s*$')
 
 
 def insn_lines(txt):
@@ -896,7 +898,7 @@ def insn_lines(txt):
     sample's unfinished output line, which never holds `: `."""
     lines = [l for l in txt.split('\n') if l.strip() and l.strip() != '>'
              and not l.startswith('Elapsed')]
-    while lines and DISASM.search(lines[-1]):
+    while lines and (DISASM.search(lines[-1]) or CONTINUED.match(lines[-1])):
         lines.pop()
     return len([l for l in lines if DISASM.search(l)])
 
