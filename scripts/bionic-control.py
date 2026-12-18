@@ -47,15 +47,20 @@ reset, send, upload and run write the full text to $BIONIC_OUT for a
 follow-up look without re-running the board.
 
 Environment (defaults in brackets)
-  BIONIC_PORT       console serial port [/dev/ttyACM0]
-  BIONIC_HALT_PORT  halt-switch serial port [/dev/ttyACM1]
+  BIONIC_BENCH      bench to drive [the one the session holds, else the
+                    only one on USB]
+  BIONIC_PORT       console serial port [the bench's, else /dev/ttyACM0]
+  BIONIC_HALT_PORT  halt-switch serial port [the bench's, else
+                    /dev/ttyACM1]
   BIONIC_ENV        PlatformIO environment for flash [teensy41]
   BIONIC_FIRMWARE   name of the flashed firmware, a feature name [the
                     branch]; flash refuses a detached checkout without it
   BIONIC_PROJ       repository to build [the one holding this script]
   BIONIC_RUN_DIR    scratch directory [/tmp/bionic-bench]
-  BIONIC_OUT        full text of the last session [$BIONIC_RUN_DIR/last.txt]
-  BIONIC_LOCK       board lock file [$BIONIC_RUN_DIR/board.lock]
+  BIONIC_OUT        full text of the last session
+                    [$BIONIC_RUN_DIR/last-BENCH.txt, or last.txt]
+  BIONIC_LOCK       board lock file [$BIONIC_RUN_DIR/board-BENCH.lock, or
+                    board.lock]
   BIONIC_LOCK_WAIT  seconds to wait for a held lock [0]
   BIONIC_STALL      seconds of silence before a run counts as stuck [45]
 """
@@ -74,8 +79,8 @@ sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bionic_benches as bench  # noqa: E402
 
 # Which bench: BIONIC_BENCH names one (`scripts/bionic-bench.py status`), else
-# the one this session holds, else the only one on USB. Its two USB serials are
-# the console (if00) and the halt port (if02); BIONIC_PORT and
+# the one this session holds, else the only one on USB. The USB serials used
+# here are the console (if00) and the halt port (if02); BIONIC_PORT and
 # BIONIC_HALT_PORT override them.
 BENCH = os.environ.get('BIONIC_BENCH')
 if BENCH is None and 'BIONIC_PORT' not in os.environ:
@@ -214,7 +219,7 @@ def _open(timeout=20, port=None, name=None, query=False):
 def pc_from(buf, name=None):
     """The PC value out of a register dump, decoded if `buf` is bytes.
     `name` is the dump's own label for it when that is not "PC", e.g.
-    F8's "P0" or Z8's "IP" (regress.toml's [reset] program_counter).
+    F8's "P0" or the MN1610's "IC" (regress.toml's [reset] program_counter).
 
     The *last* match wins when there is more than one -- the most recent
     register dump in the text, not the first. None if there is none.
@@ -952,7 +957,6 @@ class Board:
 
 
 # ---------------------------------------------------------------- main
-# Each bench's Teensy console, named by its serial number.
 LOADER = os.path.expanduser(
         '~/.platformio/packages/tool-teensy/teensy_loader_cli')
 

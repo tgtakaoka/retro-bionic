@@ -7,8 +7,8 @@ libslirp.
                           [--drivewire]
     scripts/bionic-net.py --detach [BENCH|PORT]
     scripts/bionic-net.py --status | --stop | --serve
-    scripts/bionic-net.py --ping [GUEST] [COUNT]
-    scripts/bionic-net.py --traceroute [GUEST]
+    scripts/bionic-net.py --ping GUEST [COUNT]
+    scripts/bionic-net.py --traceroute GUEST [COUNT]
 
 libslirp (Debian/Ubuntu libslirp0, Homebrew libslirp) is QEMU's
 user-mode NAT: no root, no kernel interface, no firewall rules. One

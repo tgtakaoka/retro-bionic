@@ -12,12 +12,14 @@ exports the capture the last start_capture() left open that way and
 prints the CSV's path. A channel is sampled digital unless its entry has
 `analog = [high, low]`, the volts its row spans, and then digital as well
 only with `digital = true`; analog channels go to analog.csv beside
-digital.csv. A capture keeps at most MAX_WINDOW seconds, and
-one that never triggers is stopped and never exported: an untriggered
-capture's export once filled the disk.
+digital.csv. A capture keeps at most MAX_WINDOW seconds (LONG_WINDOW
+for a trigger with `long = true`), and one that never triggers is
+stopped and never exported: an untriggered capture's export once filled
+the disk.
 Environment: BIONIC_RUN_DIR (default /tmp/bionic-bench) for exported
-files, BIONIC_LOGIC_MCP (default http://127.0.0.1:10530) for Logic 2's
-MCP server, BIONIC_LOGIC_CONFIG for its config file holding presets.
+files, BIONIC_LOGIC to pick the analyzer, BIONIC_LOGIC_MCP (default the
+analyzer's `mcp`, else http://127.0.0.1:10530) for Logic 2's MCP server,
+BIONIC_LOGIC_CONFIG for its config file holding presets.
 """
 import csv
 import json
