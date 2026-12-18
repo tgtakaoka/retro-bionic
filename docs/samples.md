@@ -115,6 +115,12 @@ The H16's `fmandel_ffp` calls [`ffp.inc`](../samples/h16/ffp.inc), the same fast
 precision in HD641016 code, products from three 16-bit MULXU.Ws, two for a square. `ffp.asm`
 assembles it alone behind a jump table at 4000, the firmware the cast loads from the SD card
 as `h16/ffp.s19`.
+The H8/500's `fmandel_ffp` calls [`ffp.inc`](../samples/h8500/ffp.inc), the same fast single
+precision in H8/500 code, products from three MULXU.Ws, two for a square. `ffp.asm` assembles
+it alone and position independent behind a jump table at 4000, the firmware the cast loads
+from the SD card as `h8500/ffp.s19`. `fmandel_ffp` copies the library and its loop to F680,
+their variables there too: the H8/536's on-chip RAM, off the bus, and plain memory on the
+H8/510.
 The DCT11's `fmandel_ffp` calls [`ffp.asm`](../samples/pdp11/ffp.asm), the same fast single
 precision in base PDP-11 code, products by shift and add with no MUL, assembled alone behind a
 jump table at 20000, the firmware the cast loads from the SD card as `pdp11/ffp.hex`.

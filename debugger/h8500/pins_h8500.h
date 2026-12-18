@@ -40,11 +40,11 @@
 namespace debugger {
 namespace h8500 {
 
-// The chip beyond its bus: the address lines, the registers the setup
-// writes, and the EXTAL range.
+// What tells the chips apart beyond their buses: the address lines, the
+// registers the setup writes, and the EXTAL range.
 struct ChipH8500 {
     const char *name;
-    // libasm's CPU.
+    // libasm's CPU: the H8/530 has the H8/536's E clock and 1 Mbyte.
     const char *cpu;
     uint32_t addrMask;
     // Wait-state control register: H'F8 selects the pin wait mode with no
@@ -56,13 +56,13 @@ struct ChipH8500 {
     // The refresh control register, 0 if none: reset enables refresh
     // cycles and a TP state before T1, which the setup turns off.
     uint16_t rfshcr;
-    // EXTAL's range: the system clock ø is EXTAL/2 and the chip is
+    // EXTAL's range: the system clock ø is EXTAL/2 and the chips are
     // dynamic.
     uint32_t extalMinHz;
     uint32_t extalMaxHz;
 };
 
-// What the registers ask of the pins, and what needs no bus
+// What the registers ask of either chip's pins, and what needs no bus
 // cycle of its own.
 struct PinsH8500 : Pins {
     using Clock = PwmClock<PIN_EXTAL>;
@@ -117,7 +117,7 @@ protected:
     bool setupBus();
 };
 
-// The bus cycles, |SIGNALS| the chip's bus.
+// The bus cycles of either chip, |SIGNALS| its bus.
 template <typename SIGNALS>
 struct PinsH8500Engine : PinsH8500 {
     using Signals = SIGNALS;

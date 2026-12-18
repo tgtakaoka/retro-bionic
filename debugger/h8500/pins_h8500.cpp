@@ -84,7 +84,7 @@ void PinsH8500::setBreakInst(uint32_t addr) const {
     _mems->put_prog(addr, InstH8500::BREAK);
 }
 
-// #IRQ0 is low-level triggered; the setup enabled its pin.
+// #IRQ0 is low-level triggered on both chips; the setup enabled its pin.
 void PinsH8500::assertInt(uint8_t) {
     digitalWriteFast(PIN_IRQ0, LOW);
 }

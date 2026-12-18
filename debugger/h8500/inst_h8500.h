@@ -31,7 +31,7 @@ struct InstH8500 {
     static constexpr uint16_t SR_I = 0x0700;
 
     // Where the debugger parks the CPU and runs its sequences, and its
-    // stack until a program sets one: page H'0F, external
+    // stack until a program sets one: page H'0F, external on both chips
     // and clear of every sample, which stay in page 0.
     static constexpr uint32_t ORG_PARK = 0x0F0000;
     static constexpr uint32_t STACK_PARK = 0x0FFF00;
