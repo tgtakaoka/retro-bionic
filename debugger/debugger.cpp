@@ -28,7 +28,8 @@
  *  V - toggle verbose bus cycle printing
  *  ? - print help
  *
- *  HELP2 below is the full list, with each command's arguments.
+ *  HELP2 below lists them all but K and the build-option commands, with
+ *  each command's arguments.
  */
 
 #include "debugger.h"
@@ -58,7 +59,7 @@ using State = libcli::State;
 namespace {
 
 constexpr char HELP1[] = "\r\n";
-// "  R              : reset the " + cpuName() fills the gap between the
+// "  R              : reset the target " + cpuName() fills the gap between the
 // two, since the name is only known at runtime.
 // One line per command, its arguments if any, aligned on ':'. Kept in
 // the order a session actually goes: reset, load, run, break/step,

@@ -29,7 +29,7 @@ void RegsTms370::print() const {
 /* CAVEAT: Disabling AUTO_WAIT makes interrupt response stall; the
    cause is unknown. */
 void RegsTms370::reset() {
-    // set SCCR1.4 (AUTO-WAIT DISABLE)
+    // with DISABLE_AUTO_WAIT, set SCCR1.4 (AUTO-WAIT DISABLE)
     constexpr auto DUMMY = 0x2000;
     static constexpr uint8_t CONFIG[] = {
         lo(DUMMY), hi(DUMMY),  // inject dummy reset vector

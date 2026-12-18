@@ -17,7 +17,7 @@ namespace i8086 {
  *   +3 RATE  ticks a second, 0 for the PC's 18.2 Hz; reset sets 0
  *
  * A tick that arrives while one waits is lost. Enabled at power-up; I
- * TIMER toggles it.
+ * TIMER turns it on, I -TIMER off.
  */
 struct Timer final : Device {
     static constexpr uint32_t PERIOD_US = 54925;  // 1193182 / 65536 Hz
