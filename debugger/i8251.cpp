@@ -42,7 +42,7 @@ void I8251::loopUart() {
             assertRxIntr();
         }
     }
-    // TODO: Implement flow command
+    // TODO: Implement flow control
     if (txEnabled()) {
         if (_txDone) {
             _txDone = false;

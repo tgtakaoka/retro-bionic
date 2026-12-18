@@ -155,7 +155,7 @@ bool DiskUnit::lsn(
     return true;
 }
 
-// Fills the file up to |size| with fill, a sector at a time.
+// Fills the file up to |size| with fill, 64 bytes at a time.
 bool DiskUnit::grow(uint32_t size) {
     auto &file = _file->file;
     if (file.size() >= size)

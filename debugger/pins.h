@@ -101,10 +101,7 @@ protected:
 
     // The post-stop backtrace's actual printing, run only on what
     // findBacktraceStart() (via disassembleCycles()) left in the ring.
-    // Empty default so targets not yet converted from their own
-    // disassembleCycles() still compile -- once every target overrides
-    // this, it should become pure virtual so a new one that forgets it
-    // fails to build instead of printing nothing.
+    // Empty default for the null target; every CPU target overrides it.
     virtual void printBacktrace() {}
 
     bool isBreakPoint(uint32_t addr) const;
@@ -141,7 +138,7 @@ private:
 };
 }  // namespace debugger
 
-#endif /* __PINS_H__ */
+#endif /* __DEBUGGER_PINS_H__ */
 
 // Local Variables:
 // mode: c++

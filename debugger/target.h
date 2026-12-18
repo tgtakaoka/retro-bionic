@@ -60,7 +60,7 @@ struct Target {
     void loadCode(
             uint32_t byte_addr, const uint8_t *code, uint_fast8_t len) const;
 
-    /* Set and print write protected area */
+    /* Show and set the target's memory area (P) */
     bool hasProtectArea() const;
     bool printProtectArea() const;
     void setProtectArea(uint32_t begin, uint32_t end) const;

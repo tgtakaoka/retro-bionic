@@ -1,6 +1,6 @@
 # Bus cycle sequence legend
 
-Every target's opcode tables (`debugger/<arch>/*.txt`) describe what an
+Each pattern-matched target's opcode tables (`debugger/<arch>/*.txt`) describe what an
 instruction does on the bus as a sequence of the tokens below, one
 character each. `MatchWalker` (`match_walker.h`) walks a captured ring of
 bus cycles with them, and each target's `Arch` decodes an instruction into

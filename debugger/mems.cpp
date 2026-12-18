@@ -246,7 +246,7 @@ void Mems::printAddress(uint32_t addr) const {
     cli.print(':');
 }
 
-/** Print |len| bytes data from |buf[start] until |buf[start+len]| */
+/** Print |len| bytes data from |buf[start]| until |buf[start+len]| */
 void Mems::dump(
         const uint8_t *buf, uint_fast8_t start, uint_fast8_t len) const {
     const auto radix = listRadix();

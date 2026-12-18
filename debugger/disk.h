@@ -9,7 +9,7 @@ namespace debugger {
 /**
  * Disk drives whose media are image files on the SD card, mounted at the
  * prompt: by O on the drive it names, and by L as the set beside the file
- * it loaded. A drive goes by its name in the OS, such as B or rk1.
+ * it loaded. A drive goes by its name in the OS, such as B or hp1.
  */
 struct Disk {
     enum Mounted : uint8_t {

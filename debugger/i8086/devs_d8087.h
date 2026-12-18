@@ -10,7 +10,7 @@ namespace i8086 {
 
 // The 8087's INT as an interrupt request while it is high: type 2 raises
 // NMI, which stops the run in the debugger; any other type raises INTR.
-// Disabled at power-up; I NPX toggles it.
+// Disabled at power-up; I NPX turns it on, I -NPX off.
 struct NpxInt final : Device {
     const char *name() const override { return "NPX"; }
     const char *description() const override { return "8087 INT"; }
