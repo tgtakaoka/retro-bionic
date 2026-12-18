@@ -6,7 +6,8 @@
 namespace debugger {
 namespace h8500 {
 
-// The MC6850 ACIA in page 0, external, below the register field.
+// The MC6850 ACIA in page 0, external on both chips: below the H8/536's
+// on-chip RAM (H'F680-FE7F) and register field.
 constexpr uint32_t ACIA_BASE_H8500 = 0xF000;
 
 }  // namespace h8500

@@ -36,7 +36,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td>🚧</td><td><code>HD6413002F16 (H8/300H)</code>, <code>HD6433048F16 (H8/300H)</code></td><td></td></tr>
 <tr><td>🚧</td><td><code>HD64F2148FA20V (H8S/2000)</code></td><td></td></tr>
 <tr><td>🚧</td><td><code>HD64F2633F25V (H8S/2600)</code></td><td></td></tr>
-<tr><td><code>h8500</code></td><td>✅</td><td><code>HD6415108F10 (H8/510)</code></td><td>EXTAL from FlexPWM at 18.75 MHz, every cycle held by <code>#WAIT</code></td></tr>
+<tr><td><code>h8500</code></td><td>✅</td><td><code>HD6415108F10 (H8/510)</code>, <code>HD6435368TFW35 (H8/536)</code></td><td>EXTAL from FlexPWM at 18.75 MHz, every cycle held by <code>#WAIT</code></td></tr>
 <tr><td><code>h16</code></td><td>✅</td><td><code>HD641016CP10</code></td><td>EXTAL from FlexPWM at 10 MHz, every cycle held by <code>#WAIT</code></td></tr>
 <tr><td><code>i8048</code></td><td>✅</td><td><code>P8048</code>, <code>P8039</code>, <code>MSM80C39</code></td><td>A <code>P8048</code> is untried. No absolute addressing, subtract or compare</td></tr>
 <tr><td><code>i8051</code></td><td>✅</td><td><code>P8051</code>, <code>P80C51</code>, <code>P80C52</code></td><td>Clock-to-control-signal delay is about half a cycle</td></tr>

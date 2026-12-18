@@ -16,8 +16,8 @@ namespace h8500 {
 
 // clang-format off
 /**
- * H8/500 external access cycle (H8/510 Hardware Manual 7.3, figures 19-4
- * to 19-6). The system clock ø is EXTAL/2, one state a ø period:
+ * H8/500 external access cycle (H8/510 and H8/536 Hardware Manuals 3.7.6
+ * and 7.3). The system clock ø is EXTAL/2, one state a ø period:
  *
  *               T1      T2      Tw      T3      T1
  *            ___     ___     ___     ___     ___
@@ -52,13 +52,13 @@ namespace h8500 {
 // every cycle with #WAIT, EXTAL steps up to the run's rate.
 constexpr uint32_t reset_clock_hz = 4000000;
 // The run's EXTAL rate unless K sets another: 18.75 MHz, ø 9.38 MHz, the
-// fastest the FlexPWM makes within the chip's 20 MHz.
+// fastest the FlexPWM makes within the chips' 20 MHz.
 constexpr uint32_t clock_input_hz = 18750000;
 // EXTAL's high and low times at least this: half the 50ns EXTAL period
 // that the 100ns tcyc minimum makes.
 constexpr auto extal_half_min_ns = 25;
-// #RES low this long resets: far more than tRESW's 6 tcyc at the slowest
-// ø.
+// #RES low this long resets: 520 tcyc for the H8/536's tRESW2, at the
+// slowest ø, and more.
 constexpr auto reset_us = 10000;
 // #RES rises within this many EXTAL clocks of its release: only the
 // pull-up drives it.
@@ -80,7 +80,8 @@ constexpr auto strobe_clocks = 16;
 // Bus cycles allowed for an NMI to be taken; generous.
 constexpr auto nmi_ack_cycles = 1024;
 // Cycles before an exception's vector read that may hold its frame: SR,
-// CP and PC, and the prefetches between.
+// CP and PC, six bytes written a byte at a time on the H8/536, and the
+// prefetches between.
 constexpr auto frame_lookback = 16;
 // ATTENTION: the prefetch past an injected sequence's last byte is fed
 // NOPs, up to this far; how far the CPU fetches ahead is unverified (the
@@ -90,7 +91,8 @@ constexpr auto prefetch_bytes = 4;
 // instructions' worth.
 constexpr auto nmi_nop_bytes = 16;
 
-// Drive #RES low or let the pull-up have it.
+// #RES is open drain on the H8/536, whose watchdog may drive it (RSTOE).
+// Drive it low or let the pull-up have it.
 inline void assert_reset() {
     pinMode(PIN_RES, OUTPUT);
     digitalWriteFast(PIN_RES, LOW);
@@ -528,8 +530,8 @@ bool PinsH8500Engine<S>::isVector(const Signals *s, uint32_t vec) const {
 
 // The frame an exception stacked shortly before its vector read |s|: SR
 // lowest, then a word holding CP, then PC (Hardware Manual Table 4-3), as
-// the writes left them in memory, three word writes. |from| becomes the
-// first of them.
+// the writes left them in memory. Three word writes, or six byte writes
+// on the H8/536. |from| becomes the first of them.
 template <typename S>
 bool PinsH8500Engine<S>::findFrame(const Signals *s, RegsH8500::Frame &frame,
         const Signals *&from) const {
@@ -572,7 +574,7 @@ bool PinsH8500Engine<S>::suspend(uint32_t org) {
         completeCycle(s);
         s = prepareCycle();
     }
-    // Bounded.
+    // Bounded: with the stack in on-chip RAM the frame never shows.
     auto guard = nmi_ack_cycles;
     while (guard-- && !s->halt()) {
         if (isVector(s, InstH8500::VEC_NMI)) {
@@ -590,7 +592,8 @@ bool PinsH8500Engine<S>::suspend(uint32_t org) {
         s = prepareCycle();
     }
     negate_nmi();
-    cli.println("?halt: no NMI vector read");
+    cli.println(s->halt() ? "?halt: no NMI vector read (stack on chip?)"
+                          : "?halt: no NMI vector read");
     return false;
 }
 

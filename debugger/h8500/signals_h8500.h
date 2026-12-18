@@ -11,8 +11,8 @@ namespace h8500 {
 template <typename>
 struct PinsH8500Engine;
 
-// What a bus cycle records: the strobes and the marks. The chip's Signals
-// adds its address and data buses.
+// What either chip's bus cycle records: the strobes and the marks. Each
+// chip's Signals adds its address and data buses.
 struct SignalsH8500 : SignalsImpl {
     // Whether #AS is asserted, with the strobes and the clock as it opens
     // the cycle. Polled.
