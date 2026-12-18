@@ -2,10 +2,11 @@
 
     stitch.py <board.kicad_pcb> [drc.rpt]
 
-Every GND pour island without a via or through-hole pad gets a via near
-its middle. With a kicad-cli DRC report, each GND pad it names as
-unconnected or with a starved thermal gets a short stub to its own via.
-Vias take the Default netclass size; the board is refilled and saved.
+Every GND pour piece not tied to the main pour gets a via where it
+overlaps the main pour on another layer, or a short track to one. With
+a kicad-cli DRC report, each GND pad it names as unconnected or with a
+starved thermal gets a short stub to its own via. Vias take the Default
+netclass size; the board is refilled and saved.
 """
 import math
 import os

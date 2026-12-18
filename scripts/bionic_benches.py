@@ -4,7 +4,7 @@ and who holds each. scripts/bionic-bench.py is its command line and
 daemon; its docstring describes the names, locks and shared files.
 
 A Teensy's USB serials are numbered by interface as on Linux: 0 the
-console, 2 the halt port, 4 the SLIP line. Linux finds them through
+console, 2 the halt port, 4 the network line. Linux finds them through
 /dev/serial/by-id, macOS through `ioreg`, whose /dev/cu.* hangs off the
 CDC data interface one above.
 """

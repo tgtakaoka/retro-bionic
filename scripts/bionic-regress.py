@@ -384,7 +384,7 @@ def drive_table(regress=None):
     the same CPU (e.g. cache enabled vs. disabled) keeps one file per
     configuration, its name carrying the variant, and switching between
     them means physically reconfiguring the board, which only a human
-    can do. With no file, every sample gets the same default: run to
+    can do. A sample the file has no table for gets the default: run to
     completion (120 s cap), expect more than two lines of output.
 
     TOML rather than JSON so the hand-maintained file can carry comments.
@@ -629,7 +629,7 @@ def _drive_sample(board, how):
 
 
 def case_samples(board, n=0, regress=None, only=None):
-    """Every sample in samples/<target>/ must run and behave -- or just
+    """Every sample in samples/<dir>/ must run and behave -- or just
     those named in `only`, from `sample:name[,name...]`."""
     hexes = samples(board.who)
     if not hexes:
@@ -672,7 +672,7 @@ def case_haltgo(board, n=None, regress=None):
     The PC has to be checked, not just that output resumed: a corrupted
     resume still emits bytes for a while, and only a later continue fails.
 
-    Defaults to the first samples/<target>/*.hex with 'mandel' in its
+    Defaults to the first samples/<dir>/ sample image with 'mandel' in its
     name (needs a free-running loop to halt and resume repeatedly), or
     the first sample of any kind. `[haltgo]` in `regress` overrides:
     `program = "name"` a specific one (basename, no extension),

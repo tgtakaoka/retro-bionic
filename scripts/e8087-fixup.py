@@ -61,7 +61,7 @@ def main(argv):
     with open(lst) as f:
         listing = f.read().split('\n')
     lines, mem = read_hex(hexfile)
-    # Instruction starts: listing lines with code, not data, after `cpu`.
+    # Instruction starts: listing lines with code, not data.
     starts = []
     for n, line in enumerate(listing):
         m = LINE.match(line)
