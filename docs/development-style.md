@@ -1064,6 +1064,7 @@ read them before touching its code.
 - [MC68HC16](arch/mc68hc16.md)
 - [MC68000 family](arch/mc68000.md)
 - [H16 (HD641016)](arch/h16.md)
+- [H8/500 (H8/510)](arch/h8500.md)
 - [SCN2650](arch/scn2650.md)
 - [TLCS90](arch/tlcs90.md)
 - [TMS320C15](arch/tms320.md)
