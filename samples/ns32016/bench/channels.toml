@@ -1,0 +1,123 @@
+# Channel labels for the BionicNS32016 and BionicNS32081 boards, from
+# schematics/ns32016/ns32016n_bionic.toml. Verify against the wiring before
+# trusting it -- a lead moved on the bench leaves this stale.
+
+# The bus: the low address bits, the status, the strobes, CLK and the
+# handshakes. A reset: #RST rises, the CPU fetches at 000000, and every
+# cycle holds in T3 until RDY rises.
+[ns32016]
+ 0 = { pin = "P10", signal = "AD0" }
+ 1 = { pin = "P11", signal = "AD1" }
+ 2 = { pin = "P12", signal = "AD2" }
+ 3 = { pin = "P34", signal = "ST0" }
+ 4 = { pin = "P35", signal = "ST1" }
+ 5 = { pin = "P36", signal = "ST2" }
+ 6 = { pin = "P37", signal = "ST3" }
+ 7 = { pin = "P40", signal = "#ADS" }
+ 8 = { pin = "P41", signal = "#DS" }
+ 9 = { pin = "P42", signal = "#DDIN" }
+10 = { pin = "P43", signal = "#HBE" }
+11 = { pin = "P44", signal = "#PFS" }
+12 = { pin = "P46", signal = "CLK" }
+13 = { pin = "P51", signal = "#NMI" }
+14 = { pin = "P52", signal = "RDY" }
+15 = { pin = "P53", signal = "#RST" }
+trigger = { signal = "#RST", edge = "rise", before = 20e-6, after = 300e-6 }
+
+# CLK and the two phases the 74ACT02 makes of it, at the socket, digital
+# only at the fastest rate. With the CPU out the phases are unloaded; with
+# it in they carry its clock input load.
+[ns32016-clock]
+ 0 = { pin = "P46", signal = "CLK", glitch = 10e-9 }
+ 1 = { pin = "U1-26", signal = "PHI1@CPU", glitch = 10e-9 }
+ 2 = { pin = "U1-27", signal = "PHI2@CPU", glitch = 10e-9 }
+ 3 = { pin = "P53", signal = "#RST" }
+ 4 = { pin = "P52", signal = "RDY" }
+trigger = { signal = "#RST", edge = "rise", before = 5e-6, after = 10e-6 }
+display = ["CLK", "PHI1@CPU", "PHI2@CPU", "#RST", "RDY"]
+
+# The three wave sets share one layout. #ADS's rising edge clocks the
+# status and the address nibble, #DS's the data nibble of a read or a
+# write. The reset: #RST rises, the CPU fetches at 000000, and the
+# debugger saves the registers.
+[ns32016-reset]
+ 0 = { pin = "P10", signal = "AD0" }
+ 1 = { pin = "P11", signal = "AD1" }
+ 2 = { pin = "P12", signal = "AD2" }
+ 3 = { pin = "P13", signal = "AD3" }
+ 4 = { pin = "P34", signal = "ST0" }
+ 5 = { pin = "P35", signal = "ST1" }
+ 6 = { pin = "P36", signal = "ST2" }
+ 7 = { pin = "P37", signal = "ST3" }
+ 8 = { pin = "P40", signal = "#ADS" }
+ 9 = { pin = "P41", signal = "#DS" }
+10 = { pin = "P42", signal = "#DDIN" }
+11 = { pin = "P44", signal = "#PFS" }
+12 = { pin = "P46", signal = "CLK" }
+13 = { pin = "P50", signal = "#INT" }
+14 = { pin = "P52", signal = "RDY" }
+15 = { pin = "P53", signal = "#RST" }
+trigger = { signal = "#RST", edge = "rise", before = 50e-6, after = 0.1e-3 }
+display = ["CLK", "#ADS", "#DS", "#DDIN", "ST3", "ST2", "ST1", "ST0", "#PFS", "RDY",
+        "#INT", "#RST", "AD0", "AD1", "AD2", "AD3"]
+parallel = [
+  { data = ["ST0", "ST1", "ST2", "ST3"], clock = "#ADS", edge = "rise" },
+  { data = ["AD0", "AD1", "AD2", "AD3"], clock = "#ADS", edge = "rise" },
+  { data = ["AD0", "AD1", "AD2", "AD3"], clock = "#DS", edge = "rise" },
+]
+
+# Six steps of mandelbrot, halted: the CPU waits in a fetch, RDY low,
+# between commands, so RDY's first rise starts the first step's restore.
+[ns32016-step]
+ 0 = { pin = "P10", signal = "AD0" }
+ 1 = { pin = "P11", signal = "AD1" }
+ 2 = { pin = "P12", signal = "AD2" }
+ 3 = { pin = "P13", signal = "AD3" }
+ 4 = { pin = "P34", signal = "ST0" }
+ 5 = { pin = "P35", signal = "ST1" }
+ 6 = { pin = "P36", signal = "ST2" }
+ 7 = { pin = "P37", signal = "ST3" }
+ 8 = { pin = "P40", signal = "#ADS" }
+ 9 = { pin = "P41", signal = "#DS" }
+10 = { pin = "P42", signal = "#DDIN" }
+11 = { pin = "P44", signal = "#PFS" }
+12 = { pin = "P46", signal = "CLK" }
+13 = { pin = "P50", signal = "#INT" }
+14 = { pin = "P52", signal = "RDY" }
+15 = { pin = "P53", signal = "#RST" }
+trigger = { signal = "RDY", edge = "rise", before = 50e-6, after = 1.4e-3 }
+display = ["CLK", "#ADS", "#DS", "#DDIN", "ST3", "ST2", "ST1", "ST0", "#PFS", "RDY",
+        "#INT", "#RST", "AD0", "AD1", "AD2", "AD3"]
+parallel = [
+  { data = ["ST0", "ST1", "ST2", "ST3"], clock = "#ADS", edge = "rise" },
+  { data = ["AD0", "AD1", "AD2", "AD3"], clock = "#ADS", edge = "rise" },
+  { data = ["AD0", "AD1", "AD2", "AD3"], clock = "#DS", edge = "rise" },
+]
+
+# One character into echoitr: its receive interrupt and every transmit
+# interrupt of the echo. The CPU idles in WAIT between them.
+[ns32016-echoitr]
+ 0 = { pin = "P10", signal = "AD0" }
+ 1 = { pin = "P11", signal = "AD1" }
+ 2 = { pin = "P12", signal = "AD2" }
+ 3 = { pin = "P13", signal = "AD3" }
+ 4 = { pin = "P34", signal = "ST0" }
+ 5 = { pin = "P35", signal = "ST1" }
+ 6 = { pin = "P36", signal = "ST2" }
+ 7 = { pin = "P37", signal = "ST3" }
+ 8 = { pin = "P40", signal = "#ADS" }
+ 9 = { pin = "P41", signal = "#DS" }
+10 = { pin = "P42", signal = "#DDIN" }
+11 = { pin = "P44", signal = "#PFS" }
+12 = { pin = "P46", signal = "CLK" }
+13 = { pin = "P50", signal = "#INT" }
+14 = { pin = "P52", signal = "RDY" }
+15 = { pin = "P53", signal = "#RST" }
+trigger = { signal = "#INT", edge = "fall", before = 50e-6, after = 7.35e-3 }
+display = ["CLK", "#ADS", "#DS", "#DDIN", "ST3", "ST2", "ST1", "ST0", "#PFS", "RDY",
+        "#INT", "#RST", "AD0", "AD1", "AD2", "AD3"]
+parallel = [
+  { data = ["ST0", "ST1", "ST2", "ST3"], clock = "#ADS", edge = "rise" },
+  { data = ["AD0", "AD1", "AD2", "AD3"], clock = "#ADS", edge = "rise" },
+  { data = ["AD0", "AD1", "AD2", "AD3"], clock = "#DS", edge = "rise" },
+]

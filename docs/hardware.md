@@ -159,6 +159,7 @@ These boards run from a timer:
 | H8/510, H8/536 | `P47`, EXTAL | `P52`, `#WAIT` | 18.75 MHz |
 | MC68008 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |
 | MC68000, MC68010 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |
+| NS32016 | `P46`, CLK | `P52`, RDY | 10 MHz |
 
 The P8080's two phases come from the two outputs of one FlexPWM submodule (board rev 3),
 and in a run its plain memory reads take no wait state. The Z180's internal
