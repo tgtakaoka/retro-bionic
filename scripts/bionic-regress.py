@@ -886,13 +886,13 @@ def case_gountil(board, n=3, regress=None):
         how['break_at'], addr, n, '; ' + ' '.join(notes) if notes else '')
 
 
-DISASM = re.compile(r'[0-9A-F]{3,8}: ([0-9A-F]{2,6} )+ +\S+')
+DISASM = re.compile(r'([0-9A-F]{3,8}): ([0-9A-F]{2,6} )+ +\S+')
 # The rest of a long instruction's bytes, on a line of their own.
 CONTINUED = re.compile(r'^[0-9A-F]{3,8}: ([0-9A-F]{2,6} ?)+\s*$')
 
 
-def insn_lines(txt):
-    """How many `addr: bytes mnemonic` lines a halt's dump holds, not
+def insn_run(txt):
+    """The `addr: bytes mnemonic` lines a halt's dump holds, not
     counting the register dump's own, the run of them it ends with: two
     for an 8086 WAIT and the ESC after it. The first can follow a
     sample's unfinished output line, which never holds `: `."""
@@ -900,7 +900,11 @@ def insn_lines(txt):
              and not l.startswith('Elapsed')]
     while lines and (DISASM.search(lines[-1]) or CONTINUED.match(lines[-1])):
         lines.pop()
-    return len([l for l in lines if DISASM.search(l)])
+    return [l for l in lines if DISASM.search(l)]
+
+
+def insn_lines(txt):
+    return len(insn_run(txt))
 
 
 def verbose_off(board):
@@ -931,14 +935,16 @@ def case_disasm(board, n=10, regress=None):
 
 
 def _backtrace_lines(board, cmd, cap):
-    """Runs `cmd` to its stop; the instruction lines its backtrace shows,
-    or None if it never stopped."""
+    """Runs `cmd` to its stop; how many instruction lines its backtrace
+    shows, None if it never stopped, and the last one's address."""
     state, raw, _ = board.go(cmd=cmd, cap=cap, out=None)
     if state != 'prompt':
         board.abort()
         board.send(wait=8.0, idle=1.0, delay=0.8)
-        return None
-    return insn_lines(raw.decode('ascii', 'replace').replace('\r', ''))
+        return None, None
+    shown = insn_run(raw.decode('ascii', 'replace').replace('\r', ''))
+    last = DISASM.search(shown[-1]).group(1) if shown else None
+    return len(shown), last
 
 
 def case_backtrace(board, n=None, regress=None):
@@ -948,6 +954,8 @@ def case_backtrace(board, n=None, regress=None):
     "label"`, as for [gountil], which `g<addr> 0`, `g<addr> count` and an
     Enter-only `g<addr>` run to: 0, `count` (default 3; a `backtrace=N`
     on the command line wins) and more than `count` instruction lines.
+    `last = "label"` is the instruction run just before `break_at`, which
+    the last line must show.
     `halting = "name"`, a sample that stops by itself, runs the same
     checks with `G`, its own table's `cap` (default 120 s) bounding each.
     """
@@ -963,21 +971,29 @@ def case_backtrace(board, n=None, regress=None):
     addr = label_address(path.rsplit('.', 1)[0] + '.lst', how['break_at'])
     if addr is None:
         return False, '%s not found in %s.lst' % (how['break_at'], how['program'])
+    last = None
+    if 'last' in how:
+        last = label_address(path.rsplit('.', 1)[0] + '.lst', how['last'])
+        if last is None:
+            return False, '%s not found in %s.lst' % (how['last'], how['program'])
     verbose_off(board)
     board.clear_breaks()
     notes = []
 
-    def check(prog, cmd, cap):
+    def check(prog, cmd, cap, last=None):
         got = {}
         for limit in (b' 0', b' %d' % n, b''):
             load(board, prog)
-            got[limit] = _backtrace_lines(board, cmd + limit + b'\r', cap)
+            got[limit], at = _backtrace_lines(board, cmd + limit + b'\r', cap)
+            if last and at and int(at, 16) != int(last, 16):
+                notes.append('%s%s: last is %s, not %s' % (
+                    cmd.decode(), limit.decode(), at, last))
         shown = '%s/%s/%s' % tuple(got.values())
         if got[b' 0'] != 0 or got[b' %d' % n] != n or (got[b''] or 0) <= n:
             notes.append('%s: %s' % (cmd.decode(), shown))
         return shown
 
-    shown = check(path, b'g' + addr.encode(), 30.0)
+    shown = check(path, b'g' + addr.encode(), 30.0, last)
     note = 'g %s (%s) 0/%d/all -> %s' % (how['break_at'], addr, n, shown)
     if how.get('halting'):
         prog = by_name.get(how['halting'])
