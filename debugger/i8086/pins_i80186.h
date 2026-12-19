@@ -34,18 +34,20 @@
 #endif
 
 #include "pins_i8086_base.h"
+#include "pwm_clock.h"
 
 namespace debugger {
 namespace i8086 {
 
-// The 80C186XL is static: the debugger toggles X1 itself, one edge at a
-// time, and a cycle lasts as long as it takes to serve.
+// X1 free-runs from FlexPWM3, and the debugger holds each bus cycle in
+// wait states with ARDY low.
 struct PinsI80186 final : PinsI8086Base {
     PinsI80186();
 
-    // The CPU waits unclocked.
+    // The clock runs on; ARDY holds the parked CPU.
     void idle() override {}
 #ifdef TUNE_CLOCK
+    uint32_t clockInput() const override { return _clockInput; }
     bool setClockInput(uint32_t hz) override;
 #endif
 
@@ -53,10 +55,20 @@ struct PinsI80186 final : PinsI8086Base {
     void negateInt(uint8_t name) override;
 
 private:
-    // CLKOUT periods clocked, each with its queue status sample.
-    uint32_t _clocks = 0;
-    // GPIO9 as read after the latest rising edge of CLKOUT.
-    uint32_t _p9;
+    PwmClock<PIN_X1> _clock;
+    // X1's rate.
+    uint32_t _clockInput;
+    // Cycles read ahead with interrupts masked, oldest first: the CPU runs
+    // Peripheral Control Block accesses through unheld, and the cycle
+    // after each.
+    struct Latch {
+        Signals signals;
+        uint32_t seen;  // when its status showed, in CPU cycles
+    };
+    static constexpr uint_fast8_t LATCHES = 8;
+    Latch _latches[LATCHES];
+    uint_fast8_t _latched = 0;
+    uint_fast8_t _taken = 0;
 
     void resetPins() override;
     Signals *prepareCycle() override;
@@ -64,9 +76,10 @@ private:
     void assertNmi() override;
     void negateNmi() override;
     void freezeQs() override;
-    uint32_t clockCycles() const override { return 1; }
-    void fall();
-    void rise();
+    uint32_t clockCycles() const override;
+    bool latchCycles();
+    bool latchCycle(Latch &l);
+    bool setRate(uint32_t hz);
     // Whether |s| accesses the Peripheral Control Block, which the CPU
     // serves itself.
     bool pcb(const Signals *s) const;

@@ -154,6 +154,7 @@ These boards run from a timer:
 | NSC800 | `P50`, XIN | `P52`, `#WAIT` | 8.33 MHz |
 | KL5C80A12 | `P47`, XIN | `P52`, ERDY | 18.75 MHz |
 | P8086, D8087 | `P47`, CLK | `P52`, READY | 5 MHz |
+| S80C186XL20 | `P47`, X1 | `P52`, ARDY | 12.5 MHz |
 | HD641016 | `P47`, EXTAL | `P54`, `#WAIT` | 10 MHz |
 | H8/510, H8/536 | `P47`, EXTAL | `P52`, `#WAIT` | 18.75 MHz |
 | MC68008 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |
@@ -161,7 +162,8 @@ These boards run from a timer:
 
 The P8080's two phases come from the two outputs of one FlexPWM submodule (board rev 3),
 and in a run its plain memory reads take no wait state. The Z180's internal
-I/O cycles ignore `#WAIT`, so the firmware leaves them unheld. The KL5C80A12 honours ERDY
+I/O cycles ignore `#WAIT`, so the firmware leaves them unheld, as it does the 80C186's
+Peripheral Control Block accesses, which ignore ARDY. The KL5C80A12 honours ERDY
 only in the wait states SCR1 inserts, so it keeps one for memory and two for I/O.
 
 The `K` command changes the rate at run time (see

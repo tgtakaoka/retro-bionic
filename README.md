@@ -103,7 +103,7 @@ All 64 targets, grouped by vendor and architecture:
 <tr><td rowspan="5">Intel</td><td>MCS-48</td><td>P8039 <em>MSM80C39</em></td></tr>
 <tr><td>MCS-51</td><td>P8051 <em>P80C51, P80C52</em></td></tr>
 <tr><td>MCS-80/85</td><td>P8080, P8085, <em>V30, V20</em> (8080 emulation)</td></tr>
-<tr><td>x86</td><td>P8086 <em>P8088, V30, V20</em>, D8087</td></tr>
+<tr><td>x86</td><td>P8086 <em>P8088, V30, V20</em>, S80C186, D8087</td></tr>
 <tr><td>MCS-96</td><td>P8095BH, N8097BH, S80C196KC, S80296SA</td></tr>
 <tr><td rowspan="4">Texas Instruments</td><td>TMS9900</td><td>TMS9900, TMS9980, TMS9981, TMS9995, TMS99105 <em>TMS99110</em></td></tr>
 <tr><td>TMS7000</td><td>TMS7000 <em>TMS7001, TMS7001NL4, TMS7002, TMS70C00, TMS70C02</em></td></tr>
