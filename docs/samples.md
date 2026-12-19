@@ -81,7 +81,8 @@ loads from the SD card. `samples/cdp1804a` builds them, and its `fmandel_mpm207f
 instructions (SCAL/SRET, RLDI, RLXA/RSXD, DBNZ) as `mpm207fp_1804a.hex`.
 The 8086's `fmandel_ffp` calls [`ffp.asm`](../samples/i8086/ffp.asm), our own fast single
 precision in the IEEE layout, truncating, with no NaN, infinity or denormals, behind a jump
-table at 3000H, the firmware its cast loads from the SD card.
+table at 3000H, the firmware its cast loads from the SD card; `samples/i80186` runs the same
+program and library on the 80C186XL.
 The Z8002 and Z8001's `fmandel_ffp` call [`ffp.inc`](../samples/z8002/ffp.inc), our own fast single
 precision floating point in the spirit of Motorola's MC68343 FFP: IEEE single layout, truncated
 results, no infinities or NaNs, and products from three 16-bit MULTs, two for a square.

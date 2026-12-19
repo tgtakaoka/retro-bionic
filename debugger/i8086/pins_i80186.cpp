@@ -12,68 +12,56 @@ namespace i8086 {
 
 // clang-format off
 /**
- * 80C186XL bus cycle in queue status mode (80C186XL datasheet, Figures 6
- * and 7), as the BionicS80C186 and BionicN80C186 boards run it.
+ * 80C186XL bus cycle in queue status mode (80C186XL datasheet, Figures 6,
+ * 7 and 13); docs/arch/i8086.md explains it. A T-state starts at CLKOUT's
+ * falling edge; ARDY, low, holds the cycle until the Teensy has served it.
  *
- * The CPU is static, and the Teensy is its clock: it toggles X1, and
- * CLKOUT, X1/2, follows one of X1's edges. T-states start at CLKOUT's
- * falling edge. #RD held low at reset selects queue status mode: ALE and
- * #WR carry QS0 and QS1, and the Teensy tells the cycles from #S2-#S0, as
- * the 8288 would. ARDY stays high: the Teensy stops the clock instead.
+ *         |  T4   |     T1      |     T2      |     Tw      |     T3      |     T4      |
+ *         \_______      \_______      \_______      \_______      \_______      \______
+ * CLKOUT          /       |      /       |      /       |      /       |      /       |
+ *         _______  ______________________________________________  _____________________
+ * #S2-#S0 _______><____________status________________________________>     passive
+ *                   __________                 _____________________________________
+ * AD      ---------X___addr___>---------------<__________read data__________________>---
+ *                                                     ___________________________
+ * ARDY    ___________________________________________/                           \_____
+ *                     ^              ^             ^                 ^           ^
+ *                   address      write data,     served          passive     read data
+ *                   read         or bus floated                  seen        released
  *
- *         |  T4   |     T1      |     T2      |   T3/Tw     |     T4      |
- *         \_______      \_______      \_______      \_______      \______
- * CLKOUT          /       |      /       |      /       |      /       |
- *         _______  ____________________________________  _______________
- * #S2-#S0 _______><____________status___________________>   passive
- *                   __________
- * AD      ---------X___addr___>--------------<_____read data______>------
- *                     ^              ^               ^         ^
- *                   address      write data,       passive   read data
- *                   read         or bus floated    seen      released
- *
- * After each rising edge the Teensy reads QS1:QS0 and #S2-#S0 in one read
- * of GPIO9: the queue status sample, once a CLKOUT period, and the status
- * of a cycle about to start (TCHQSV, TCHSV). The status goes passive at
- * the falling edge of T3, or of the last wait state (User's Manual 3.4.1),
- * so the next falling edge is T4's, where the CPU takes read data. Wait
- * states the chip selects insert need nothing more.
- *
- * Accesses to the Peripheral Control Block, at I/O FF00H, show on the bus
- * but the CPU serves them itself: the Teensy only watches. A16-A19 carry
- * no segment in T2 (S3-S5 are low).
+ * ATTENTION: a chip-select range set to ignore bus ready (R2) runs unheld
+ * too, and the debugger would lose it; no sample sets one.
  */
 // clang-format on
 
 namespace {
 
-// The 80C186XL20's timing (80C186XL datasheet); CLKOUT follows X1 by
-// TCICO, and a port read takes some 20ns more.
-constexpr auto x1_ns = 25;  // TCLCK, TCHCK 10ns, as X1 high at 20 MHz
-constexpr auto clkout_ns = 17;                    // TCICO
-constexpr auto read_ns = 20;                      // the port read
-constexpr auto status_ns = clkout_ns + 27 + read_ns;   // TCHQSV; TCHSV 25
-constexpr auto addr_ns = clkout_ns + 27 + read_ns;     // TCLAV
-constexpr auto data_ns = clkout_ns + 27 + read_ns;     // TCLDV; TCLAZ 20
-constexpr auto passive_ns = clkout_ns + 25 + read_ns;  // TCLSH
-constexpr auto hold_ns = clkout_ns + 3;                // TCLDX
+// The 80C186XL20's timing (80C186XL datasheet), from a CLKOUT edge as
+// read.
+constexpr auto x1_half_ns = 10;  // TCLCK, TCHCK
+constexpr auto addr_ns = 27 + 13;  // TCLAV
+constexpr auto data_ns = 27 + 13;  // TCLDV; TCLAZ 20
+constexpr auto hold_ns = 3 + 7;    // TCLDX
+// X1's rate at reset, slow and safe; then the run's, or K's. CLKOUT runs
+// at half. The part is static: any rate down to PwmClock's floor will do.
+constexpr uint32_t reset_hz = 4000000;
+constexpr uint32_t run_hz = 12500000;
+constexpr uint32_t x1_min_hz = 1000000;
 // CLKOUT periods with no bus cycle before the CPU counts as halted: far
 // longer than its longest instruction.
 constexpr uint32_t no_status_clocks = 4096;
 // The Peripheral Control Block, where reset leaves it.
 constexpr uint32_t PCB_BASE = 0xFF00;
 
+using Clock = PwmClock<PIN_X1>;
+
 const uint8_t PINS_LOW[] = {
-        PIN_X1,
         PIN_NMI,
         PIN_INT0,
+        PIN_ARDY,  // every cycle waits
         PIN_HOLD,
         PIN_RDQSMD,  // queue status mode
         PIN_RES,
-};
-
-const uint8_t PINS_HIGH[] = {
-        PIN_ARDY,  // no wait state of its own
 };
 
 const uint8_t PINS_INPUT[] = {
@@ -113,39 +101,63 @@ const uint8_t PINS_PULLUP[] = {
         PIN_S2,
 };
 
-// X1's level whose edge moves CLKOUT, found at reset, and its level now.
-uint8_t x1_edge = HIGH;
-uint8_t x1_level = LOW;
+// CPU cycles per CLKOUT period.
+uint32_t period_cycles;
+// The queue status sample timer, X1's PWM's neighbour: both count the bus
+// clock, so its phase to CLKOUT holds once found.
+auto &sample_sm = IMXRT_FLEXPWM3.SM[2];
+// Bus clocks from reading CLKOUT's edge to reading the timer's count.
+constexpr uint16_t sample_lag = 4;
+// K's X1 rate, over the run's until K 99.
+uint32_t override_hz;
 
-// One CLKOUT edge: X1 leaves, then takes, the level that moves it.
-inline void clkout_edge() {
-    digitalWriteFast(PIN_X1, !x1_edge);
-    delayNanoseconds(x1_ns);
-    digitalWriteFast(PIN_X1, x1_edge);
-    x1_level = x1_edge;
-}
-
-// Finds the X1 edge that moves CLKOUT, and leaves CLKOUT high.
-bool find_edge() {
-    for (auto i = 0; i < 4; ++i) {
-        const auto clkout = digitalReadFast(PIN_CLKOUT);
-        x1_level = !x1_level;
-        digitalWriteFast(PIN_X1, x1_level);
-        delayNanoseconds(x1_ns + clkout_ns);
-        if (digitalReadFast(PIN_CLKOUT) != clkout) {
-            x1_edge = x1_level;
-            if (clkout) {
-                clkout_edge();
-                delayNanoseconds(clkout_ns);
-            }
-            return true;
-        }
+// Waits for CLKOUT to read |level|, two periods at most.
+inline bool wait_clkout(uint8_t level) {
+    const auto start = ARM_DWT_CYCCNT;
+    while (digitalReadFast(PIN_CLKOUT) != level) {
+        if (ARM_DWT_CYCCNT - start >= 2 * period_cycles)
+            return false;
     }
-    return false;
+    return true;
 }
 
-void negate_reset() {
-    digitalWriteFast(PIN_RES, HIGH);
+inline void wait_fall() {
+    wait_clkout(HIGH);
+    wait_clkout(LOW);
+}
+
+// The cycle count CLKOUT's next rising edge was seen at.
+inline uint32_t wait_rise() {
+    wait_clkout(LOW);
+    wait_clkout(HIGH);
+    return ARM_DWT_CYCCNT;
+}
+
+bool clkout_toggles() {
+    return wait_clkout(LOW) && wait_clkout(HIGH) && wait_clkout(LOW);
+}
+
+// Runs the sample timer at CLKOUT's period, |x1| bus clocks twice, and
+// moves its compare to half a period after CLKOUT rises.
+void time_samples(uint16_t x1) {
+    const uint16_t period = 2 * x1;
+    auto &pwm = IMXRT_FLEXPWM3;
+    sample_sm.CTRL = FLEXPWM_SMCTRL_FULL | FLEXPWM_SMCTRL_LDMOD;
+    sample_sm.INIT = 0;
+    sample_sm.VAL1 = period - 1;
+    sample_sm.VAL2 = 0;
+    sample_sm.TCTRL = FLEXPWM_SMTCTRL_OUT_TRIG_EN(1 << 2);
+    pwm.MCTRL |= FLEXPWM_MCTRL_LDOK(1 << 2);
+    // Restart the count, which may be past the new period.
+    sample_sm.CTRL2 = FLEXPWM_SMCTRL2_FRCEN | FLEXPWM_SMCTRL2_FORCE;
+    sample_sm.CTRL2 = 0;
+    pwm.MCTRL |= FLEXPWM_MCTRL_RUN(1 << 2);
+    noInterrupts();
+    wait_rise();
+    const uint16_t rise = sample_sm.CNT;
+    interrupts();
+    sample_sm.VAL2 = (rise + period - sample_lag + period / 2) % period;
+    pwm.MCTRL |= FLEXPWM_MCTRL_LDOK(1 << 2);
 }
 
 // #S2-#S0 as a number, from GPIO9 as read.
@@ -153,8 +165,21 @@ inline uint8_t status_of(uint32_t p9) {
     return (busValue(CNTL, p9) >> 2) & 7;
 }
 
-inline bool passive(uint32_t p9) {
-    return status_of(p9) == Signals::STATUS_PASSIVE;
+inline uint8_t read_status() {
+    return status_of(PIN(CNTL));
+}
+
+bool wait_passive() {
+    const auto start = ARM_DWT_CYCCNT;
+    while (read_status() != Signals::STATUS_PASSIVE) {
+        if (ARM_DWT_CYCCNT - start >= no_status_clocks * period_cycles)
+            return false;
+    }
+    return true;
+}
+
+void negate_reset() {
+    digitalWriteFast(PIN_RES, HIGH);
 }
 
 // NMI takes a rising edge, latched; negate once its vector was read.
@@ -168,72 +193,82 @@ void negate_nmi() {
 
 }  // namespace
 
-PinsI80186::PinsI80186() : PinsI8086Base(false, QsTracker::N80C186) {
+PinsI80186::PinsI80186()
+    : PinsI8086Base(false, QsTracker::N80C186),
+      _clock(x1_half_ns, x1_min_hz),
+      _clockInput(reset_hz) {
     _mems = new MemsI8086(false);
     _devs = new DevsI8086(_mems);
     _regs = new RegsI8086(this);
 }
 
-#ifdef TUNE_CLOCK
-// K 91, 93 and 94 as on the P8086; there is no rate to set.
-bool PinsI80186::setClockInput(uint32_t hz) {
-    const auto n = hz / 1000;
-    if (n == 91) {  // DIAG: the ring raw, for a host replay
-        dumpQueue();
-    } else if (n == 93) {  // DIAG: the backtrace again, and its QS check
-        if (_qsMode == QS_RAW || !_qs.frozen() || !printExecuted(true))
-            printCycles();
-    } else if (n == 94) {  // DIAG: backtrace by QS pairs, QS0, or raw
-        _qsMode = _qsMode == QS_PAIR   ? QS_ZERO
-                  : _qsMode == QS_ZERO ? QS_RAW
-                                       : QS_PAIR;
-    } else {
+// X1 at |hz|, from its next period; false for a rate the CPU can't take.
+bool PinsI80186::setRate(uint32_t hz) {
+    const auto rate = _clock.setRate(hz);
+    if (rate == 0)
         return false;
+    _clockInput = rate;
+    delayMicroseconds(4);  // two periods at the slowest
+    // Not prescaled at x1_min_hz and above.
+    period_cycles =
+            2 * uint32_t(Clock::period()) * (F_CPU_ACTUAL / F_BUS_ACTUAL);
+    time_samples(Clock::period());
+    return true;
+}
+
+#ifdef TUNE_CLOCK
+// K 91, 93 and 94 as on the P8086, K 99 back to the run's rate; any other
+// value is X1's rate.
+bool PinsI80186::setClockInput(uint32_t hz) {
+    if (hz < 100000) {
+        const auto n = hz / 1000;
+        if (n == 91) {  // DIAG: the ring raw, for a host replay
+            dumpQueue();
+        } else if (n == 93) {  // DIAG: the backtrace again, and its QS check
+            if (_qsMode == QS_RAW || !_qs.frozen() || !printExecuted(true))
+                printCycles();
+        } else if (n == 94) {  // DIAG: backtrace by QS pairs, QS0, or raw
+            _qsMode = _qsMode == QS_PAIR   ? QS_ZERO
+                      : _qsMode == QS_ZERO ? QS_RAW
+                                           : QS_PAIR;
+        } else if (n == 99) {
+            override_hz = 0;
+            return setRate(run_hz);
+        } else {
+            return false;
+        }
+        return true;
     }
+    if (!setRate(hz))
+        return false;
+    override_hz = hz;
     return true;
 }
 #endif
-
-// CLKOUT falls: a T-state starts.
-void PinsI80186::fall() {
-    clkout_edge();
-}
-
-// CLKOUT rises; then the queue status and the status are read, and the
-// sample goes to the ring.
-void PinsI80186::rise() {
-    delayNanoseconds(x1_ns);
-    clkout_edge();
-    delayNanoseconds(status_ns);
-    _p9 = PIN(CNTL);
-    ++_clocks;
-    _qs.push(busValue(CNTL, _p9) & 3);
-}
 
 // Reset starts at FFFF0H; the CPU waits in that fetch, the registers are
 // read there.
 void PinsI80186::resetPins() {
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
-    pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
     pinsMode(PINS_PULLUP, sizeof(PINS_PULLUP), INPUT_PULLUP);
     // #TEST low keeps Compatible Mode, and WAIT falls through.
     pinMode(PIN_TEST, OUTPUT);
     digitalWriteFast(PIN_TEST, LOW);
-    x1_level = LOW;
+    // #RES is low: a glitch on X1 is harmless.
+    _clock.begin(reset_hz);
+    _clock.start();
+    setRate(reset_hz);
     _qs.begin();
-
-    // #RES low 4 clocks at least.
-    for (auto i = 0; i < 16; ++i) {
-        fall();
-        rise();
-    }
-    if (!find_edge())
+    if (!clkout_toggles())
         cli.println("?CLKOUT");
+    // #RES low 4 clocks at least.
+    delayNanoseconds(16 * 2 * (1000000000 / reset_hz));
     Cycles::reset();
+    _latched = _taken = 0;
     negate_reset();
-    _p9 = PIN(CNTL);
-    parkAtReset(prepareCycle());
+    if (parkAtReset(prepareCycle()))
+        setRate(override_hz ? override_hz : run_hz);
 }
 
 bool PinsI80186::pcb(const Signals *s) const {
@@ -241,73 +276,108 @@ bool PinsI80186::pcb(const Signals *s) const {
            (s->addr & 0xFF00) == PCB_BASE;
 }
 
-// Clocks on to the next bus cycle and stops in its T2, its address and
-// status read, and a write's data valid. Null when the CPU shows none:
-// halted.
+// The next bus cycle, held in wait states, its address and status read,
+// and a write's data. Null when the CPU shows none: halted.
 Signals *PinsI80186::prepareCycle() {
-    for (uint32_t n = 0; passive(_p9); ++n) {
-        if (n >= no_status_clocks)
+    if (_taken == _latched) {
+        _latched = _taken = 0;
+        noInterrupts();
+        latchCycles();
+        interrupts();
+        if (_latched == 0)
             return nullptr;
-        fall();
-        rise();
     }
-    // T4 or an idle state, the status showing; on to T1's address.
-    const auto seen = _clocks;
-    const auto status = status_of(_p9);
-    fall();
+    const auto &l = _latches[_taken++];
+    auto s = Signals::put();
+    *s = l.signals;
+    _seenAt[s->pos()] = l.seen;
+    return s;
+}
+
+// Reads cycles ahead, interrupts masked: the next one, and the one after
+// each the CPU serves itself. False when the CPU shows none.
+bool PinsI80186::latchCycles() {
+    while (_latched < LATCHES) {
+        auto &l = _latches[_latched];
+        if (!latchCycle(l))
+            break;
+        ++_latched;
+        if (!pcb(&l.signals))
+            break;
+        // On to its T4, which the CPU ends by itself.
+        if (wait_passive())
+            wait_fall();
+    }
+    return _latched != 0;
+}
+
+// Waits for a cycle's status and reads it into |l| up to T2, its address
+// and a write's data. False when the CPU shows none.
+bool PinsI80186::latchCycle(Latch &l) {
+    const auto start = ARM_DWT_CYCCNT;
+    while (read_status() == Signals::STATUS_PASSIVE) {
+        if (ARM_DWT_CYCCNT - start >= no_status_clocks * period_cycles)
+            return false;
+    }
+    l.seen = ARM_DWT_CYCCNT;
+    // T4 or an idle state, past its rising edge; on to T1's address. With
+    // CLKOUT low already, T1 has begun.
+    if (digitalReadFast(PIN_CLKOUT) == HIGH)
+        wait_clkout(LOW);
     delayNanoseconds(addr_ns);
-    // One read of each port: the address and #BHE.
+    // One read of each port: the address, #BHE and the status.
     const uint32_t p6 = PIN(AD);
     const uint32_t p7 = PIN(AH);
-    auto s = Signals::put();
-    s->setAddr(false, busValue(AH, p7) | busValue(AD, p6),
+    const uint32_t p9 = PIN(CNTL);
+    auto &s = l.signals;
+    s.setAddr(false, busValue(AH, p7) | busValue(AD, p6),
             ((p7 >> BHE_BIT) & 1) == 0);
-    s->setStatus(status);
-    s->clear();  // neither injected nor captured yet
-    _seenAt[s->pos()] = seen;
+    const auto status = status_of(p9);
+    s.setStatus(status);
+    s.clear();  // neither injected nor captured yet
     // No segment in S3-S6: a fetch, and a read of the debugger's vectors,
     // go through CS.
     const auto cs = status == Signals::STATUS_CODE ||
                     (status == Signals::STATUS_READ &&
-                            InstI8086::vector(s->addr));
-    s->setSegment(cs ? SEG_CS : SEG_DS);
+                            InstI8086::vector(s.addr));
+    s.setSegment(cs ? SEG_CS : SEG_DS);
     // T2: a write's data shows, or the CPU lets the bus go for a read's.
-    rise();
-    fall();
+    wait_fall();
     delayNanoseconds(data_ns);
-    return s;
+    if (s.write())
+        s.getData();
+    return true;
 }
 
 Signals *PinsI80186::completeCycle(Signals *s) {
-    const auto own = pcb(s);
-    const auto drive = (s->read() || s->intAck()) && !own;
+    // The CPU ended it already.
+    if (pcb(s)) {
+        Cycles::next();
+        return s;
+    }
+    const auto drive = s->read() || s->intAck();
     if (drive) {
         if (s->readMemory())
             retrieveData(s);
         s->outData();
-    } else if (s->write()) {
-        s->getData();
-        if (!own && s->writeMemory())
-            storeData(s);
+    } else if (s->write() && s->writeMemory()) {
+        storeData(s);
     }
-    // On to T3, or the last wait state: the status goes passive at its
-    // falling edge.
-    for (uint32_t n = 0; n < no_status_clocks; ++n) {
-        rise();
-        fall();
-        delayNanoseconds(passive_ns);
-        if (passive(PIN(CNTL)))
-            break;
-    }
-    // T4: the CPU takes read data at its falling edge.
-    rise();
-    fall();
+    // Masked: the read data must stay through T4's falling edge, and the
+    // next cycle's T1 follows within a clock.
+    noInterrupts();
+    digitalWriteFast(PIN_ARDY, HIGH);
+    if (wait_passive())
+        wait_fall();
     delayNanoseconds(hold_ns);
     if (drive)
         s->inputMode();
-    // The next cycle's status may show after T4's rising edge.
-    rise();
+    digitalWriteFast(PIN_ARDY, LOW);
+    // The next address shows for only two clocks from here; the ring can wait.
+    _latched = _taken = 0;
+    latchCycles();
     Cycles::next();
+    interrupts();
     return s;
 }
 
@@ -328,9 +398,22 @@ bool PinsI80186::parkAtReset(Signals *s) {
     return true;
 }
 
-// The clock stops with the CPU: the latest sample is the latest clock's.
+// Stops the ring a quarter period after a rising edge of CLKOUT: the
+// sample of the period before has landed, this period's waits for the
+// falling edge. A sample counts from half a period after its rising edge,
+// so a cycle whose status showed after that edge sorts before it.
 void PinsI80186::freezeQs() {
-    _qs.freeze(_clocks);
+    const auto half = period_cycles / 2;
+    noInterrupts();
+    const auto rise = wait_rise();
+    while (ARM_DWT_CYCCNT - rise < half / 2)
+        ;
+    _qs.freeze(rise - half);
+    interrupts();
+}
+
+uint32_t PinsI80186::clockCycles() const {
+    return period_cycles;
 }
 
 void PinsI80186::assertNmi() {
