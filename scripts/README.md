@@ -1,78 +1,72 @@
 # scripts
 
-Tools that run on your PC, to control the boards, test them, record sessions and build disks.
-The comment at the top of each script is its full usage. A **bench** is a base board connected
-by USB; with several, a script works on the one you locked, so that two programs don't drive
-the same board.
+Tools that run on your PC to control the boards, test them, record demos and build disks.
+The comment at the top of each script gives its full usage.
+
+A **bench** is a base board connected by USB. With several benches, a script works on the one
+you locked, so two programs never drive the same board.
 
 ## Bench
 
 | Script | What it does |
 |---|---|
-| `bionic-bench.py` | Names each bench (`bench1`, `bench2`, ... by Teensy serial), watches power, flashes and the target seated, and locks a bench or a logic analyzer for one user at a time, with a queue (`lock`, `reserve`, `unlock`, `status`, `env`, `wait`, `watch`, `peek`, `regress`, `rename`, `add`, `set`, `daemon`). |
-| `bionic_benches.py` | The library every bench tool imports: finds each Teensy's serial ports (`/dev/serial/by-id` on Linux, `ioreg` on macOS), picks the bench a tool drives (`BIONIC_BENCH`, the one you locked, or the only one on USB), and keeps the names, locks and firmware records. |
-| `bionic-control.py` | Drives one bench: `flash`, `reset`, `send`, `upload`, `run`, `abort`, `probe`, `recover`, and `sd put|sync|get|rm` for files on the SD card (YMODEM through lrzsz). Talks to the bench you locked; the other bench tools build on it. |
-| `sample-sd.py` | Puts a sample directory's OS files (`make <os>-dsk` in `samples/<dir>`) on the card of the bench you locked, over USB, as the board-build tools do (a card mounted on the host takes them by `make -C samples sync-sd`), after `probe` finds one of the CPUs named at its prompt: unmounts every disk, then `sd sync` per file into `<dir>/`; a `--keep` file, a user disk, only onto a card without one. |
-| `bionic-regress.py` | Runs a target's regression suite from `samples/<dir>/bench/regress.toml`: reset, step, samples, haltgo, breakpoint, gountil, disasm, backtrace. |
-| `bionic-net.py` | Joins the boards' network lines, the Teensy's third USB serial, to the network and to each other through libslirp: SLIP, the guest's own IP, or with `--drivewire` DriveWire to NitrOS-9; `--ping` and `--traceroute` probe a guest. |
-| `bionic_ip.py` | An IP host in Python for a board with no IP of its own: ICMP echo, UDP, TCP and a DNS client. |
-| `bionic_drivewire.py` | A DriveWire server for NitrOS-9's virtual channels, `/N1` and on, over `bionic_ip.py`'s host. |
-| `record-scenario.py` | Plays a `.scenario` console demo live, or records it as an asciinema cast with `--save`. |
-| `telnet-chat.py` | Logs a scenario's host telnet into a board's guest, sending each line only after its prompt (`login:`, `# `). |
-| `record-build-cast.py` | Records a build run from the host shell as an asciinema cast, retimed, and reports any absolute host path it shows. |
-| `mandelbrot-timing.py` | Times the mandelbrot frames in recorded casts, as `docs/mandelbrot.md` rows. |
-| `retime-cast.py` | Moves a cast's first output to 0.5 s and holds its last screen 3 s, in place; `record-scenario.py --save` runs it on each recording. |
-| `cut-cast.py` | Writes a copy of a cast with each long silence (a boot, a compile) cut to 1.5 s and a `# [38 s cut: ...]` comment line where it was; `--list` shows the silences to write notes for. |
-| `record-cycles.py` | Records bus cycles per instruction pattern on the profile image and checks them against the debugger's cycle tables. |
-| `record-rings.py` | Records the bus cycles leading to breakpoints, as fixtures for the matcher's host tests. |
-| `script_loader.py` | Loads a script whose file name is no module name, such as `bionic-control.py`, for the tools built on it. |
+| `bionic-bench.py` | Names the benches, shows their state and locks a bench or a logic analyzer for one user at a time. |
+| `bionic_benches.py` | The library the bench tools share: finds each Teensy's serial ports and picks the bench to drive. |
+| `bionic-control.py` | Drives one bench: flash, reset, upload and run a program, and copy files to and from the SD card. |
+| `sample-sd.py` | Copies a sample's OS disk files to the SD card of the bench you locked. |
+| `bionic-regress.py` | Runs a target's regression tests from `samples/<dir>/bench/regress.toml`. |
+| `bionic-net.py` | Connects a board's network line to the PC's network and to the other boards (SLIP, IP or DriveWire). |
+| `bionic_ip.py` | An IP host for a board that has no IP stack of its own. |
+| `bionic_drivewire.py` | A DriveWire server for NitrOS-9's network channels. |
+| `record-scenario.py` | Plays a `.scenario` console demo, or records it as an asciinema cast. |
+| `telnet-chat.py` | Logs in to a board's OS over telnet for a scenario. |
+| `record-build-cast.py` | Records a build in the host shell as an asciinema cast. |
+| `mandelbrot-timing.py` | Times the mandelbrot frames in a cast, as `docs/mandelbrot.md` rows. |
+| `retime-cast.py` | Trims the start and end of a cast. |
+| `cut-cast.py` | Shortens a cast's long silences, such as a boot, and marks each cut. |
+| `record-cycles.py` | Records bus cycles per instruction and checks them against the debugger's cycle tables. |
+| `record-rings.py` | Records the bus cycles before breakpoints, as test data for the host tests. |
+| `script_loader.py` | Lets one script import another whose name has a hyphen. |
 
 To flash and test a board:
 
 ```sh
-scripts/bionic-bench.py reserve bench2   # or lock; returns once it is yours
-scripts/bionic-control.py flash          # programs bench2's Teensy only
-scripts/bionic-bench.py regress bench2   # every test for the chip seated
-scripts/bionic-regress.py samples/mc68hc12/bench/regress.toml reset samples
+scripts/bionic-bench.py reserve bench2   # wait until bench2 is yours
+scripts/bionic-control.py flash          # program bench2's Teensy
+scripts/bionic-bench.py regress bench2   # run every test for the chip seated
 scripts/bionic-bench.py unlock bench2
 ```
 
-`scripts/bionic-bench.py peek bench2` shows what the board prints while another program drives
-it, and `watch` prints changes such as power, flashing and locks.
+`bionic-bench.py peek bench2` shows what a board prints while another program drives it.
 
-To record a session as a cast, then make a shorter copy to share:
+To record a demo and make a shorter copy to share:
 
 ```sh
 scripts/record-scenario.py samples/dcj11/bsd211.scenario --save samples/dcj11/bsd211.cast
-scripts/mandelbrot-timing.py samples/dcj11/bsd211.cast    # docs/mandelbrot.md rows
 scripts/cut-cast.py samples/dcj11/bsd211.cast --list
 scripts/cut-cast.py samples/dcj11/bsd211.cast bsd211_cut.cast \
     --note "20.3=the bootstrap loads /unix from the disk"
 ```
 
-A cast may be committed cut, as `samples/dcj11/bsd211.cast` is: the cuts
-shorten only silences, never a frame's drawing, so `mandelbrot-timing.py`
-reads the same rows from it.
-
 ## Logic analyzer
 
 | Script | What it does |
 |---|---|
-| `logic-analyzer.py` | The analyzer interface; exports the newest capture as a CSV labeled from `samples/<target>/bench/channels.toml`. Captures on the analyzer you locked, at the fastest sample rates Logic 2 allows for the channels: analog first when some are analog. A channel whose entry has `analog = [high, low]` is sampled analog, its row spanning those volts, and digital as well with `digital = true`. |
-| `saleae-logic-pro.py` | Dumps a Logic 2 preset's channel names, or a saved capture's names, trigger and Simple Parallel decoders, as a `channels.toml` table; names a saved capture from one; arms a table's capture and saves it named and decoded. |
-| `capture-waves.py` | Captures one wave of a `channels.toml` table while driving the board (reset, steps, a fed echo sample or a run), saves it named and decoded, and prints where the bus activity runs against the window; `--probe` widens the window to size it. |
-| `channels-map.py` | Prints a `channels.toml` table's leads and trigger as a Markdown table, or with a second table, only the leads to move from it. |
+| `logic-analyzer.py` | Captures on the analyzer you locked and exports the capture as a CSV with the signal names from `samples/<target>/bench/channels.toml`. |
+| `saleae-logic-pro.py` | Turns a Logic 2 preset or saved capture into a `channels.toml` table, and captures and saves from one. |
+| `capture-waves.py` | Captures a wave while driving the board, and saves it named and decoded. |
+| `channels-map.py` | Prints a `channels.toml` table's leads as a Markdown table, or the leads to move between two tables. |
 
 ## Build and boards
 
 | Script | What it does |
 |---|---|
 | `asm-includes.py` | Lists the files an assembler source includes, for `samples/deps.mk`. |
-| `msdos-disk.py` | Builds the FAT12 floppy and 32 MB hard disk images MS-DOS boots from on the sector disk, and lists, extracts and adds their files. |
-| `e8087-fixup.py` | Makes an assembled 8087 program call Intel's 8087 emulator E8087, as LINK86 does with E8087.LIB. |
-| `omf-link.py` | Links Microsoft's SYSINIT.OBJ and SYSIMES.OBJ after the flat IO.SYS BIOS, and prints their symbols as EQUs. |
-| `cpm-disk.py` | Builds the 8" CP/M 2.2 disk images the debugger's sector disk mounts from the SD card, lists, extracts, adds and erases their files, and turns CP/M-86's CPM.SYS into HEX. |
-| `route-length.py` | Compares routed track lengths in a KiCad board with straight-line pad distances. |
-| `kicad/` | Draws a new board's first schematic, PCB, `<chip>_bionic.toml` and a QFP CPU's STEP model, square or rectangular, marked as in a photo of the chip; see [kicad/README.md](kicad/README.md). |
-| `setup_compiledb.py` | PlatformIO extra script that refreshes `compile_commands.json` for clangd. |
-| `teensy41.ld`, `teensy41_layout.py` | The linker script and its PlatformIO extra script: libasm and the SD card's libraries in flash, and with `ITCM_OVERLAY` each target directory's code in an ITCM overlay. |
+| `cpm-disk.py` | Builds CP/M 2.2 disk images for the SD card, and lists, extracts, adds and erases their files. |
+| `msdos-disk.py` | Builds MS-DOS floppy and hard disk images, and lists, extracts and adds their files. |
+| `e8087-fixup.py` | Makes an 8087 program use Intel's E8087 emulator. |
+| `omf-link.py` | Links MS-DOS's SYSINIT after the IO.SYS BIOS. |
+| `route-length.py` | Compares a KiCad board's track lengths with the straight-line pad distances. |
+| `kicad/` | Tools to draft and finish a new board; see [kicad/README.md](kicad/README.md). |
+| `setup_compiledb.py` | Refreshes `compile_commands.json` for clangd. |
+| `teensy41.ld`, `teensy41_layout.py` | The Teensy 4.1 linker script and the PlatformIO script that sets its memory layout. |
