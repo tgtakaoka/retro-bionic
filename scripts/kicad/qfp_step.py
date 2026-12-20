@@ -7,7 +7,7 @@ marking lines and mold marks from a photo of the part.
 import math
 
 from build123d import (Align, Axis, Box, Circle, Color, Compound, Cylinder, FontStyle, Plane, Polygon, Pos, Rectangle,
-                       Rot, Text, chamfer, export_step, extrude)
+                       Rot, Text, chamfer, export_step, extrude, scale)
 
 PIN1_DEPTH = 0.3    # the pin 1 dimple's depth
 BEND = 0.2          # a lead's bend radius, at its centre line
@@ -35,8 +35,8 @@ def pair(value):
 
 
 def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, standoff, thick,
-        lines=(), logo=None, pin1=None, marks=(), dots=(), rects=(), polys=(), circled=(), font=None,
-        index=None, bumpers=None, mark_rot=-90, bevel=None, empty=()):
+        lines=(), logo=None, pin1=None, marks=(), dots=(), rects=(), polys=(), circled=(), font=None, condense=None,
+        index=None, corners=None, bumpers=None, mark_rot=-90, bevel=None, empty=()):
     """body, span (lead tip to tip) and per_side (leads on each side) are one value for a square
     package, or (x, y) in the footprint's frame for a rectangular one: per_side[0] leads on each
     X side, the side pin 1 starts.
@@ -50,7 +50,9 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
     height)] printed rectangles, centred; polys: [[(u, v), ...]] printed polygons; circled: [(letter,
     u, v, ring radius)], e.g. (M) and (C)
     font: a font file for the text, else build123d's own
+    condense: narrow the glyphs of a line spread over a width to at most this share of their cell
     index: the pin 1 corner's 45 degree cut, its legs this long, through the body's full height
+    corners: the same cut at all four corners, its legs this long
     bumpers: (width, outer, cut) or (width, outer, cut, floor) corner bumpers of a bumpered PQFP:
     arms width wide running diagonally out of the body corners to outer mm off the centre on
     both axes, their tips cut cut mm in from the corner, from floor mm above the seating plane
@@ -89,6 +91,11 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
     if index:
         # pin 1 is the top lead of the -X side
         b = b - Pos(-body_x / 2, body_y / 2, 0) * Rot(0, 0, 45) * Box(index * 2 ** 0.5, index * 2 ** 0.5, 10)
+    if corners:
+        for sx in (-1, 1):
+            for sy in (-1, 1):
+                b = b - Pos(sx * body_x / 2, sy * body_y / 2, 0) * Rot(0, 0, 45) * \
+                    Box(corners * 2 ** 0.5, corners * 2 ** 0.5, 10)
     for u, v, r, depth in ([pin1 + (PIN1_DEPTH,)] if pin1 else []) + list(marks):
         b = b - Rot(0, 0, mark_rot) * (Pos(u, v, top - depth) *
                                       Cylinder(r, depth + 0.05, align=(Align.CENTER, Align.CENTER, Align.MIN)))
@@ -130,7 +137,13 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
         if left:
             u, width = left
             cell = width / len(t)
-            ink_parts += [ink(text(ch, size), u + (i + 0.5) * cell, v) for i, ch in enumerate(t) if ch != ' ']
+            for i, ch in enumerate(t):
+                if ch == ' ':
+                    continue
+                glyph = text(ch, size)
+                if condense and glyph.bounding_box().size.X > condense * cell:
+                    glyph = scale(glyph, (condense * cell / glyph.bounding_box().size.X, 1, 1))
+                ink_parts.append(ink(glyph, u + (i + 0.5) * cell, v))
         else:
             ink_parts.append(ink(text(t, size), 0, v))
     if logo and logo[0] == 'freescale':
