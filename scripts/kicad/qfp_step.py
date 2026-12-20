@@ -36,7 +36,7 @@ def pair(value):
 
 def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, standoff, thick,
         lines=(), logo=None, pin1=None, marks=(), dots=(), rects=(), polys=(), circled=(), font=None,
-        index=None, bumpers=None, mark_rot=-90, bevel=None, empty=()):
+        index=None, bumpers=None, mark_rot=-90, bevel=None, empty=(), sideways=()):
     """body, span (lead tip to tip) and per_side (leads on each side) are one value for a square
     package, or (x, y) in the footprint's frame for a rectangular one: per_side[0] leads on each
     X side, the side pin 1 starts.
@@ -44,7 +44,7 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
     lines: [(text, v, font_size)] centred, or [(text, v, font_size, u, width)] from u at the
     left, its glyphs spread evenly over width
     logo: (letter, v) or (letter, v, ring radius) in a ring, ('freescale', v, width) for its tiles, or
-    ('motorola', u, v, ring radius) for its batwing
+    ('motorola', u, v, ring radius) for its batwing, or ('infineon', u, v, width)
     pin1: (u, v, radius) the pin 1 dimple, PIN1_DEPTH deep; marks: [(u, v, radius, depth)] other round
     dimples, e.g. ejector pin marks; dots: [(u, v, radius)] printed dots; rects: [(u, v, width,
     height)] printed rectangles, centred; polys: [[(u, v), ...]] printed polygons; circled: [(letter,
@@ -59,7 +59,9 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
     bevel: (side, size) a 45 degree bevel along the body's top edge on side '-x', '+x', '-y' or '+y'
     (pin 1 is the top lead of the -X side), its legs size long, e.g. Intel's pin 1 side
     empty: [(side, i)] lead slots left out, side 0-3 for -X, -Y, +X, +Y and i the slot's place on
-    that side in pin order, e.g. NEC's QFP-94: the two slots at the pin 1 corner"""
+    that side in pin order, e.g. NEC's QFP-94: the two slots at the pin 1 corner
+    sideways: [(text, u, v, font_size, length)] text read upward, centred on (u, v), its glyphs spread
+    evenly over length"""
     body_x, body_y = pair(body)
     span_x, span_y = pair(span)
     count_x, count_y = pair(per_side)
@@ -152,11 +154,26 @@ def qfp(out, label, body, span, pitch, per_side, lead_width, lead_thick, foot, s
         wing = outer + [notch] + mirror + [vee] + inner[::-1]
         ink_parts += [ink(Circle(r) - Circle(r * 0.87), u, v),
                       ink(Polygon(*[(x * r, y * r) for x, y in reversed(wing)], align=None), u, v)]
+    elif logo and logo[0] == 'infineon':
+        # Infineon's i, its dot and the open swoosh around it, traced from a photo
+        _, u, v, width = logo
+        r = width / 2
+        stem = [(-0.20, 0.21), (-0.03, -0.65), (0.41, -0.64), (0.24, 0.26)]
+        swoosh = [(-0.54, 0.51), (-0.83, 0.29), (-1.0, -0.08), (-0.93, -0.36), (-0.66, -0.68), (-0.22, -0.88),
+                  (0.32, -0.93), (0.72, -0.93), (0.93, -0.82), (1.0, -0.64), (0.69, 0.85), (0.24, 0.80),
+                  (0.29, 0.61), (0.49, 0.62), (0.74, -0.55), (0.69, -0.68), (0.53, -0.74), (0.11, -0.71),
+                  (-0.29, -0.60), (-0.59, -0.39), (-0.73, -0.14), (-0.66, 0.12), (-0.49, 0.32)]
+        ink_parts += [ink(Circle(0.26 * r), u - 0.11 * r, v + 0.67 * r)]
+        ink_parts += [ink(Polygon(*[(x * r, y * r) for x, y in p], align=None), u, v) for p in (stem, swoosh)]
     elif logo:
         ch, v, r = (tuple(logo) + (0.9,))[:3]
         ink_parts += ringed(ch, 0, v, r)
     for ch, u, v, r in circled:
         ink_parts += ringed(ch, u, v, r)
+    for t, u, v, size, length in sideways:
+        cell = length / len(t)
+        ink_parts += [ink(Rot(0, 0, 90) * text(ch, size), u, v - length / 2 + (i + 0.5) * cell)
+                      for i, ch in enumerate(t) if ch != ' ']
     ink_parts += [ink(Circle(r), u, v) for u, v, r in dots]
     ink_parts += [ink(Rectangle(w, h), u, v) for u, v, w, h in rects]
     for pts in polys:
