@@ -130,7 +130,7 @@ void RegsNs32016::print() const {
             line.hex32(3 + 12 * i, _r[4 * l + i]);
         cli.println(line);
     }
-    if (_pins->fpu()) {
+    if (_fpuOn) {
         for (auto l = 0; l < 2; ++l) {
             auto line = _buffer3;
             line.set(l == 0 ? line5 : line6);
@@ -213,13 +213,21 @@ void RegsNs32016::save() {
         for (uint_fast8_t n = 0; n < 8; ++n)
             seq.storeF(n);
     }
+    // With the FPU off SFSR traps: every descriptor reads as module 0, whose
+    // program base makes the closing branch the handler.
+    const auto handler = _parkedAt + seq.len;
+    const PinsNs32016::Keyed keys[] = {
+            {8, uint16_t(handler)},
+            {10, uint16_t(handler >> 16)},
+    };
     seq.branch(_parkedAt, _parkedAt);
     uint8_t buf[96];
     auto org = _parkedAt;
-    const auto cap =
-            _pins->captureWrites(seq.buf, seq.len, buf, sizeof(buf), org, org);
-    const uint_fast8_t want = 48 + (_frame ? 0 : 8) + (_pins->fpu() ? 36 : 0);
-    if (cap < want) {
+    const auto cap = _pins->captureWrites(
+            seq.buf, seq.len, buf, sizeof(buf), org, org, keys, 2);
+    const uint_fast8_t cpu = 48 + (_frame ? 0 : 8);
+    _fpuOn = _pins->fpu() && cap != cpu + InstNs32016::FRAME_BYTES;
+    if (cap < cpu + (_fpuOn ? 36 : 0)) {
         cli.println("?save: short");
         return;
     }
@@ -242,7 +250,7 @@ void RegsNs32016::save() {
         _mod = p[6] | (p[7] << 8);
         p += 8;
     }
-    if (_pins->fpu()) {
+    if (_fpuOn) {
         _fsr = le32(p);
         p += 4;
         for (auto &f : _f) {
@@ -279,7 +287,7 @@ void RegsNs32016::restore(bool trace) {
     key(frame + 6, psr);
     key(_mod, _sb);
     key(_mod + 2, _sb >> 16);
-    if (_pins->fpu()) {
+    if (_fpuOn) {
         seq.bytes({0x3E, 0x0F, 0xA0});  // LFSR #fsr
         seq.be32(_fsr);
         for (uint_fast8_t n = 0; n < 8; ++n) {
@@ -301,7 +309,7 @@ void RegsNs32016::restore(bool trace) {
 
 void RegsNs32016::helpRegisters() const {
     cli.print("?Reg: PC PSR MOD SB FP SP0 SP1 INTBASE R0-R7");
-    if (_pins->fpu())
+    if (_fpuOn)
         cli.print(" F0-F7 FSR");
     cli.println();
 }
@@ -347,7 +355,7 @@ const Regs::RegList *RegsNs32016::listRegisters(uint_fast8_t n) const {
             {REGS16, 2, 15, UINT16_MAX},
             {REGSF, 9, 17, UINT32_MAX},
     };
-    const uint_fast8_t num = _pins->fpu() ? 4 : 3;
+    const uint_fast8_t num = _fpuOn ? 4 : 3;
     return n < num ? &REG_LIST[n] : nullptr;
 }
 

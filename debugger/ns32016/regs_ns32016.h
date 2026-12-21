@@ -59,6 +59,8 @@ private:
     uint32_t _intbase;
     uint32_t _f[8];
     uint32_t _fsr;
+    // CFG's F as the last save found it; clear, FPU instructions trap.
+    bool _fpuOn = false;
     // Where the CPU waits: the trap handler, or the program's PC.
     uint32_t _parkedAt;
     // Parked in a trap: the frame lies below SP0, and SB is the module's.
