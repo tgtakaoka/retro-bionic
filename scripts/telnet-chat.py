@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Drive a telnet session by prompts, like chat(8): wait for each EXPECT
-in what the far end prints, then send its SEND as a line.
+on the last line the far end prints, then send its SEND as a line.
 
     scripts/telnet-chat.py [--tty] HOST PORT [EXPECT SEND]...
 
@@ -23,7 +23,7 @@ import termios
 import time
 
 TIMEOUT = 120.0
-SETTLE = 1.0   # a pause after each prompt, as a person would leave
+SETTLE = 1.0   # the silence that ends a prompt, as a person would leave
 
 
 def terminal():
@@ -75,14 +75,15 @@ def main():
 
     for expect, send in zip(chat[::2], chat[1::2]):
         deadline = time.monotonic() + TIMEOUT
-        while expect.encode() not in seen:
-            if not read(deadline):
+        while True:
+            while read(time.monotonic() + SETTLE):
+                pass
+            if expect.encode() in seen.rpartition(b'\n')[2]:
+                break
+            if time.monotonic() > deadline or not read(deadline):
                 telnet.kill()
                 sys.exit('telnet-chat: no %r' % expect)
-        seen = seen[seen.index(expect.encode()) + len(expect):]
-        deadline = time.monotonic() + SETTLE
-        while read(deadline):
-            pass
+        seen = b''
         os.write(keys, send.encode() + (b'\r' if tty else b'\n'))
     deadline = time.monotonic() + TIMEOUT
     while read(deadline):
