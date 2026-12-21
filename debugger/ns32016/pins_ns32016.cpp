@@ -175,7 +175,7 @@ constexpr uint32_t uint32(uint16_t hi, uint16_t lo) {
 PinsNs32016::PinsNs32016(bool fpu)
     : _fpu(fpu), _clock(clk_half_min_ns, clk_min_hz), _clockInput(clk_hz) {
     _mems = new MemsNs32016(fpu);
-    _devs = new DevsNs32016();
+    _devs = new DevsNs32016(_mems);
     _regs = new RegsNs32016(this, mems<MemsNs32016>());
 }
 
@@ -373,6 +373,8 @@ void PinsNs32016::serveRead(Signals *s) {
         return;
     if (s->intAck() || s->eoi()) {
         s->data = 0;
+    } else if (disk()->isSelected(s->addr)) {
+        s->data = uint16(disk()->read(s->addr | 1), disk()->read(s->addr & ~1));
     } else if (_devs->isSelected(s->addr)) {
         const uint16_t v = _devs->read(s->addr) & 0xFF;
         s->data = v | (v << 8);
@@ -385,7 +387,15 @@ void PinsNs32016::storeWrite(Signals *s) {
     if (!s->writeMemory() || !s->memory())
         return;
     const auto mems = this->mems<MemsNs32016>();
-    if (_devs->isSelected(s->addr)) {
+    if (disk()->isSelected(s->addr)) {
+        // The CPU waits: the card may take its time, and interrupts.
+        interrupts();
+        if (s->lowLane())
+            disk()->write(s->addr, lo(s->data));
+        if (s->highLane())
+            disk()->write(s->addr | 1, hi(s->data));
+        noInterrupts();
+    } else if (_devs->isSelected(s->addr)) {
         _devs->write(s->addr, s->lowLane() ? lo(s->data) : hi(s->data));
     } else if (s->wordAccess()) {
         mems->write_bus(s->addr, s->data);

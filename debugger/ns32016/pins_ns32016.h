@@ -76,6 +76,7 @@
 #include "pins.h"
 #include "pwm_clock.h"
 #include "signals_ns32016.h"
+#include "devs_ns32016.h"
 
 namespace debugger {
 namespace ns32016 {
@@ -124,6 +125,7 @@ private:
     bool _inTrap = false;
     // The devices that ask for #INT, by name.
     uint32_t _ints = 0;
+    BlockDisk *disk() const { return static_cast<DevsNs32016 *>(_devs)->blocks(); }
     uint32_t _clockInput;
     // The cycle the CPU is held in, RDY low.
     Signals _parked;

@@ -1,6 +1,7 @@
 #ifndef __DEVS_NS32016_H__
 #define __DEVS_NS32016_H__
 
+#include "block_disk.h"
 #include "devs.h"
 #include "mc6850.h"
 #include "tick.h"
@@ -11,13 +12,15 @@ namespace ns32016 {
 /**
  * The MC6850 ACIA near the top, clear of the interrupt acknowledge
  * addresses FFFE00/FFFF00: control/status at the even byte (AD0-AD7), data
- * at the odd one (AD8-AD15). After it the tick timer, which shares #INT.
+ * at the odd one (AD8-AD15). After it the tick timer, which shares #INT, and
+ * the disk.
  */
 struct DevsNs32016 final : Devs {
     static constexpr uint32_t ACIA_ADDR = 0xFFFC00;
     static constexpr uint32_t TICK_ADDR = 0xFFFC10;
+    static constexpr uint32_t DISK_ADDR = 0xFFFC20;
 
-    DevsNs32016();
+    DevsNs32016(const Mems *mems);
     ~DevsNs32016();
 
     void begin() override;
@@ -26,7 +29,8 @@ struct DevsNs32016 final : Devs {
     // Inline for the bus cycles.
     bool isSelected(uint32_t addr) const override {
         return addr >= ACIA_ADDR &&
-               (_acia->isSelected(addr) || _tick->isSelected(addr));
+               (_acia->isSelected(addr) || _disk->isSelected(addr) ||
+                       _tick->isSelected(addr));
     }
     uint16_t read(uint32_t addr) const override;
     void write(uint32_t addr, uint16_t data) const override;
@@ -34,10 +38,13 @@ struct DevsNs32016 final : Devs {
     Device *parseDevice(const char *name) const override;
     void enableDevice(Device *dev) override;
     void printDevices() const override;
+    Disk *disk() const override { return _disk; }
+    BlockDisk *blocks() const { return _disk; }
 
 private:
     Mc6850 *const _acia;
     Tick *const _tick;
+    BlockDisk *const _disk;
 };
 
 }  // namespace ns32016

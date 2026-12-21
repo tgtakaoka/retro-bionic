@@ -210,6 +210,13 @@ alone; a reset clears only the device's own registers and pending interrupts.
   an SWI2 or SWI3 vector fetch. Memory commands take addresses in the task the CPU halted
   in. `samples/mc6809/mc6829.asm` sets them up as the data sheet's examples do, and
   [NitrOS-9 Level 2](operating-systems.md#nitros-9-level-2-on-the-mc6829) runs on them.
+- **Block disk** (NS32016) — `debugger/ns32016/block_disk.cpp`: `DISK`, a paravirtual disk
+  of 512-byte blocks at FFFC20. Its drives, bd0-bd3, are images on the SD card of exactly
+  16, 32, 64 or 128 MB. A command moves up to 255 blocks while the CPU waits: UNIT (+0),
+  COMMAND (+1: 1 reads, 2 writes, and reads back 0 if that worked), COUNT (+2), MOUNTED
+  (+3, a bit for each drive), and 32 bits each of BLOCK (+4), DMA (+8, a physical address)
+  and SIZE (+C). `L ns32016/netbsd20.hex` mounts `netbsd20d0.dsk`-`netbsd20d3.dsk` beside
+  it, those that exist.
 - **Timer** (8086 family) — `debugger/i8086/timer.cpp`: `TIMER`, the PC's 18.2 Hz
   tick on four ports from 58H: CTRL (+0) bit 0 starts it, TYPE (+1) is the interrupt
   type it raises INTR with, a write to EOI (+2) acknowledges a tick, and RATE (+3) sets
