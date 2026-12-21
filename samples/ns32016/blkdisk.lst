@@ -1,0 +1,595 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; The block disk and the tick timer, with NetBSD's access widths and the
+          0 :                    ;;; MMU off. Reads block 0 of bd0, and
+          0 :                    ;;; writes, reads back and restores blocks of bd1, while the tick and the
+          0 :                    ;;; console share the interrupt line.
+          0 :                            include "ns32016.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; NS32016
+(1)       0 :                            cpu     ns32032
+(1)       0 :
+(1)       0 :                    ;;; Processor Status Register
+(1)       0 : =1                 PSR_C:  equ     0x0001          ; Carry
+(1)       0 : =2                 PSR_T:  equ     0x0002          ; Trace
+(1)       0 : =4                 PSR_L:  equ     0x0004          ; Lower
+(1)       0 : =20                PSR_F:  equ     0x0020          ; general condition Flag
+(1)       0 : =40                PSR_Z:  equ     0x0040          ; Zero
+(1)       0 : =80                PSR_N:  equ     0x0080          ; Negative
+(1)       0 : =100               PSR_U:  equ     0x0100          ; User mode
+(1)       0 : =200               PSR_S:  equ     0x0200          ; Stack select: SP1
+(1)       0 : =400               PSR_P:  equ     0x0400          ; trace Pending
+(1)       0 : =800               PSR_I:  equ     0x0800          ; Interrupt enable
+(1)       0 :
+(1)       0 :                    ;;; Dispatch table vectors: INTBASE+4*vector holds a procedure
+(1)       0 :                    ;;; descriptor, the module descriptor's address in the low word and the
+(1)       0 :                    ;;; offset from the module's program base in the high word.
+(1)       0 : =0                 VEC_NVI:        equ     0       ; non-vectored INT
+(1)       0 : =1                 VEC_NMI:        equ     1
+(1)       0 : =2                 VEC_ABT:        equ     2
+(1)       0 : =3                 VEC_SLAVE:      equ     3       ; FPU exception
+(1)       0 : =4                 VEC_ILL:        equ     4       ; illegal operation
+(1)       0 : =5                 VEC_SVC:        equ     5
+(1)       0 : =6                 VEC_DVZ:        equ     6       ; divide by zero
+(1)       0 : =7                 VEC_FLG:        equ     7
+(1)       0 : =8                 VEC_BPT:        equ     8       ; the debugger's: halt to system
+(1)       0 : =9                 VEC_TRC:        equ     9       ; the debugger's: step
+(1)       0 : =A                 VEC_UND:        equ     10      ; undefined, an FPU instruction without CFG.F
+(1)       0 :
+(1)       0 :                    ;;; The board's MC6850 ACIA: control/status at the even byte, data at the
+(1)       0 :                    ;;; odd one.
+(1)       0 : =FFFC00            ACIA:   equ     0xFFFC00
+          0 :                            include "../mc6800/mc6850.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; MC6850
+(1)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(1)       0 :
+(1)       0 :                    ;;; Control register (write)
+(1)       0 : =FFFC00            ACIA_control:   equ     ACIA+0
+(1)       0 :                            ;; Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm:         equ     %11    ; Group mask
+(1)       0 : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(1)       0 : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(1)       0 : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(1)       0 : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(1)       0 :                            ;; Word Select Bits
+(1)       0 : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(1)       0 : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            ;; Transmit Control Bits
+(1)       0 : =60                TCB_gm:         equ     %01100000 ; Group mask
+(1)       0 : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                                                      ; Transmit Break Level
+(1)       0 : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(1)       0 :
+(1)       0 :                    ;;; Status register (read)
+(1)       0 : =FFFC00            ACIA_status:    equ     ACIA+0
+(1)       0 : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(1)       0 : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(1)       0 : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(1)       0 : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(1)       0 : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(1)       0 : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(1)       0 :
+(1)       0 :                    ;;; Data register
+(1)       0 : =FFFC01            ACIA_data:      equ     ACIA+1          ; Data register
+          0 :
+          0 : =FFFC10            TICK_CONTROL:   equ     0xFFFC10
+          0 : =FFFC11            TICK_INTR:      equ     0xFFFC11
+          0 : =FFFC12            TICK_RATE:      equ     0xFFFC12
+          0 : =FFFC20            DISK_UNIT:      equ     0xFFFC20
+          0 : =FFFC21            DISK_COMMAND:   equ     0xFFFC21
+          0 : =FFFC22            DISK_COUNT:     equ     0xFFFC22
+          0 : =FFFC23            DISK_MOUNTED:   equ     0xFFFC23
+          0 : =FFFC24            DISK_BLOCK:     equ     0xFFFC24
+          0 : =FFFC28            DISK_DMA:       equ     0xFFFC28
+          0 : =FFFC2C            DISK_SIZE:      equ     0xFFFC2C
+          0 : =1                 CMD_READ:       equ     1
+          0 : =2                 CMD_WRITE:      equ     2
+          0 :
+          0 : =4000              stack:  equ     0x4000
+          0 : =10000             saved:  equ     0x10000         ; what bd1 held
+          0 : =20200             out:    equ     0x20200         ; what goes there
+          0 : =31E00             in:     equ     0x31E00         ; and comes back, across a 64 KB boundary
+          0 : =8                 blocks: equ     8
+          0 : =1000              bytes:  equ     blocks*512
+          0 : =1234              at:     equ     0x1234          ; two bytes of the block number count
+          0 : =FA                rate:   equ     250
+          0 :
+          0 :                            include "vectors.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Reset starts at 0 in supervisor mode with PSR 0. The one module has
+(1)       0 :                    ;;; its program base at 0, so a procedure's offset is its address; SB
+(1)       0 :                    ;;; and the link base are unused.
+(1)       0 :                            org     0
+(1)       0 : EA 81 00                   br      init
+(1)       3 :
+(1)      10 :                            org     0x10
+(1)      10 : 00 00 00 00        module: .double 0               ; static base
+(1)      14 : 00 00 00 00                .double 0               ; link base
+(1)      18 : 00 00 00 00                .double 0               ; program base
+(1)      1C : 00 00 00 00                .double 0
+         20 :
+         20 :                            org     0x20
+         20 :                    dispatch:
+         20 : 10 00 89 03                .word   module, isr     ; NVI
+         24 : 10 00 9D 03                .word   module, isr_other ; NMI
+         28 : 10 00 9D 03                .word   module, isr_other ; ABT
+         2C : 10 00 9D 03                .word   module, isr_other ; SLAVE
+         30 : 10 00 9D 03                .word   module, isr_other ; ILL
+         34 : 10 00 9D 03                .word   module, isr_other ; SVC
+         38 : 10 00 9D 03                .word   module, isr_other ; DVZ
+         3C : 10 00 9D 03                .word   module, isr_other ; FLG
+         40 : 10 00 01 03                .word   module, halt_to_system ; BPT
+         44 : 10 00 9D 03                .word   module, isr_other ; TRC
+         48 : 10 00 9D 03                .word   module, isr_other ; UND
+         4C :
+        100 :                            org     0x100
+        100 :                    init:
+        100 : ED A7 00 10                lprw    mod, module
+        104 : EF A4 00 00 40 00          lprd    sp, stack
+        10A : 6F A7 00 00 00 20          lprd    intbase, dispatch
+        110 : 02 82 CB                   bsr     init_io
+        113 : 5F A8 C0 00 50 00          movqd   0, @ticks
+        119 : 5F A8 C0 00 50 04          movqd   0, @failed
+        11F : 54 A5 FA BC 12             movb    rate, @TICK_RATE
+        124 : 5C A9 BC 11                movqb   2, @TICK_INTR
+        128 : DC A8 BC 10                movqb   1, @TICK_CONTROL
+        12C : 7D A3 08 00                bispsrw PSR_I
+        130 :
+        130 : 67 A8 85 02                addr    @text_mounted, r1
+        134 : 02 82 70                   bsr     puts
+        137 : CE 58 A8 BC 23             movzbd  @DISK_MOUNTED, r1
+        13C : 02 82 79                   bsr     print_hex
+        13F : 5C A8 BC 20                movqb   0, @DISK_UNIT
+        143 : 67 A8 85 0B                addr    @text_size, r1
+        147 : 02 82 5D                   bsr     puts
+        14A : 57 A8 BC 2C                movd    @DISK_SIZE, r1
+        14E : 02 82 67                   bsr     print_hex
+        151 : DC A8 BC 20                movqb   1, @DISK_UNIT
+        155 : 02 82 ED                   bsr     putspace
+        158 : 57 A8 BC 2C                movd    @DISK_SIZE, r1
+        15C : 02 82 59                   bsr     print_hex
+        15F : 57 AD BC 2C C0 00          movd    @DISK_SIZE, @size
+        165 : 50 0C
+        167 : 02 82 B5                   bsr     newline
+        16A :
+        16A : 17 A1 00 00 C0 1A          movd    0xC01A, r4      ; the registers read back
+        170 : 57 25 BC 24                movd    r4, @DISK_BLOCK
+        174 : 57 A5 00 12 34 56          movd    0x123456, @DISK_DMA
+        17A : BC 28
+        17C : 54 A5 5A BC 22             movb    0x5A, @DISK_COUNT
+        181 : 17 A8 BC 24                movd    @DISK_BLOCK, r0
+        185 : 57 20                      movd    r4, r1
+        187 : A7 A8 85 14                addr    @text_regs, r2
+        18B : 02 81 AA                   bsr     check
+        18E : 17 A8 BC 28                movd    @DISK_DMA, r0
+        192 : 57 A0 00 12 34 56          movd    0x123456, r1
+        198 : 02 81 9D                   bsr     check
+        19B : CE 18 A8 BC 22             movzbd  @DISK_COUNT, r0
+        1A0 : 57 A0 00 00 00 5A          movd    0x5A, r1
+        1A6 : 02 81 8F                   bsr     check
+        1A9 : CE 18 A8 BC 20             movzbd  @DISK_UNIT, r0
+        1AE : DF 08                      movqd   1, r1
+        1B0 : 02 81 85                   bsr     check
+        1B3 :
+        1B3 : 5F 18                      movqd   0, r3           ; bd0's first block
+        1B5 : 5F 20                      movqd   0, r4
+        1B7 : 57 A1 00 01 00 00          movd    saved, r5
+        1BD : DF 30                      movqd   1, r6
+        1BF : D7 A1 00 00 00 01          movd    CMD_READ, r7
+        1C5 : A7 A8 85 1E                addr    @text_read0, r2
+        1C9 : 02 81 5C                   bsr     disk_io
+        1CC :
+        1CC : DF 18                      movqd   1, r3           ; keep bd1's
+        1CE : 17 A1 00 00 12 34          movd    at, r4
+        1D4 : 57 A1 00 01 00 00          movd    saved, r5
+        1DA : 97 A1 00 00 00 08          movd    blocks, r6
+        1E0 : D7 A1 00 00 00 01          movd    CMD_READ, r7
+        1E6 : A7 A8 85 27                addr    @text_save, r2
+        1EA : 02 81 3B                   bsr     disk_io
+        1ED :
+        1ED : 57 A0 00 02 02 00          movd    out, r1         ; a pattern
+        1F3 : 17 A0 00 00 04 00          movd    bytes/4, r0
+        1F9 : 97 A0 89 AB CD EF          movd    0x89ABCDEF, r2
+        1FF :                    fill:
+        1FF : 57 12 00                   movd    r2, 0(r1)
+        202 : 83 A0 1F 3D 5B 79          addd    0x1F3D5B79, r2
+        208 : 0F 0A                      addqd   4, r1
+        20A : CF 07 75                   acbd    -1, r0, fill
+        20D : 57 A1 00 02 02 00          movd    out, r5
+        213 : D7 A1 00 00 00 02          movd    CMD_WRITE, r7
+        219 : A7 A8 85 30                addr    @text_write, r2
+        21D : 02 81 08                   bsr     disk_io
+        220 : 57 A1 00 03 1E 00          movd    in, r5
+        226 : D7 A1 00 00 00 01          movd    CMD_READ, r7
+        22C : A7 A8 85 36                addr    @text_back, r2
+        230 : 02 80 F5                   bsr     disk_io
+        233 : 57 A0 00 02 02 00          movd    out, r1
+        239 : 02 81 2A                   bsr     compare
+        23C : 8F 21                      addqd   3, r4           ; one from the middle
+        23E : DF 30                      movqd   1, r6
+        240 : 02 80 E5                   bsr     disk_io
+        243 : 57 A0 00 02 08 00          movd    out+3*512, r1
+        249 : 02 81 1A                   bsr     compare
+        24C :
+        24C : 17 A1 00 00 12 34          movd    at, r4          ; as it was
+        252 : 97 A1 00 00 00 08          movd    blocks, r6
+        258 : 57 A1 00 01 00 00          movd    saved, r5
+        25E : D7 A1 00 00 00 02          movd    CMD_WRITE, r7
+        264 : A7 A8 85 40                addr    @text_restore, r2
+        268 : 02 80 BD                   bsr     disk_io
+        26B : 57 A1 00 03 1E 00          movd    in, r5
+        271 : D7 A1 00 00 00 01          movd    CMD_READ, r7
+        277 : 02 80 AE                   bsr     disk_io
+        27A : 57 A0 00 01 00 00          movd    saved, r1
+        280 : 02 80 E3                   bsr     compare
+        283 :
+        283 :                    ;;; What must fail
+        283 : 17 A9 C0 00 50 0C          movd    @size, r4
+        289 : A7 A8 85 48                addr    @text_past, r2
+        28D : 02 80 9E                   bsr     disk_fail
+        290 : 03 A1 FF FF FF F9          addd    -blocks+1, r4   ; only its last block is past the end
+        296 : 02 80 95                   bsr     disk_fail
+        299 : 5F 20                      movqd   0, r4
+        29B : 57 A1 00 FF E2 00          movd    0xFFE200, r5    ; into the devices' page
+        2A1 : A7 A8 85 55                addr    @text_dma, r2
+        2A5 : 02 80 86                   bsr     disk_fail
+        2A8 : 57 A1 00 03 1E 00          movd    in, r5
+        2AE : DF 19                      movqd   3, r3
+        2B0 : A7 A8 85 61                addr    @text_unit, r2
+        2B4 : 02 80 77                   bsr     disk_fail
+        2B7 :
+        2B7 :                    ;;; Tick and console together
+        2B7 : 57 AD C0 00 50 00          movd    @ticks, @before
+        2BD : C0 00 50 08
+        2C1 : D7 A1 00 00 00 C8          movd    200, r7
+        2C7 :                    busy:
+        2C7 : 67 A8 85 69                addr    @text_busy, r1
+        2CB : 02 80 D9                   bsr     puts
+        2CE : CF 3F 79                   acbd    -1, r7, busy
+        2D1 : 02 81 4B                   bsr     newline
+        2D4 : 57 A8 C0 00 50 00          movd    @ticks, r1
+        2DA : 63 A8 C0 00 50 08          subd    @before, r1
+        2E0 : 02 80 D5                   bsr     print_hex
+        2E3 : 67 A8 85 7B                addr    @text_ticks, r1
+        2E7 : 02 80 BD                   bsr     puts
+        2EA : 57 A8 C0 00 50 04          movd    @failed, r1
+        2F0 : 02 80 C5                   bsr     print_hex
+        2F3 : 67 A8 85 84                addr    @text_failed, r1
+        2F7 : 02 80 AD                   bsr     puts
+        2FA : 02 81 4D                   bsr     queue_wait_empty
+        2FD : 5C A8 BC 10                movqb   0, @TICK_CONTROL
+        301 :                    halt_to_system:
+        301 : F2                         bpt
+        302 :
+        302 :                    ;;; The kernel's bd_io()
+        302 :                    ;;; @param R3 unit
+        302 :                    ;;; @param R4 block
+        302 :                    ;;; @param R5 address
+        302 :                    ;;; @param R6 blocks
+        302 :                    ;;; @param R7 command
+        302 :                    ;;; @return R0 status
+        302 :                    bd_io:
+        302 : 7D A1 08 00                bicpsrw PSR_I
+        306 : 54 1D BC 20                movb    r3, @DISK_UNIT
+        30A : 54 35 BC 22                movb    r6, @DISK_COUNT
+        30E : 57 25 BC 24                movd    r4, @DISK_BLOCK
+        312 : 57 2D BC 28                movd    r5, @DISK_DMA
+        316 : 54 3D BC 21                movb    r7, @DISK_COMMAND
+        31A : CE 18 A8 BC 21             movzbd  @DISK_COMMAND, r0
+        31F : 7D A3 08 00                bispsrw PSR_I
+        323 : 12 00                      ret     0
+        325 :                    ;;; @param R2 its name
+        325 :                    disk_io:
+        325 : 02 5D                      bsr     bd_io
+        327 : 5F 08                      movqd   0, r1
+        329 : EA 0C                      br      check
+        32B :                    disk_fail:
+        32B : D7 A1 00 00 00 01          movd    CMD_READ, r7
+        331 : 02 51                      bsr     bd_io
+        333 : DF 08                      movqd   1, r1
+        335 :                    ;;; @param R0 value
+        335 :                    ;;; @param R1 what it should be
+        335 :                    ;;; @param R2 name
+        335 :                    check:
+        335 : 62 03                      save    [r0,r1]
+        337 : 47 00                      cmpd    r0, r1
+        339 : 0A 26                      beq     check_good
+        33B : 8F A8 C0 00 50 04          addqd   1, @failed
+        341 : 57 10                      movd    r2, r1
+        343 : 02 80 61                   bsr     puts
+        346 : 02 80 FC                   bsr     putspace
+        349 : 57 C8 04                   movd    4(sp), r1
+        34C : 02 80 69                   bsr     print_hex
+        34F : 02 80 F3                   bsr     putspace
+        352 : 57 C8 00                   movd    0(sp), r1
+        355 : 02 80 60                   bsr     print_hex
+        358 : 67 A8 85 8E                addr    @text_wrong, r1
+        35C : 02 80 48                   bsr     puts
+        35F :                    check_good:
+        35F : 72 C0                      restore [r0,r1]
+        361 : 12 00                      ret     0
+        363 :                    ;;; R6 blocks at R5 with those at R1
+        363 :                    compare:
+        363 : 62 07                      save    [r0,r1,r2]
+        365 : 57 15 C0 00 50 10          movd    r2, @name
+        36B : 17 30                      movd    r6, r0
+        36D : 4E 17 A0 07                lshd    7, r0
+        371 : 97 28                      movd    r5, r2
+        373 : 0E 07 00                   cmpsd   []
+        376 : 0A 0F                      beq     compare_good    ; Z: equal to the end
+        378 : 97 A8 C0 00 50 10          movd    @name, r2
+        37E : DF 08                      movqd   1, r1
+        380 : 5F 00                      movqd   0, r0
+        382 : 02 BF B3                   bsr     check
+        385 :                    compare_good:
+        385 : 72 E0                      restore [r0,r1,r2]
+        387 : 12 00                      ret     0
+        389 :
+        389 :                    ;;; The tick first, then the console: both may ask at once
+        389 :                    isr:
+        389 : 62 01                      save    [r0]
+        38B : 74 A5 07 BC 10             tbitb   7, @TICK_CONTROL ; reading acknowledges
+        390 : 9A 08                      bfc     isr_console
+        392 : 8F A8 C0 00 50 00          addqd   1, @ticks
+        398 :                    isr_console:
+        398 : 72 80                      restore [r0]
+        39A : EA 80 B7                   br      isr_nvi
+        39D :                    isr_other:
+        39D : 67 A8 85 97                addr    @text_trap, r1
+        3A1 : 02 03                      bsr     puts
+        3A3 : F2                         bpt
+        3A4 :
+        3A4 :                    ;;; Print string
+        3A4 :                    ;;; @param R1 string
+        3A4 :                    ;;; @clobber R0 R1
+        3A4 :                    puts:
+        3A4 : CE 18 48 00                movzbd  0(r1), r0
+        3A8 : 1C 00                      cmpqb   0, r0
+        3AA : 0A 09                      beq     puts_exit
+        3AC : 02 80 78                   bsr     putchar
+        3AF : 8F 08                      addqd   1, r1
+        3B1 : EA 73                      br      puts
+        3B3 :                    puts_exit:
+        3B3 : 12 00                      ret     0
+        3B5 :                    ;;; @param R1 value
+        3B5 :                    ;;; @clobber R0
+        3B5 :                    print_hex:
+        3B5 : 62 04                      save    [r2]
+        3B7 : 97 A0 00 00 00 08          movd    8, r2
+        3BD :                    print_digit:
+        3BD : 4E 43 A0 04                rotd    4, r1
+        3C1 : 14 08                      movb    r1, r0
+        3C3 : 28 A0 0F                   andb    0x0F, r0
+        3C6 : 00 A0 30                   addb    '0', r0
+        3C9 : 04 05 39                   cmpb    r0, '9'
+        3CC : 7A 05                      ble     print_put
+        3CE : 00 A0 07                   addb    'A'-'9'-1, r0
+        3D1 :                    print_put:
+        3D1 : 02 80 53                   bsr     putchar
+        3D4 : CF 17 69                   acbd    -1, r2, print_digit
+        3D7 : 72 20                      restore [r2]
+        3D9 : 12 00                      ret     0
+        3DB :
+        3DB :                            include "io.inc"
+(1)     3DB :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     3DB :                    ;;; Console through the ACIA's interrupt: received characters queue at
+(1)     3DB :                    ;;; rx_queue, characters to send at tx_queue.
+(1)     3DB : =2000              rx_queue:       equ     0x2000
+(1)     3DB : =80                rx_queue_size:  equ     128
+(1)     3DB : =2080              tx_queue:       equ     0x2080
+(1)     3DB : =80                tx_queue_size:  equ     128
+(1)     3DB : =94                RX_INT_TX_NO:   equ     WSB_8N1_gc|RIEB_bm
+(1)     3DB : =B4                RX_INT_TX_INT:  equ     WSB_8N1_gc|RIEB_bm|TCB_EI_gc
+(1)     3DB :
+(1)     3DB :                    ;;; Initialize the queues and the ACIA
+(1)     3DB :                    ;;; @clobber R0 R1
+(1)     3DB :                    init_io:
+(1)     3DB : 57 A0 00 00 20 00          movd    rx_queue, r1
+(1)     3E1 : 17 A0 00 00 00 80          movd    rx_queue_size, r0
+(1)     3E7 : 02 80 A9                   bsr     queue_init
+(1)     3EA : 57 A0 00 00 20 80          movd    tx_queue, r1
+(1)     3F0 : 17 A0 00 00 00 80          movd    tx_queue_size, r0
+(1)     3F6 : 02 80 9A                   bsr     queue_init
+(1)     3F9 : 54 A5 03 BC 00             movb    CDS_RESET_gc, @ACIA_control ; Master reset
+(1)     3FE : 54 A5 94 BC 00             movb    RX_INT_TX_NO, @ACIA_control ; disable Tx interrupt
+(1)     403 : 12 00                      ret     0
+(1)     405 :
+(1)     405 :                    ;;; Get character
+(1)     405 :                    ;;; @return R0
+(1)     405 :                    ;;; @return PSR.F 0 if no character
+(1)     405 :                    getchar:
+(1)     405 : 62 02                      save    [r1]
+(1)     407 : 57 A0 00 00 20 00          movd    rx_queue, r1
+(1)     40D : 7D A1 08 00                bicpsrw PSR_I           ; disable interrupt
+(1)     411 : 02 80 C1                   bsr     queue_remove
+(1)     414 : 7D A3 08 00                bispsrw PSR_I           ; enable interrupt
+(1)     418 : 72 40                      restore [r1]
+(1)     41A : 12 00                      ret     0
+(1)     41C :
+(1)     41C :                    ;;; Put newline
+(1)     41C :                    ;;; @clobber R0
+(1)     41C :                    newline:
+(1)     41C : 14 A0 0D                   movb    0x0D, r0
+(1)     41F : 02 05                      bsr     putchar
+(1)     421 : 14 A0 0A                   movb    0x0A, r0
+(1)     424 :                    ;;; Put character
+(1)     424 :                    ;;; @param R0
+(1)     424 :                    putchar:
+(1)     424 : 62 02                      save    [r1]
+(1)     426 : 57 A0 00 00 20 80          movd    tx_queue, r1
+(1)     42C :                    putchar_retry:
+(1)     42C : 7D A1 08 00                bicpsrw PSR_I           ; disable interrupt
+(1)     430 : 02 80 70                   bsr     queue_add
+(1)     433 : 7D A3 08 00                bispsrw PSR_I           ; enable interrupt
+(1)     437 : 9A 75                      bfc     putchar_retry   ; branch if queue is full
+(1)     439 : 54 A5 B4 BC 00             movb    RX_INT_TX_INT, @ACIA_control ; enable Tx interrupt
+(1)     43E : 72 40                      restore [r1]
+(1)     440 : 12 00                      ret     0
+(1)     442 :
+(1)     442 :                    ;;; Put space
+(1)     442 :                    ;;; @clobber R0
+(1)     442 :                    putspace:
+(1)     442 : 14 A0 20                   movb    ' ', r0
+(1)     445 : EA 5F                      br      putchar
+(1)     447 :
+(1)     447 :                    ;;; Wait until the transmit queue is empty
+(1)     447 :                    ;;; @clobber R0
+(1)     447 :                    queue_wait_empty:
+(1)     447 : 1C A8 C0 00 20 80          cmpqb   0, @tx_queue+queue_len
+(1)     44D : 1A 7A                      bne     queue_wait_empty
+(1)     44F : 12 00                      ret     0
+(1)     451 :
+(1)     451 :                    ;;; INT, non-vectored: receive or send, then RETT, which pops the PSR
+(1)     451 :                    ;;; with I set again.
+(1)     451 :                    isr_nvi:
+(1)     451 : 62 07                      save    [r0,r1,r2]
+(1)     453 : CE 98 A8 BC 00             movzbd  @ACIA_status, r2
+(1)     458 : B4 A0 07                   tbitb   7, r2           ; IRQF
+(1)     45B : 9A 28                      bfc     isr_nvi_exit
+(1)     45D : B4 A0 00                   tbitb   0, r2           ; RDRF
+(1)     460 : 9A 0F                      bfc     isr_nvi_send
+(1)     462 : CE 18 A8 BC 01             movzbd  @ACIA_data, r0  ; receive character
+(1)     467 : 57 A0 00 00 20 00          movd    rx_queue, r1
+(1)     46D : 02 33                      bsr     queue_add
+(1)     46F :                    isr_nvi_send:
+(1)     46F : B4 A0 01                   tbitb   1, r2           ; TDRE
+(1)     472 : 9A 11                      bfc     isr_nvi_exit
+(1)     474 : 57 A0 00 00 20 80          movd    tx_queue, r1
+(1)     47A : 02 80 58                   bsr     queue_remove
+(1)     47D : 9A 0A                      bfc     isr_nvi_send_empty
+(1)     47F : 54 05 BC 01                movb    r0, @ACIA_data  ; send character
+(1)     483 :                    isr_nvi_exit:
+(1)     483 : 72 E0                      restore [r0,r1,r2]
+(1)     485 : 42 00                      rett    0
+(1)     487 :                    isr_nvi_send_empty:
+(1)     487 : 54 A5 94 BC 00             movb    RX_INT_TX_NO, @ACIA_control ; disable Tx interrupt
+(1)     48C : 72 E0                      restore [r0,r1,r2]
+(1)     48E : 42 00                      rett    0
+(1)     490 :
+(1)     490 :                            include "queue.inc"
+(2)     490 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)     490 :                    ;;; [queue] queue structure
+(2)     490 : =0                 queue_len:      equ     0       ; queue length
+(2)     490 : =1                 queue_size:     equ     1       ; buffer size
+(2)     490 : =2                 queue_put:      equ     2       ; queue put index
+(2)     490 : =3                 queue_get:      equ     3       ; queue get index
+(2)     490 : =4                 queue_buf:      equ     4       ; buffer start offset
+(2)     490 :
+(2)     490 :                    ;;; [queue] Initialize queue
+(2)     490 :                    ;;; @param R1 queue work space pointer
+(2)     490 :                    ;;; @param R0 queue work space size
+(2)     490 :                    ;;; @clobber R0
+(2)     490 :                    queue_init:
+(2)     490 : 5C 48 00                   movqb   0, queue_len(r1)
+(2)     493 : 0F 06                      addqd   -queue_buf, r0
+(2)     495 : 54 02 01                   movb    r0, queue_size(r1)
+(2)     498 : 5C 48 02                   movqb   0, queue_put(r1)
+(2)     49B : 5C 48 03                   movqb   0, queue_get(r1)
+(2)     49E : 12 00                      ret     0
+(2)     4A0 :
+(2)     4A0 :                    ;;; [queue] Add an element to queue
+(2)     4A0 :                    ;;; @param R1 queue work space pointer
+(2)     4A0 :                    ;;; @param R0 an element
+(2)     4A0 :                    ;;; @return PSR.F 0 if queue is full
+(2)     4A0 :                    queue_add:
+(2)     4A0 : 62 04                      save    [r2]
+(2)     4A2 : 44 4A 00 01                cmpb    queue_len(r1), queue_size(r1)
+(2)     4A6 : AA 09                      blo     queue_add_store ; queue_len < queue_size
+(2)     4A8 : 72 20                      restore [r2]
+(2)     4AA : 7C A1 20                   bicpsrb PSR_F
+(2)     4AD : 12 00                      ret     0
+(2)     4AF :                    queue_add_store:
+(2)     4AF : 8C 48 00                   addqb   1, queue_len(r1)
+(2)     4B2 : CE 98 48 02                movzbd  queue_put(r1), r2
+(2)     4B6 : 83 08                      addd    r1, r2
+(2)     4B8 : 94 02 04                   movb    r0, queue_buf(r2) ; store an element
+(2)     4BB : CE 98 48 02                movzbd  queue_put(r1), r2
+(2)     4BF : 8F 10                      addqd   1, r2             ; queue_put++
+(2)     4C1 : 44 12 01                   cmpb    r2, queue_size(r1)
+(2)     4C4 : AA 04                      blo     queue_add_update  ; queue_put < queue_size
+(2)     4C6 : 5F 10                      movqd   0, r2             ; wrap around
+(2)     4C8 :                    queue_add_update:
+(2)     4C8 : 54 12 02                   movb    r2, queue_put(r1)
+(2)     4CB : 72 20                      restore [r2]
+(2)     4CD : 7C A3 20                   bispsrb PSR_F
+(2)     4D0 : 12 00                      ret     0
+(2)     4D2 :
+(2)     4D2 :                    ;;; [queue] Remove an element from queue
+(2)     4D2 :                    ;;; @param R1 queue work space pointer
+(2)     4D2 :                    ;;; @return R0 an element
+(2)     4D2 :                    ;;; @return PSR.F 0 if queue is empty
+(2)     4D2 :                    queue_remove:
+(2)     4D2 : 1C 48 00                   cmpqb   0, queue_len(r1)
+(2)     4D5 : 1A 07                      bne     queue_remove_elem
+(2)     4D7 : 7C A1 20                   bicpsrb PSR_F
+(2)     4DA : 12 00                      ret     0
+(2)     4DC :                    queue_remove_elem:
+(2)     4DC : 62 04                      save    [r2]
+(2)     4DE : 8C 4F 00                   addqb   -1, queue_len(r1)
+(2)     4E1 : CE 98 48 03                movzbd  queue_get(r1), r2
+(2)     4E5 : 83 08                      addd    r1, r2
+(2)     4E7 : CE 18 50 04                movzbd  queue_buf(r2), r0 ; read an element
+(2)     4EB : CE 98 48 03                movzbd  queue_get(r1), r2
+(2)     4EF : 8F 10                      addqd   1, r2             ; queue_get++
+(2)     4F1 : 44 12 01                   cmpb    r2, queue_size(r1)
+(2)     4F4 : AA 04                      blo     queue_remove_update ; queue_get < queue_size
+(2)     4F6 : 5F 10                      movqd   0, r2               ; wrap around
+(2)     4F8 :                    queue_remove_update:
+(2)     4F8 : 54 12 03                   movb    r2, queue_get(r1)
+(2)     4FB : 72 20                      restore [r2]
+(2)     4FD : 7C A3 20                   bispsrb PSR_F
+(2)     500 : 12 00                      ret     0
+        502 :
+        502 : 6D 6F 75 6E 74 65  text_mounted:   .byte   "mounted ", 0
+        508 : 64 20 00
+        50B : 20 62 6C 6F 63 6B  text_size:      .byte   " blocks ", 0
+        511 : 73 20 00
+        514 : 72 65 67 69 73 74  text_regs:      .byte   "registers", 0
+        51A : 65 72 73 00
+        51E : 72 65 61 64 20 62  text_read0:     .byte   "read bd0", 0
+        524 : 64 30 00
+        527 : 72 65 61 64 20 62  text_save:      .byte   "read bd1", 0
+        52D : 64 31 00
+        530 : 77 72 69 74 65 00  text_write:     .byte   "write", 0
+        536 : 72 65 61 64 20 62  text_back:      .byte   "read back", 0
+        53C : 61 63 6B 00
+        540 : 72 65 73 74 6F 72  text_restore:   .byte   "restore", 0
+        546 : 65 00
+        548 : 70 61 73 74 20 74  text_past:      .byte   "past the end", 0
+        54E : 68 65 20 65 6E 64
+        554 : 00
+        555 : 62 61 64 20 61 64  text_dma:       .byte   "bad address", 0
+        55B : 64 72 65 73 73 00
+        561 : 6E 6F 20 75 6E 69  text_unit:      .byte   "no unit", 0
+        567 : 74 00
+        569 : 74 69 63 6B 20 61  text_busy:      .byte   "tick and console ", 0
+        56F : 6E 64 20 63 6F 6E
+        575 : 73 6F 6C 65 20 00
+        57B : 20 74 69 63 6B 73  text_ticks:     .byte   " ticks, ", 0
+        581 : 2C 20 00
+        584 : 20 66 61 69 6C 65  text_failed:    .byte   " failed", 0x0D, 0x0A, 0
+        58A : 64 0D 0A 00
+        58E : 20 57 52 4F 4E 47  text_wrong:     .byte   " WRONG", 0x0D, 0x0A, 0
+        594 : 0D 0A 00
+        597 : 3F 74 72 61 70 0D  text_trap:      .byte   "?trap", 0x0D, 0x0A, 0
+        59D : 0A 00
+        59F :
+        59F : =5000              vars:   equ     0x5000
+        59F : =5000              ticks:  equ     vars+0
+        59F : =5004              failed: equ     vars+4
+        59F : =5008              before: equ     vars+8
+        59F : =500C              size:   equ     vars+12
+        59F : =5010              name:   equ     vars+16
