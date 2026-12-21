@@ -1,0 +1,148 @@
+# Scenario for scripts/record-scenario.py: NetBSD 2.0 on the NS32016 on
+# the network (docs/operating-systems.md, "Networking over SLIP"). U
+# uploads the bootstrap, O mounts ns32016/netbsd20d0.dsk and netbsd20d1.dsk
+# as bd0 and bd1, and I MMU turns on the board's MMU; NetBSD comes up
+# multi-user with sl0 on the second ACIA, and its shell compiles the
+# Mandelbrot set that suits the board, with an FPU or without.
+# bionic-net.py, attached off camera, joins that line to the host's
+# network, through which /etc/rc.net sets the clock by ntp. NetBSD pings
+# 8.8.8.8; the host pings NetBSD through the bridge and logs in over
+# telnet as guest to draw the set; NetBSD looks up a name and telnets to
+# freechess.org to watch a game.
+#
+# Run from samples/ns32016 on a bench with the third USB serial.
+
+# The bridge: NetBSD is 10.211.0.8 behind it, ns32016 by name, and the
+# host's port 2326 is its telnet.
+setup !../../scripts/bionic-net.py --name of-course-it-runs.netbsd,ns32016 --address 10.211.0.8 -f 2326:ns32016:23
+
+# NetBSD's message buffer outlives a boot: dmesg is to show only this one.
+setup m FFE000 0 0 0 0
+
+key ?
+pace 2.0
+key R
+upload samples/ns32016/netbsd20.hex
+type O
+wait Disk?
+command bd0 ns32016/netbsd20d0.dsk
+type O
+wait Disk?
+command bd1 ns32016/netbsd20d1.dsk
+type O
+wait Disk?
+command
+pace 2.0
+
+# The MMU goes on with the next R. Typed slowly: this is what NetBSD needs
+# beyond the other samples.
+typing 0.4
+type I
+wait which?
+pace 1.0
+command MMU
+pace 1.0
+typing 0.05
+key R
+pace 1.0
+type G 20\r
+waitfor 300 login:
+pace 1.0
+type root\r
+waitfor 120 access.
+waitfor 60 #
+pace 1.5
+# The kernel's own #0 would pass for the prompt.
+type uname -v\r
+waitfor 30 netbsd20/BIONIC
+pace 1.5
+type date\r
+waitfor 30 JST
+waitfor 30 #
+type df\r
+waitfor 30 /dev/bd0a
+waitfor 30 #
+type ls -l /\r
+waitfor 60 #
+pace 2.0
+type ps axl\r
+waitfor 60 #
+pace 2.0
+# The banner is drawn in #: only the prompt is one at the line's start with
+# a space after it.
+type /usr/games/banner -w80 `uname -s` `uname -r`\r
+waitfor 120 \x0a#\x20
+pace 2.0
+
+# The kernel says whether it found an FPU; NetBSD's own compiler builds
+# fmandel.c for it, or imandel.c without one.
+type cd /home/guest\r
+waitfor 30 #
+type dmesg | grep cpu:\r
+waitfor 30 cpu: NS32016,
+waitfor 30 #
+pace 2.0
+type dmesg | grep NS32081 && cc -m32081 -o mandel fmandel.c || cc -o mandel imandel.c\r
+waitfor 900 #
+pace 2.0
+
+# The network: out to the internet, where the public name server answers.
+type ifconfig -a\r
+waitfor 30 sl0:
+waitfor 30 #
+type ping -c 4 8.8.8.8\r
+waitfor 60 round-trip
+waitfor 30 #
+pace 2.0
+
+# The host cannot ping a guest behind libslirp, so the bridge sends the
+# pings on the line itself.
+shell ../../scripts/bionic-net.py --ping ns32016 4
+pace 1.0
+
+# telnetd answers on the host's port 2326; guest's password is netbsd, and
+# guest runs what root compiled.
+shell ../../scripts/telnet-chat.py --tty 127.0.0.1 2326 login: guest Password: netbsd '% ' who '% ' 'ps axl' '% ' /home/guest/mandel '% ' exit
+pace 2.0
+
+# Back on the console, the name server answers a lookup.
+type \r
+waitfor 10 #
+type nslookup freechess.org\r
+waitfor 60 Name:
+waitfor 30 #
+pace 2.0
+
+# FICS, the Free Internet Chess Server, takes a guest; set seek 0 keeps
+# the match offers out, observe /b shows the board of its top blitz
+# game, and quit logs out.
+# The console's ACIA holds one key, which the network keeps waiting.
+typing 0.2
+type telnet freechess.org\r
+waitfor 60 login:
+pace 1.0
+type guest\r
+waitfor 30 Press return
+type \r
+waitfor 60 fics%
+pace 3.0
+type set seek 0\r
+waitfor 30 fics%
+type observe /b\r
+waitfor 30 Move #
+waitfor 30 fics%
+type unobserve\r
+waitfor 30 Removing
+type quit\r
+waitfor 30 Thank you
+typing 0.05
+waitfor 30 #
+pace 2.0
+
+# halt syncs the disks and stops; a key then gives the debugger's prompt.
+type halt\r
+waitfor 120 press any key
+type \r
+waitfor 30 >
+pace 3.0
+host ../../scripts/bionic-net.py --detach
