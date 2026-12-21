@@ -1,6 +1,5 @@
 #include "devs_tlcs90.h"
 #include <strings.h>
-#include "i8251.h"
 #include "tlcs90_uart_handler.h"
 
 namespace debugger {
@@ -42,10 +41,6 @@ void DevsTlcs90::setIdle(bool idle) {
 #if defined(ENABLE_SERIAL_HANDLER)
     _uart->setIdle(idle);
 #endif
-}
-
-bool DevsTlcs90::isSelected(uint32_t addr) const {
-    return _usart->isSelected(addr);
 }
 
 uint16_t DevsTlcs90::read(uint32_t addr) const {

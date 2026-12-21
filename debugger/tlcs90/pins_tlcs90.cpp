@@ -53,8 +53,7 @@ constexpr auto c4_hi_read = 26;     // 50 ns
 constexpr auto c4_lo_read = 0;      // 50 ns
 constexpr auto c3_hi_write = 4;     // 50 ns
 constexpr auto c3_lo_write = 0;     // 50 ns
-constexpr auto c4_hi_write = 0;     // 50 ns
-constexpr auto c4_hi_capture = 22;  // 50 ns
+constexpr auto c4_hi_write = 22;    // 50 ns
 constexpr auto c4_lo_write = 0;     // 50 ns
 constexpr auto c3_hi_nobus = 4;     // 50 ns
 constexpr auto c4_lo_nobus = 32;    // 50 ns
@@ -150,8 +149,9 @@ constexpr uint8_t PINS_INPUT[] = {
 PinsTlcs90::PinsTlcs90() {
     auto regs = new RegsTlcs90(this);
     _regs = regs;
-    _devs = new DevsTlcs90();
-    _mems = new MemsTlcs90(regs, _devs);
+    const auto devs = new DevsTlcs90();
+    _devs = devs;
+    _mems = new MemsTlcs90(regs, devs);
 }
 
 void PinsTlcs90::x1_lo() const {
@@ -225,7 +225,7 @@ Signals *PinsTlcs90::completeCycle(Signals *s) {
     x1_hi();
     if (s->read()) {
         if (s->readMemory()) {
-            s->data = _mems->read(s->addr);
+            s->data = mems<MemsTlcs90>()->read(s->addr);
         }
         // C3L
         s->setData();
@@ -253,12 +253,9 @@ Signals *PinsTlcs90::completeCycle(Signals *s) {
         // C4H
         x1_hi();
         if (s->writeMemory()) {
-            _mems->write(s->addr, s->data);
-            if (c4_hi_write)
-                delayNanoseconds(c4_hi_write);
-        } else {
-            delayNanoseconds(c4_hi_capture);
+            mems<MemsTlcs90>()->write(s->addr, s->data);
         }
+        delayNanoseconds(c4_hi_write);
         // C4L
         x1_lo();
         Cycles::next();

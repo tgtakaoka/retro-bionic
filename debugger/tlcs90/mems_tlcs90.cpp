@@ -6,7 +6,7 @@
 namespace debugger {
 namespace tlcs90 {
 
-MemsTlcs90::MemsTlcs90(RegsTlcs90 *regs, Devs *devs)
+MemsTlcs90::MemsTlcs90(RegsTlcs90 *regs, DevsTlcs90 *devs)
     : DmaMemory(Endian::ENDIAN_LITTLE), _regs(regs), _devs(devs) {
 #ifdef WITH_ASSEMBLER
     _assembler = new libasm::tlcs90::AsmTlcs90();
@@ -14,18 +14,6 @@ MemsTlcs90::MemsTlcs90(RegsTlcs90 *regs, Devs *devs)
 #ifdef WITH_DISASSEMBLER
     _disassembler = new libasm::tlcs90::DisTlcs90();
 #endif
-}
-
-uint16_t MemsTlcs90::read(uint32_t addr) const {
-    return _devs->isSelected(addr) ? _devs->read(addr) : read_byte(addr);
-}
-
-void MemsTlcs90::write(uint32_t addr, uint16_t data) const {
-    if (_devs->isSelected(addr)) {
-        _devs->write(addr, data);
-    } else {
-        write_byte(addr, data);
-    }
 }
 
 uint16_t MemsTlcs90::get_data(uint32_t addr) const {
