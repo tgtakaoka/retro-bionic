@@ -7,16 +7,6 @@ namespace mc68hc12 {
 // The parts of Signals that don't need the board, so that host tests can
 // replay recorded cycles.
 
-uint_fast8_t Signals::bytes() const {
-    // #LSTRB is low for the odd lane; equal to A0 it moves both.
-    const auto lstrb = (cntl() & S_LSTRB) != 0;
-    return lstrb == ((addr & 1) != 0) ? 2 : 1;
-}
-
-uint8_t Signals::byteAt(uint16_t a) const {
-    return (a & 1) ? data & 0xFF : data >> 8;
-}
-
 void Signals::markFetch(uint16_t inst) {
     mark() |= MARK_FETCH;
     _signals[3] = inst;

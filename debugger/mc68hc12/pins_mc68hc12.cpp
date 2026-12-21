@@ -230,10 +230,8 @@ uint16_t PinsMc68hc12::readBus(const Signals *s) const {
     // A device decodes an aligned block of four, so a word is in or out
     // whole; memory gives both lanes, whatever the cycle moves.
     const uint16_t even = s->addr & ~1;
-    if (!devs<DevsMc68hc12>()->isSelected(even)) {
-        const auto m = mems<MemsMc68hc12>();
-        return (m->read_byte(even) << 8) | m->read_byte(even + 1);
-    }
+    if (!devs<DevsMc68hc12>()->isSelected(even))
+        return mems<MemsMc68hc12>()->read_bus(even);
     uint16_t word = 0;
     for (uint_fast8_t i = 0; i < s->bytes(); ++i) {
         const uint16_t addr = s->addr + i;
@@ -245,7 +243,8 @@ uint16_t PinsMc68hc12::readBus(const Signals *s) const {
 
 void PinsMc68hc12::writeBus(const Signals *s) const {
     const auto memory = !devs<DevsMc68hc12>()->isSelected(s->addr & ~1);
-    for (uint_fast8_t i = 0; i < s->bytes(); ++i) {
+    const auto bytes = s->bytes();
+    for (uint_fast8_t i = 0; i < bytes; ++i) {
         const uint16_t addr = s->addr + i;
         if (memory) {
             mems<MemsMc68hc12>()->write_byte(addr, s->byteAt(addr));
@@ -395,7 +394,8 @@ void PinsMc68hc12::track(const Signals *s) {
         _writes = 0;
         _stacked.n = 0;
     } else if (s->write()) {
-        for (uint_fast8_t i = 0; i < s->bytes(); ++i) {
+        const auto bytes = s->bytes();
+        for (uint_fast8_t i = 0; i < bytes; ++i) {
             const uint16_t addr = s->addr + i;
             if (_stacked.n < Capture::MAX) {
                 _stacked.addr[_stacked.n] = addr;
