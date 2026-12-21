@@ -102,10 +102,8 @@ void Dl11::loopLine() {
         if (_txIe)
             requestTx();
     }
-    if (!_txReady && _line->availableForWrite() > 0) {
-        _line->write(_txData & _dataMask);
-        _txDone = true;
-    }
+    if (!_txReady)
+        _txDone = sendLine(*_line, _txData & _dataMask);
 }
 
 // Both requests share one line.

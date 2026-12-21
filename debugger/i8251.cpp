@@ -49,13 +49,17 @@ void I8251::loopUart() {
             _status |= ST_TxEMPTY_bm;
             assertTxIntr();
         }
-        Stream &out = _line ? *_line : Console;
-        if (out.availableForWrite() > 0 && !txReady()) {
-            if (_line) {
-                _line->write(_txData);
-            } else {
-                consoleWrite(_txData);
-            }
+        if (txReady())
+            return;
+        auto sent = true;
+        if (_line) {
+            sent = sendLine(*_line, _txData);
+        } else if (Console.availableForWrite() > 0) {
+            consoleWrite(_txData);
+        } else {
+            sent = false;
+        }
+        if (sent) {
             _status |= ST_TxRDY_bm;
             _txDone = true;     // defer Tx interrupt
         }

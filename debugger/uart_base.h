@@ -1,6 +1,8 @@
 #ifndef __DEBUGGER_UART_BASE_H__
 #define __DEBUGGER_UART_BASE_H__
 
+#include <Stream.h>
+
 #include "device.h"
 
 namespace debugger {
@@ -43,6 +45,9 @@ protected:
 
     virtual void resetUart() = 0;
     virtual void loopUart() = 0;
+    /** Send |data| on |line|, or drop it if no program on the host has the
+     * port open, as a wire would. False if the port is full. */
+    static bool sendLine(Stream &line, uint8_t data);
     void write(uint32_t addr, uint16_t data) override;
     uint16_t read(uint32_t addr) override;
     void assertRxIntr();

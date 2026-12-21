@@ -28,6 +28,19 @@ bool UartBase::loop() {
     return true;
 }
 
+// What nobody reads fills the port, and a program waiting for its output
+// to drain would wait forever.
+bool UartBase::sendLine(Stream &line, uint8_t data) {
+#if defined(AuxLine)
+    if (&line == &AuxLine && !AuxLine.dtr())
+        return true;
+#endif
+    if (line.availableForWrite() <= 0)
+        return false;
+    line.write(data);
+    return true;
+}
+
 void UartBase::assertRxIntr() {
     if (_rxIntr == 0)
         return;
