@@ -1,6 +1,7 @@
 #include "regs_f3850.h"
 #include "debugger.h"
 #include "pins_f3850.h"
+#include "seq_f3850.h"
 
 #define LOG_ROMC(e)
 // #define LOG_ROMC(e) e
@@ -214,45 +215,25 @@ void RegsF3850::print() const {
 }
 
 void RegsF3850::save() {
-    static constexpr uint8_t SAVE_A[] = {
-            0x17,  // ST ; (DC)<-A
-    };
-    static constexpr uint8_t SAVE_ISAR[] = {
-            0x0A,  // LR A,IS
-            0x17,  // ST
-    };
-    static constexpr uint8_t SAVE_REGS[] = {
-            0x40, 0x17,  // LR A,0; ST
-            0x41, 0x17,  // LR A,1; ST
-            0x42, 0x17,  // LR A,2; ST
-            0x43, 0x17,  // LR A,3; ST
-            0x44, 0x17,  // LR A,4; ST
-            0x45, 0x17,  // LR A,5; ST
-            0x46, 0x17,  // LR A,6; ST
-            0x47, 0x17,  // LR A,7; ST
-            0x48, 0x17,  // LR A,8; ST
-            0x49, 0x17,  // LR A,J; ST
-            0x4A, 0x17,  // LR A,HU; ST
-            0x4B, 0x17,  // LR A,HL; ST
-            0x00, 0x17,  // LR A,KU; ST
-            0x01, 0x17,  // LR A,KL; ST
-            0x02, 0x17,  // LR A,QU; ST
-            0x03, 0x17,  // LR A,QL; ST
-    };
+    static constexpr auto SAVE_A = SeqF3850().st();
+    static constexpr auto SAVE_ISAR = SeqF3850().lrAIs().st();
+    static constexpr auto SAVE_REGS = [] {
+        SeqF3850 seq;
+        for (uint8_t r = 0; r < 16; ++r)
+            seq.lrA(r).st();
+        return seq;
+    }();
     // W reaches A only through J, which is saved first.
-    static constexpr uint8_t SAVE_W[] = {
-            0x1E,  // LR J,W
-            0x49,  // LR A,J
-            0x17,  // ST
-    };
+    static constexpr auto SAVE_W = SeqF3850().lrJW().lrA(J).st();
 
     // Injected fetches advance PC0 and each ST advances DC0.
     const auto pc = _pc0;
     const auto dc = _dc0;
-    _pins->captureWrites(SAVE_A, sizeof(SAVE_A), &_a, sizeof(_a));
-    _pins->captureWrites(SAVE_ISAR, sizeof(SAVE_ISAR), &_isar, sizeof(_isar));
-    _pins->captureWrites(SAVE_REGS, sizeof(SAVE_REGS), _r, sizeof(_r));
-    _pins->captureWrites(SAVE_W, sizeof(SAVE_W), &_w, sizeof(_w));
+    _pins->captureWrites(SAVE_A.data(), SAVE_A.size(), &_a, sizeof(_a));
+    _pins->captureWrites(
+            SAVE_ISAR.data(), SAVE_ISAR.size(), &_isar, sizeof(_isar));
+    _pins->captureWrites(SAVE_REGS.data(), SAVE_REGS.size(), _r, sizeof(_r));
+    _pins->captureWrites(SAVE_W.data(), SAVE_W.size(), &_w, sizeof(_w));
     _pc0 = pc;
     _dc0 = dc;
 }
@@ -260,16 +241,18 @@ void RegsF3850::save() {
 // Scratchpad registers are written through as they are set; W goes through A
 // and J, so J follows it, and A, used by every load, comes last.
 void RegsF3850::restore() {
-    const uint8_t LOAD_ALL[] = {
-            0x20, _w, 0x59, 0x1D,  // LI w;  LR J,A; LR W,J
-            0x20, _r[9], 0x59,     // LI j;  LR J,A
-            uint8(0x60 | isu()),   // LISU isu
-            uint8(0x68 | isl()),   // LISL isl
-            0x20, _a,              // LI a
-    };
+    const auto LOAD_ALL = SeqF3850()
+                                  .li(_w)
+                                  .lrJA()
+                                  .lrWJ()
+                                  .li(_r[J])
+                                  .lrJA()
+                                  .lisu(isu())
+                                  .lisl(isl())
+                                  .li(_a);
 
     const auto pc = _pc0;
-    _pins->execInst(LOAD_ALL, sizeof(LOAD_ALL));
+    _pins->execInst(LOAD_ALL.data(), LOAD_ALL.size());
     _pc0 = pc;
 }
 
@@ -291,17 +274,12 @@ void RegsF3850::update_r(uint8_t num, uint8_t val) {
 uint8_t RegsF3850::read_reg(uint8_t addr) {
     const auto isu = (addr >> 3) & 7;
     const auto isl = addr & 7;
-    const uint8_t READ_REG[] = {
-            uint8(0x60 | isu),  // LISU isu
-            uint8(0x68 | isl),  // LISL isl
-            0x4C,               // LR A,S
-            0x17,               // ST
-    };
+    const auto READ_REG = SeqF3850().lisu(isu).lisl(isl).lrAS().st();
 
     uint8_t val;
     const auto pc = _pc0;
     const auto dc = _dc0;
-    _pins->captureWrites(READ_REG, sizeof(READ_REG), &val, sizeof(val));
+    _pins->captureWrites(READ_REG.data(), READ_REG.size(), &val, sizeof(val));
     _pc0 = pc;
     _dc0 = dc;
     return val;
@@ -310,26 +288,19 @@ uint8_t RegsF3850::read_reg(uint8_t addr) {
 void RegsF3850::write_reg(uint8_t addr, uint8_t val) {
     const auto isu = (addr >> 3) & 7;
     const auto isl = addr & 7;
-    const uint8_t WRITE_REG[] = {
-            uint8(0x60 | isu),  // LISU isu
-            uint8(0x68 | isl),  // LISL isl
-            0x20, val,          // LI val
-            0x5C,               // LR S,A
-    };
+    const auto WRITE_REG = SeqF3850().lisu(isu).lisl(isl).li(val).lrSA();
     const auto pc = _pc0;
-    _pins->execInst(WRITE_REG, sizeof(WRITE_REG));
+    _pins->execInst(WRITE_REG.data(), WRITE_REG.size());
     _pc0 = pc;
 }
 
 uint8_t RegsF3850::read_io(uint8_t addr) {
     if (addr < 2) {  // ports 0 and 1 are on the CPU
-        const uint8_t READ_IO[] = {
-                uint8(0xA0 | addr), 0x17,  // INS addr; ST
-        };
+        const auto READ_IO = SeqF3850().ins(addr).st();
         const auto pc = _pc0;
         const auto dc = _dc0;
         uint8_t val;
-        _pins->captureWrites(READ_IO, sizeof(READ_IO), &val, sizeof(val));
+        _pins->captureWrites(READ_IO.data(), READ_IO.size(), &val, sizeof(val));
         _pc0 = pc;
         _dc0 = dc;
         return val;
@@ -341,12 +312,9 @@ uint8_t RegsF3850::read_io(uint8_t addr) {
 
 void RegsF3850::write_io(uint8_t addr, uint8_t val) {
     if (addr < 2) {  // ports 0 and 1 are on the CPU
-        const uint8_t WRITE_IO[] = {
-                0x20, val,           // LI val
-                uint8(0xB0 | addr),  // OUTS addr
-        };
+        const auto WRITE_IO = SeqF3850().li(val).outs(addr);
         const auto pc = _pc0;
-        _pins->execInst(WRITE_IO, sizeof(WRITE_IO));
+        _pins->execInst(WRITE_IO.data(), WRITE_IO.size());
         _pc0 = pc;
         return;
     }

@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "mems_mc6800.h"
 #include "pins_mc6800_base.h"
+#include "seq_mc6800.h"
 
 namespace debugger {
 namespace mc6800 {
@@ -27,15 +28,10 @@ RegsMc6800::RegsMc6800(PinsMc6800Base *pins) : _pins(pins), _buffer(line) {}
  */
 
 SoftwareType RegsMc6800::checkSoftwareType() {
-    static constexpr uint8_t DETECT_8861[] = {
-            0xCE, 0xFF, 0xFF,  // LDX #$FFFF ; 1:2:3
-            0xEC, 0x01,        // CPX 1,X    ; 1:2:n:n:R:r
-                               // ADX #1     ; 1:2:n:n
-            0x01, 0x01,        // NOP        ; 1:N
-            0x01, 0x01,        // NOP        ; 1:N
-            0xFF, 0x01, 0x00,  // STX $0100  ; 1:2:3:n:B:b
-    };
-    _pins->injectReads(DETECT_8861, sizeof(DETECT_8861));
+    // CPX reads all four bytes of the NOPs, ADX the first two.
+    static constexpr auto DETECT_8861 =
+            SeqMc6800().ldx(0xFFFF).cpxX(1).nop().nop().stx(0x0100);
+    _pins->injectReads(DETECT_8861.data(), DETECT_8861.size());
     uint8_t x[2];
     _pins->captureWrites(x, sizeof(x));
     _type = x[0] ? SW_MC6800 : SW_MB8861;
@@ -61,16 +57,9 @@ void RegsMc6800::print() const {
     cli.println(_buffer);
 }
 
-const uint8_t RegsMc6800::LDS_7FFF[3] = {
-        0x8E, 0x7F, 0xFF,  // LDS #$7FFF ; 1:2:3
-};
-
-const uint8_t RegsMc6800::STAA_8000[3] = {
-        0xB7, 0x80, 0x00,  // STAA $8000 ; 1:2:3:n:B
-};
-
 void RegsMc6800::reset() {
-    _pins->injectReads(LDS_7FFF, sizeof(LDS_7FFF));
+    static constexpr auto LDS_7FFF = SeqMc6800().lds(0x7FFF);
+    _pins->injectReads(LDS_7FFF.data(), LDS_7FFF.size());
 }
 
 void RegsMc6800::save() {
@@ -95,17 +84,15 @@ void RegsMc6800::save() {
 
 void RegsMc6800::restore() {
     const uint16_t sp = _sp - 7;  // RTI pulls 7 bytes back to _sp
-    // clang-format off
-    const uint8_t LDS_RTI[3 + 10] = {
-            0x8E, hi(sp), lo(sp),  // LDS #sp ; 1:2:3
-            0x3B, 0,0,             // RTI     ; 1:N:n:R:r:r:r:r:r:r
-            _cc,
-            _b, _a,
-            hi(_x), lo(_x),
-            hi(_pc), lo(_pc),
-    };
-    // clang-format on
-    _pins->injectReads(LDS_RTI, sizeof(LDS_RTI));
+    const auto LDS_RTI = SeqMc6800()
+                                 .lds(sp)
+                                 .rti()
+                                 .pull(_cc)
+                                 .pull(_b)
+                                 .pull(_a)
+                                 .pull16(_x)
+                                 .pull16(_pc);
+    _pins->injectReads(LDS_RTI.data(), LDS_RTI.size());
 }
 
 uint16_t RegsMc6800::capture(const Signals *stack, bool step) {

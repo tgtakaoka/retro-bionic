@@ -4,6 +4,7 @@
 #include "inst_mc68hc16.h"
 #include "mems_mc68hc16.h"
 #include "pins_mc68hc16.h"
+#include "seq_mc68hc16.h"
 
 namespace debugger {
 namespace mc68hc16 {
@@ -115,14 +116,8 @@ void RegsMc68hc16::print() const {
 // stacks the MAC unit below that. BRA back to the origin fetches it again
 // once both have run.
 void RegsMc68hc16::save() {
-    // clang-format off
-    static constexpr uint8_t SAVE[] = {
-        0x34, 0x7F,  // PSHM D,E,X,Y,Z,K,CCR
-        0x27, 0xB8,  // PSHMAC
-        0xB0, 0xF6,  // BRA  org
-    };
-    // clang-format on
-    static_assert(SAVE[sizeof(SAVE) - 1] == uint8_t(-(sizeof(SAVE) + 4)),
+    static constexpr auto SAVE = SeqMc68hc16().pshmAll().pshmac().braOrg();
+    static_assert(SAVE[SAVE.size() - 1] == uint8_t(-(SAVE.size() + 4)),
             "BRA org: the displacement is from the BRA plus 6");
     constexpr uint_fast8_t PSHM_BYTES = 14;
     constexpr uint_fast8_t PSHMAC_BYTES = 12;
@@ -134,7 +129,7 @@ void RegsMc68hc16::save() {
     auto org = _vector != NONE ? InstMc68hc16::ORG_PARK : _parkedAddr;
     uint8_t buf[PSHM_BYTES + PSHMAC_BYTES];
     uint32_t addrs[sizeof(buf)];
-    const auto n = _pins->captureWrites(SAVE, sizeof(SAVE), buf, addrs,
+    const auto n = _pins->captureWrites(SAVE.data(), SAVE.size(), buf, addrs,
             sizeof(buf), org, PinsMc68hc16::EXIT_ORG);
     if (n < sizeof(buf) || _pins->cutShort()) {
         cli.println("?save: registers not pushed");
@@ -207,18 +202,15 @@ void RegsMc68hc16::restore() {
     for (uint_fast8_t i = 0; i < 6; ++i)
         stageWord(mac - 2 * i, _mac[i]);
     const auto s = wrap(mac - 12);  // SK:SP for PULMAC
-    // clang-format off
-    const uint8_t RESTORE[] = {
-        0xF5, uint8_t((s >> 16) & 0xF),          // LDAB #sk
-        0x37, 0x9F,                              // TBSK
-        0x37, 0xBF, uint8_t(s >> 8), uint8_t(s), // LDS  #sp
-        0x27, 0xB9,                              // PULMAC
-        0x35, 0x7E,                              // PULM D,E,X,Y,Z,K
-        0x27, 0x77,                              // RTI
-    };
-    // clang-format on
+    const auto RESTORE = SeqMc68hc16()
+                                 .ldab((s >> 16) & 0xF)
+                                 .tbsk()
+                                 .lds(s)
+                                 .pulmac()
+                                 .pulmAll()
+                                 .rti();
     auto org = _vector != NONE ? InstMc68hc16::ORG_PARK : _parkedAddr;
-    _pins->execInst(RESTORE, sizeof(RESTORE), org, _pc);
+    _pins->execInst(RESTORE.data(), RESTORE.size(), org, _pc);
     _vector = NONE;
     _parkedAddr = org;  // the fetch of the PC, as the bus showed it
 }

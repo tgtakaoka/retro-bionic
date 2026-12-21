@@ -1,9 +1,13 @@
 #include "regs_hd6120.h"
 #include "debugger.h"
 #include "pins_hd6120.h"
+#include "seq_pdp8.h"
 
 namespace debugger {
 namespace hd6120 {
+
+using pdp8::SeqPdp8;
+
 namespace {
 // clang-format off
 //                             1         2         3         4         5         6
@@ -34,20 +38,19 @@ void RegsHd6120::print() const {
 }
 
 void RegsHd6120::save() {
-    static const uint16_t SAVE[] = {
-            04322,  // JMS 7722; capture PC
-            03001,  // DCA 0001; capture AC
-            07701,  // ACL     ; MQ->AC
-            03002,  // DCA 0002; capture MQ
-            06256,  // GCF     ; FLAGS->AC
-            03003,  // DCA 0003; capture FLAGS
-            06207,  // RSP1    ; SP1->AC
-            03004,  // DCA 0004; capture SP1
-            06227,  // RSP2    ; SP2->AC
-            03005,  // DCA 0005; capture SP2
-    };
+    static constexpr auto SAVE = SeqPdp8()
+                                         .jms(07722)
+                                         .dca(1)  // AC
+                                         .acl()
+                                         .dca(2)  // MQ
+                                         .gcf()
+                                         .dca(3)  // FLAGS
+                                         .rsp1()
+                                         .dca(4)  // SP1
+                                         .rsp2()
+                                         .dca(5);  // SP2
     uint16_t buffer[6];
-    _pins->captureWrites(SAVE, length(SAVE), buffer, length(buffer));
+    _pins->captureWrites(SAVE.data(), SAVE.size(), buffer, length(buffer));
     _pc = (buffer[0] - 1) & 07777;  // offset JMS instruction
     _ac = buffer[1];
     _mq = buffer[2];
@@ -57,43 +60,31 @@ void RegsHd6120::save() {
 }
 
 void RegsHd6120::restore() {
-    const uint16_t FLAGS[] = {
-            07200,          // CLA
-            01004, _sp1,    // TAD 0004  ; Load _sp1
-            06217,          // LSP1      ; AC->SP1, AC=0
-            01005, _sp2,    // TAD 0005  ; Load _sp2
-            06237,          // LSP2      ; AC->SP2, AC=0
-            01002, _mq,     // TAD 0002  ; Load _mq
-            07421,          // MQL       ; AC->MQ
-            01003, _flags,  // TAD 0003  ; Load _flags
-            06005,          // RTF       ; AC->FLAGS
-    };
+    auto seq = SeqPdp8()
+                       .cla()
+                       .tad(4, _sp1)
+                       .lsp1()
+                       .tad(5, _sp2)
+                       .lsp2()
+                       .tad(2, _mq)
+                       .mql()
+                       .tad(3, _flags)
+                       .rtf();
     // RTF turns interrupts on, one instruction late: an IOF there turns
     // them off again when the program had them off.
-    const uint16_t JUMP[] = {
-            01001, _ac,     // TAD 0001  ; Load _ac
-            05400, _pc,     // JMP I 0000; Jump to _pc
-    };
-    uint16_t seq[length(FLAGS) + 1 + length(JUMP)];
-    uint_fast8_t n = 0;
-    for (auto w : FLAGS)
-        seq[n++] = w;
     if (_ieff() == 0)
-        seq[n++] = 06002;  // IOF
-    for (auto w : JUMP)
-        seq[n++] = w;
-    _pins->injectReads(seq, n);
+        seq.iof();
+    seq.tad(1, _ac).jmpI(_pc);
+    _pins->injectReads(seq.data(), seq.size());
 }
 
 void RegsHd6120::breakPoint() {
-    static const uint16_t EXIT_CP[] = {
-            05323,  // JMP 7723  ; Control panel vector
-            06003,  // PG0       ; Reset HLTFLG
-            06004,  // PEX       ; Exit from Panel mode after next instruction
-            05323,  // JMP 7723
-    };
+    // The first JMP is the control panel vector. PEX leaves panel mode after
+    // the next instruction.
+    static constexpr auto EXIT_CP = SeqPdp8().jmp(07723).pg0().pex().jmp(07723);
     uint16_t buffer[1];
-    _pins->captureWrites(EXIT_CP, length(EXIT_CP), buffer, length(buffer));
+    _pins->captureWrites(
+            EXIT_CP.data(), EXIT_CP.size(), buffer, length(buffer));
     save();
     _pc = buffer[0] - 1;  // offset break point HLT
 }

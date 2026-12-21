@@ -55,6 +55,23 @@ window answered across those re-fetches, not just until its last byte has gone
 out. Serve an injected interrupt handler's vector for as long as the CPU asks
 for it. **[hw]**
 
+### Build injected sequences with `Seq` **[code]**
+
+Instructions to inject are a `Seq` (`debugger/seq.h`), not a byte array with
+the mnemonics in comments. Each target derives its own in `seq_<arch>.h`, with
+a function per instruction it injects, named after the mnemonic:
+
+```cpp
+static constexpr auto SAVE_OTHERS = SeqZ80().pushIx().pushIy();
+const auto LD_OTHERS = SeqZ80().ldA(_i).ldIA().popIy(_iy).popIx(_ix);
+```
+
+A sequence without variables is `static constexpr`, so a relative jump or a
+length it depends on can be checked by `static_assert`, and one longer than
+the target's `MAX` does not compile. A sequence with variables is not checked:
+give `MAX` room for the longest. Vectors, stack frames and opcode tables stay
+arrays.
+
 ### Resume from an explicit origin, never from the ring **[code]**
 
 A CPU parked mid-transaction resumes at the address it was parked at, which

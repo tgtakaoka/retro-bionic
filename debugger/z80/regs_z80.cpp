@@ -1,6 +1,7 @@
 #include "regs_z80.h"
 #include "debugger.h"
 #include "mems_z80.h"
+#include "seq_z80.h"
 
 namespace debugger {
 namespace z80 {
@@ -45,49 +46,38 @@ void RegsZ80::print() const {
 }
 
 void RegsZ80::exchangeRegs() const {
-    static constexpr uint8_t EXCHANGE[] = {
-            0x08,  // EX AF, AF'
-            0xD9,  // EXX
-    };
-    _pins->execInst(EXCHANGE, sizeof(EXCHANGE));
+    static constexpr auto EXCHANGE = SeqZ80().exAf().exx();
+    _pins->execInst(EXCHANGE.data(), EXCHANGE.size());
 }
 
 void RegsZ80::saveRegs(reg &regs) const {
-    static constexpr uint8_t PUSH_ALL[] = {
-            0xF5,  // PUSH AF
-            0xC5,  // PUSH BC
-            0xD5,  // PUSH DE
-            0xE5,  // PUSH HL
-    };
+    static constexpr auto PUSH_ALL =
+            SeqZ80().pushAf().pushBc().pushDe().pushHl();
     _pins->captureWrites(
-            PUSH_ALL, sizeof(PUSH_ALL), (uint8_t *)&regs, sizeof(regs));
+            PUSH_ALL.data(), PUSH_ALL.size(), (uint8_t *)&regs, sizeof(regs));
 }
 
 void RegsZ80::restoreRegs(const reg &regs) const {
-    const uint8_t POP_ALL[] = {
-            0xF1, regs.f, regs.a,  // POP AF
-            0xC1, regs.c, regs.b,  // POP BC
-            0xD1, regs.e, regs.d,  // POP DE
-            0xE1, regs.l, regs.h,  // POP HL
-    };
-    _pins->execInst(POP_ALL, sizeof(POP_ALL));
+    const auto POP_ALL = SeqZ80().popAf(uint16(regs.a, regs.f))
+                                 .popBc(regs.bc())
+                                 .popDe(regs.de())
+                                 .popHl(regs.hl());
+    _pins->execInst(POP_ALL.data(), POP_ALL.size());
 }
 
 void RegsZ80::save() {
     // LD A,I copies IFF2, which a halt's NMI left as the program had it
-    static constexpr uint8_t SAVE_MAIN[] = {
-            0xC7,        // RST 0
-            0xF5,        // PUSH AF
-            0xED, 0x57,  // LD A, I
-            0xF5,        // PUSH AF
-            0xF3,        // DI
-            0xC5,        // PUSH BC
-            0xD5,        // PUSH DE
-            0xE5,        // PUSH HL
-    };
+    static constexpr auto SAVE_MAIN = SeqZ80().rst0()
+                                              .pushAf()
+                                              .ldAI()
+                                              .pushAf()
+                                              .di()
+                                              .pushBc()
+                                              .pushDe()
+                                              .pushHl();
     uint8_t buffer[12];
     _sp = _pins->captureWrites(
-            SAVE_MAIN, sizeof(SAVE_MAIN), buffer, sizeof(buffer));
+            SAVE_MAIN.data(), SAVE_MAIN.size(), buffer, sizeof(buffer));
     _sp += 1;  // RST's first push is at SP-1
     _pc = be16(buffer) - 1;  // offset RST instruction
     _main.a = buffer[2];
@@ -103,36 +93,27 @@ void RegsZ80::save() {
     exchangeRegs();
     saveRegs(_alt);
     exchangeRegs();
-    static constexpr uint8_t SAVE_OTHERS[] = {
-            0xDD, 0xE5,  // PUSH IX
-            0xFD, 0xE5,  // PUSH IY
-    };
-    _pins->captureWrites(SAVE_OTHERS, sizeof(SAVE_OTHERS), buffer, 4);
+    static constexpr auto SAVE_OTHERS = SeqZ80().pushIx().pushIy();
+    _pins->captureWrites(SAVE_OTHERS.data(), SAVE_OTHERS.size(), buffer, 4);
     _ix = be16(buffer + 0);
     _iy = be16(buffer + 2);
 }
 
-// POPs take the injected bytes, not the stack.
 void RegsZ80::restore() {
-    const uint8_t LD_OTHERS[] = {
-            0x3E, _i,                      // LD A, _i
-            0xED, 0x47,                    // LD I, A
-            0xFD, 0xE1, lo(_iy), hi(_iy),  // POP IY, _iy
-            0xDD, 0xE1, lo(_ix), hi(_ix),  // POP IX, _ix
-    };
-    _pins->execInst(LD_OTHERS, sizeof(LD_OTHERS));
+    const auto LD_OTHERS = SeqZ80().ldA(_i).ldIA().popIy(_iy).popIx(_ix);
+    _pins->execInst(LD_OTHERS.data(), LD_OTHERS.size());
     restoreRegs(_main);
     exchangeRegs();
     restoreRegs(_alt);
     exchangeRegs();
-    // EI takes effect after JP
-    const uint8_t ei = _iff ? 0xFB : 0xF3;
-    const uint8_t LD_ALL[] = {
-            0x31, lo(_sp), hi(_sp),  // LD SP, _sp
-            ei,                      // EI/DI
-            0xC3, lo(_pc), hi(_pc),  // JP _pc
-    };
-    _pins->execInst(LD_ALL, sizeof(LD_ALL));
+    auto LD_ALL = SeqZ80().ldSp(_sp);
+    if (_iff) {
+        LD_ALL.ei();  // takes effect after JP
+    } else {
+        LD_ALL.di();
+    }
+    LD_ALL.jp(_pc);
+    _pins->execInst(LD_ALL.data(), LD_ALL.size());
 }
 
 void RegsZ80::helpRegisters() const {

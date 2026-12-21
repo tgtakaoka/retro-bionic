@@ -5,6 +5,7 @@
 #include "inst_z380.h"
 #include "mems_z380.h"
 #include "regs_z380.h"
+#include "seq_z380.h"
 #include "signals_z380.h"
 
 namespace debugger {
@@ -239,25 +240,22 @@ void PinsZ380::resetPins() {
 // On-chip I/O has no external strobe, so these writes do not show on the
 // bus.
 void PinsZ380::setupBus() {
-    // clang-format off
-    static constexpr uint8_t SEQ[] = {
-        0xAF,              // XOR A
-        0xED, 0x39, 0x08,  // OUT0 (08H), A  ; LMWR
-        0xED, 0x39, 0x09,  // OUT0 (09H), A  ; UMWR
-        0xED, 0x39, 0x0A,  // OUT0 (0AH), A  ; MMWR0
-        0xED, 0x39, 0x0B,  // OUT0 (0BH), A  ; MMWR1
-        0xED, 0x39, 0x0C,  // OUT0 (0CH), A  ; MMWR2
-        0xED, 0x39, 0x0D,  // OUT0 (0DH), A  ; MMWR3
-        0xED, 0x39, 0x0E,  // OUT0 (0EH), A  ; IOWR
-        0x3E, 0x02,        // LD A, 02H
-        0xED, 0x39, 0x11,  // OUT0 (11H), A  ; IOCR0: IOCLK = BUSCLK/2
-        0x18, 0xE3,        // JR org
-    };
-    // clang-format on
-    static_assert(SEQ[sizeof(SEQ) - 1] == uint8_t(-sizeof(SEQ)),
+    static constexpr auto SEQ = SeqZ380()
+                                        .xorA()
+                                        .out0A(0x08)  // LMWR
+                                        .out0A(0x09)  // UMWR
+                                        .out0A(0x0A)  // MMWR0
+                                        .out0A(0x0B)  // MMWR1
+                                        .out0A(0x0C)  // MMWR2
+                                        .out0A(0x0D)  // MMWR3
+                                        .out0A(0x0E)  // IOWR
+                                        .ldA(0x02)
+                                        .out0A(0x11)  // IOCR0: IOCLK = BUSCLK/2
+                                        .jrOrg();
+    static_assert(SEQ[SEQ.size() - 1] == uint8_t(-SEQ.size()),
             "JR org: the displacement is minus the length");
     auto org = _regs->nextIp();
-    execInst(SEQ, sizeof(SEQ), org, EXIT_ORG);
+    execInst(SEQ.data(), SEQ.size(), org, EXIT_ORG);
 }
 
 #ifdef PROFILE_CYCLES
@@ -269,8 +267,8 @@ void PinsZ380::dataLoopback() {
     const auto start = _regs->nextIp();  // even: the reset fetch
     auto org = start;
     // LD SP,8000H; a fault on a low bit can only make it 8004H, still even.
-    static constexpr uint8_t SP_8000[] = {0x31, 0x00, 0x80, 0x00};
-    execInst(SP_8000, sizeof(SP_8000), org);
+    static constexpr auto SP_8000 = SeqZ380().ldSp(0x8000).nop();
+    execInst(SP_8000.data(), SP_8000.size(), org);
     uint8_t high[2] = {0, 0};  // per lane: bits read 1 for a 0 sent
     uint8_t low[2] = {0, 0};   // per lane: bits read 0 for a 1 sent
     for (uint_fast8_t lane = 0; lane < 2 && !_cutShort; ++lane) {
@@ -278,12 +276,15 @@ void PinsZ380::dataLoopback() {
             const uint8_t sent = k < 8 ? (1 << k) : ~(1 << (k - 8));
             // odd lane: 3E n F5 at 0,1,2; even lane: one NOP first. The
             // JR $+2 fetches the exit again after the push has landed.
-            uint8_t seq[] = {0x3E, sent, 0xF5, 0x00, 0x18, 0x00};
-            if (lane == 1) {
-                seq[0] = 0x00, seq[1] = 0x3E, seq[2] = sent, seq[3] = 0xF5;
-            }
+            SeqZ380 seq;
+            if (lane == 1)
+                seq.nop();
+            seq.ldA(sent).pushAf();
+            if (lane == 0)
+                seq.nop();
+            seq.jrNext();
             uint8_t buf[2] = {0, 0};
-            captureWrites(seq, sizeof(seq), buf, sizeof(buf), org);
+            captureWrites(seq.data(), seq.size(), buf, sizeof(buf), org);
             const uint8_t got = buf[1];  // A, pushed above F
             high[lane] |= got & ~sent;
             low[lane] |= ~got & sent;
@@ -301,8 +302,8 @@ void PinsZ380::dataLoopback() {
     if (_cutShort)
         return;
     // Park back at the reset fetch, where setupBus() starts.
-    const uint8_t back[] = {0xC3, uint8_t(start), uint8_t(start >> 8), 0x00};
-    execInst(back, sizeof(back), org, start);
+    const auto back = SeqZ380().jp(start).nop();
+    execInst(back.data(), back.size(), org, start);
     if ((high[0] | low[0] | high[1] | low[1]) == 0)
         return;
     cli.print("?data loopback: odd D0-D7 high=");

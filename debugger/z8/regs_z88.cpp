@@ -3,9 +3,13 @@
 #include "debugger.h"
 #include "inst_z88.h"
 #include "pins_z88.h"
+#include "seq_z8.h"
 
 namespace debugger {
 namespace z88 {
+
+using z8::SeqZ8;
+
 namespace {
 // clang-format off
 //                    01234567890123456789012345678901234567890123456
@@ -38,44 +42,31 @@ void RegsZ88::reset() {
     write_reg(P0M, 0xFF);      // Port 0 = A15-A8
     constexpr auto PM = 241;   // Port 1 Mode
     write_reg(PM, (2 << 4) | 0x08);  // P35 = #DM
-    static constexpr uint8_t JP_RESET[] = {
-            0x8D,  // JP ORG_RESET
-            hi(InstZ88::ORG_RESET),
-            lo(InstZ88::ORG_RESET),
-    };
-    _pins->execInst(JP_RESET, sizeof(JP_RESET));
+    static constexpr auto JP_RESET = SeqZ8().jp(InstZ88::ORG_RESET);
+    _pins->execInst(JP_RESET.data(), JP_RESET.size());
 }
 
 void RegsZ88::switchBank(RegSpace space) {
     if (space == SET_BANK1) {
-        static constexpr uint8_t BANK1[] = {
-                0x46, FLAGS, 0x01,  // OR FLAGS, #F_BANK
-        };
-        _pins->execInst(BANK1, sizeof(BANK1));
+        static constexpr auto BANK1 = SeqZ8().orImm(FLAGS, 0x01);  // F_BANK
+        _pins->execInst(BANK1.data(), BANK1.size());
     } else {
-        static constexpr uint8_t BANK0[] = {
-                0x56, FLAGS, 0xFE,  // AND FLAGS, #LNOT F_BANK
-        };
-        _pins->execInst(BANK0, sizeof(BANK0));
+        static constexpr auto BANK0 = SeqZ8().andImm(FLAGS, 0xFE);  // ~F_BANK
+        _pins->execInst(BANK0.data(), BANK0.size());
     }
 }
 
 uint_fast8_t RegsZ88::save_rp0() const {
-    static constexpr uint8_t SAVE_RP0[] = {
-            0xA0, SPH,  // INCW SPH
-            0x70, RP0,  // PUSH RP0
-    };
+    static constexpr auto SAVE_RP0 = SeqZ8().incw(SPH).push(RP0);
     uint8_t rp0;
     _pins->captureWrites(
-            SAVE_RP0, sizeof(SAVE_RP0), nullptr, &rp0, sizeof(rp0));
+            SAVE_RP0.data(), SAVE_RP0.size(), nullptr, &rp0, sizeof(rp0));
     return rp0;
 }
 
 void RegsZ88::restore_rp0(uint_fast8_t rp0) const {
-    const uint8_t RESTORE_RP0[] = {
-            0x31, InstZ88::SRP0(rp0),  // SRP0 #rp0
-    };
-    _pins->execInst(RESTORE_RP0, sizeof(RESTORE_RP0));
+    const auto RESTORE_RP0 = SeqZ8().srp(InstZ88::SRP0(rp0));
+    _pins->execInst(RESTORE_RP0.data(), RESTORE_RP0.size());
 }
 
 void RegsZ88::save_sfrs() {
@@ -107,31 +98,25 @@ void RegsZ88::restore_sfrs() {
 
 // LDE writes to external memory, where it is captured.
 uint_fast8_t RegsZ88::save_r(uint_fast8_t num) const {
-    const uint8_t SAVE_R[] = {
-            0xD3, uint8((num << 4) | 0 | 1),  // LDE @RR0,Rn
-    };
+    const auto SAVE_R = SeqZ8().ldeZ88(num);
     uint8_t val;
-    _pins->captureWrites(SAVE_R, sizeof(SAVE_R), nullptr, &val, sizeof(val));
+    _pins->captureWrites(
+            SAVE_R.data(), SAVE_R.size(), nullptr, &val, sizeof(val));
     return val;
 }
 
 void RegsZ88::restore_r(uint_fast8_t num, uint8_t val) const {
     if (InstZ88::writeOnly(_rp0, _rp1, num))
         return;
-    const uint8_t LOAD_R[] = {
-            uint8(num, 0x0C), val,  // LD rn,#val
-    };
-    _pins->execInst(LOAD_R, sizeof(LOAD_R));
+    const auto LOAD_R = SeqZ8().ldR(num, val);
+    _pins->execInst(LOAD_R.data(), LOAD_R.size());
 }
 
 uint_fast8_t RegsZ88::raw_read_reg(uint8_t addr) const {
-    const uint8_t READ_REG[] = {
-            0x08, addr,  // LD R0,addr
-            0xD3, 0x01,  // LDE @RR0,R0
-    };
+    const auto READ_REG = SeqZ8().ldR0(addr).ldeZ88(0);
     uint8_t val;
     _pins->captureWrites(
-            READ_REG, sizeof(READ_REG), nullptr, &val, sizeof(val));
+            READ_REG.data(), READ_REG.size(), nullptr, &val, sizeof(val));
     return val;
 }
 
@@ -142,13 +127,9 @@ uint_fast8_t RegsZ88::read_reg(uint8_t addr, RegSpace space) {
     uint8_t val;
     if (space == SET_TWO && addr >= 0xC0) {
         // Accessed by Indirect register, Indexed register, and stack operation
-        const uint8_t READ_TWO[] = {
-                0x0C, addr,  // LD R0,#addr
-                0xC7, 0x00,  // LD R0,@R0
-                0xD3, 0x01,  // LDE @RR0,R0
-        };
+        const auto READ_TWO = SeqZ8().ldR(0, addr).ldR0AtR0().ldeZ88(0);
         _pins->captureWrites(
-                READ_TWO, sizeof(READ_TWO), nullptr, &val, sizeof(val));
+                READ_TWO.data(), READ_TWO.size(), nullptr, &val, sizeof(val));
     } else {
         if (addr >= 0xE0)
             switchBank(space);
@@ -165,21 +146,16 @@ void RegsZ88::write_reg(uint8_t addr, uint8_t val, RegSpace space) {
         const auto rp0 = save_rp0();
         restore_rp0(R(0));
         const auto r0 = save_r(0);
-        const uint8_t WRITE_TWO[] = {
-                0x0C, addr,       // LD R0,#addr
-                0xD6, R(0), val,  // LD @R0,#val
-        };
-        _pins->execInst(WRITE_TWO, sizeof(WRITE_TWO));
+        const auto WRITE_TWO = SeqZ8().ldR(0, addr).ldAtImm(R(0), val);
+        _pins->execInst(WRITE_TWO.data(), WRITE_TWO.size());
         restore_r(0, r0);
         restore_rp0(rp0);
         return;
     }
     if (addr >= 0xE0)
         switchBank(space);
-    const uint8_t WRITE_REG[] = {
-            0xE6, addr, val,  // LD addr,#val
-    };
-    _pins->execInst(WRITE_REG, sizeof(WRITE_REG));
+    const auto WRITE_REG = SeqZ8().ldImm(addr, val);
+    _pins->execInst(WRITE_REG.data(), WRITE_REG.size());
     update_r(addr, val);
 }
 

@@ -4,6 +4,7 @@
 #include "inst_z80.h"
 #include "mems_z80.h"
 #include "regs_z180.h"
+#include "seq_z80.h"
 #include "signals_z180.h"
 
 #define USART_Z180 0x0140
@@ -13,6 +14,7 @@ namespace z180 {
 
 using z80::InstZ80;
 using z80::MemsZ80;
+using z80::SeqZ80;
 using z80::waitUntil;
 
 // clang-format off
@@ -146,20 +148,15 @@ constexpr uint8_t PINS_INPUT[] = {
 
 // Set 0-wait for memory and 1-wait for I/O (DCNTL)
 // Disable DRAM refresh (RCR)
-constexpr uint8_t Z180_CONFIG[] = {
-        0xAF,              // XOR A
-        0xED, 0x39, 0x32,  // OUT0 (DCNTL), A
-        0xED, 0x39, 0x36,  // OUT0 (RCR), A
-        0x18, 0xF7         // JR $-7
-};
+constexpr auto Z180_CONFIG = SeqZ80().xorA().out0A(0x32).out0A(0x36).jr(-9);
 }  // namespace
 
 PinsZ180::PinsZ180(const uint8_t *config, uint_fast8_t len, uint32_t extalHz,
         uint16_t internalIo, bool holdsEarly)
     : PinsZ80Base(),
       _clock(extal_half_min_ns, extal_min_hz),
-      _config(config ? config : Z180_CONFIG),
-      _configLen(config ? len : sizeof(Z180_CONFIG)),
+      _config(config ? config : Z180_CONFIG.data()),
+      _configLen(config ? len : Z180_CONFIG.size()),
       _internalIo(internalIo),
       _extalHz(extalHz),
       _holdsEarly(holdsEarly) {

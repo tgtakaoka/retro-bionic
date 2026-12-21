@@ -1,6 +1,7 @@
 #include "regs_scn2650.h"
 #include "debugger.h"
 #include "pins_scn2650.h"
+#include "seq_scn2650.h"
 
 namespace debugger {
 namespace scn2650 {
@@ -39,63 +40,52 @@ void RegsScn2650::print() const {
 }
 
 void RegsScn2650::setRs(uint8_t rs) const {
-    const uint8_t SET_RS[] = {
-            rs, 0x10,  // PPSL|CPSL 0x10
-    };
-    _pins->execInst(SET_RS, sizeof(SET_RS));
+    constexpr uint8_t RS = 0x10;
+    const auto SET_RS = rs ? SeqScn2650().ppsl(RS) : SeqScn2650().cpsl(RS);
+    _pins->execInst(SET_RS.data(), SET_RS.size());
 }
 
 void RegsScn2650::saveRegs(uint8_t *regs) const {
-    static constexpr uint8_t SAVE[] = {
-            0xC9, 0x00,  // STRR,R1 $
-            0xCA, 0x00,  // STRR,R2 $
-            0xCB, 0x00,  // STRR,R3 $
-    };
-    _pins->captureWrites(SAVE, sizeof(SAVE), nullptr, regs, 3);
+    static constexpr auto SAVE = SeqScn2650().strr(1).strr(2).strr(3);
+    _pins->captureWrites(SAVE.data(), SAVE.size(), nullptr, regs, 3);
 }
 
 void RegsScn2650::restoreRegs(const uint8_t *regs) const {
-    const uint8_t RESTORE[] = {
-            0x05, regs[0],  // LODI,R1 _r1
-            0x06, regs[1],  // LODI,R2 _r2
-            0x07, regs[2],  // LODI,R3 _r3
-    };
-    _pins->execInst(RESTORE, sizeof(RESTORE));
+    const auto RESTORE =
+            SeqScn2650().lodi(1, regs[0]).lodi(2, regs[1]).lodi(3, regs[2]);
+    _pins->execInst(RESTORE.data(), RESTORE.size());
 }
 
 void RegsScn2650::save() {
-    static constexpr uint8_t SAVE_R0PS[] = {
-            0xC8, 0x00,        // STRR,R0 $
-            0x13, 0xC8, 0x00,  // SPSL; STRR,R0 $
-            0x12, 0xC8, 0x00,  // SPSU; STRR,R0 $
-            0x76, 0x20,        // PPSU II; LPSU restores it
-    };
+    constexpr uint8_t II = 0x20;  // LPSU restores it
+    static constexpr auto SAVE_R0PS =
+            SeqScn2650().strr(0).spsl().strr(0).spsu().strr(0).ppsu(II);
     uint8_t buffer[3];
     _pins->captureWrites(
-            SAVE_R0PS, sizeof(SAVE_R0PS), &_pc, buffer, sizeof(buffer));
+            SAVE_R0PS.data(), SAVE_R0PS.size(), &_pc, buffer, sizeof(buffer));
     _r0 = buffer[0];
     _psl = buffer[1];
     _psu = buffer[2];
     // R1-R3 of both banks, flipping RS to reach the other bank.
     saveRegs(_r[rs()]);
-    setRs(rs() ? CPSL : PPSL);
+    setRs(1 - rs());
     saveRegs(_r[1 - rs()]);
-    setRs(rs() ? PPSL : CPSL);
+    setRs(rs());
 }
 
 void RegsScn2650::restore() {
     restoreRegs(_r[rs()]);
-    setRs(rs() ? CPSL : PPSL);
+    setRs(1 - rs());
     restoreRegs(_r[1 - rs()]);
-    setRs(rs() ? PPSL : CPSL);
-    const uint8_t RESTORE[] = {
-            0x04, _psu, 0x92,        // LODI,R0 _psu; LPSU
-            0x04, _r0,               // LODI,R0 _r0
-            PPSL, _psl,              // PPSL _psl; restore PSL one bits
-            CPSL, uint8(~_psl),      // CPSL ~_psl; restore PSL zero bits
-            0x1F, hi(_pc), lo(_pc),  // BCTA _pc
-    };
-    _pins->execInst(RESTORE, sizeof(RESTORE));
+    setRs(rs());
+    const auto RESTORE = SeqScn2650()
+                                 .lodi(0, _psu)
+                                 .lpsu()
+                                 .lodi(0, _r0)
+                                 .ppsl(_psl)   // PSL's one bits
+                                 .cpsl(~_psl)  // and its zero bits
+                                 .bcta(_pc);
+    _pins->execInst(RESTORE.data(), RESTORE.size());
 }
 
 void RegsScn2650::helpRegisters() const {

@@ -55,9 +55,6 @@ protected:
     uint8_t _b;
     uint8_t _cc;
 
-    static const uint8_t LDS_7FFF[3];
-    static const uint8_t STAA_8000[3];
-
     mutable CharBuffer _buffer;
 };
 

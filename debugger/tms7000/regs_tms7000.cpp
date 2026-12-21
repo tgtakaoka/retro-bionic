@@ -1,6 +1,7 @@
 #include "regs_tms7000.h"
 #include "debugger.h"
 #include "pins_tms7000.h"
+#include "seq_tms7000.h"
 
 namespace debugger {
 namespace tms7000 {
@@ -48,21 +49,20 @@ void RegsTms7000::save() {
     // An interrupt taken before PUSH ST would feed it to its vector reads
     _pins->park();
     // Writes to @>8000 are captured
-    static constexpr uint8_t SAVE_ALL[] = {
-            0x0E,              // PUSH ST
-            0x06,              // DINT; RETI restores it
-            0x8B, 0x80, 0x00,  // STA @>8000
-            0xB9,              // POP A
-            0x8B, 0x80, 0x00,  // STA @>8000
-            0x62,              // MOV B, A
-            0x8B, 0x80, 0x00,  // STA @>8000
-            0x09,              // STSP
-            0x62,              // MOV B, A
-            0x8B, 0x80, 0x00,  // STA @>8000
-    };
+    static constexpr auto SAVE_ALL = SeqTms7000()
+                                             .pushSt()
+                                             .dint()  // RETI restores it
+                                             .sta(0x8000)
+                                             .popA()
+                                             .sta(0x8000)
+                                             .movBA()
+                                             .sta(0x8000)
+                                             .stsp()
+                                             .movBA()
+                                             .sta(0x8000);
     uint8_t buffer[4];
     _pc = _pins->captureWrites(
-            SAVE_ALL, sizeof(SAVE_ALL), buffer, sizeof(buffer));
+            SAVE_ALL.data(), SAVE_ALL.size(), buffer, sizeof(buffer));
     write_internal(A, buffer[0]);
     _st = buffer[1];
     write_internal(B, buffer[2]);
@@ -71,21 +71,20 @@ void RegsTms7000::save() {
 
 void RegsTms7000::restore() {
     // RETI loads PC and ST at once, so an interrupt it enables pushes _pc
-    const uint8_t LOAD_ALL[] = {
-            0x06,           // DINT
-            0x52, _sp,      // MOV %_sp, B
-            0x0D,           // LDSP
-            0x22, _st,      // MOV %_st, A
-            0xB8,           // PUSH A
-            0x22, hi(_pc),  // MOV %hi(_pc), A
-            0xB8,           // PUSH A
-            0x22, lo(_pc),  // MOV %lo(_pc), A
-            0xB8,           // PUSH A
-            0x52, _b,       // MOV %_b, B
-            0x22, _a,       // MOV %_a, A
-            0x0B,           // RETI
-    };
-    _pins->execInst(LOAD_ALL, sizeof(LOAD_ALL));
+    const auto LOAD_ALL = SeqTms7000()
+                                  .dint()
+                                  .movImmB(_sp)
+                                  .ldsp()
+                                  .movImmA(_st)
+                                  .pushA()
+                                  .movImmA(hi(_pc))
+                                  .pushA()
+                                  .movImmA(lo(_pc))
+                                  .pushA()
+                                  .movImmB(_b)
+                                  .movImmA(_a)
+                                  .reti();
+    _pins->execInst(LOAD_ALL.data(), LOAD_ALL.size());
 }
 
 void RegsTms7000::restoreA() {
@@ -93,15 +92,11 @@ void RegsTms7000::restoreA() {
 }
 
 uint8_t RegsTms7000::read_internal(uint16_t addr) {
-    const uint8_t READ[] = {
-            0x8A, hi(addr), lo(addr),  // LDA @addr
-    };
-    _pins->execInst(READ, sizeof(READ), 1);
-    const uint8_t CAPTURE[] = {
-            0x8B, 0x80, 0x00,  // STA @>8000
-    };
+    const auto READ = SeqTms7000().lda(addr);
+    _pins->execInst(READ.data(), READ.size(), 1);
+    static constexpr auto CAPTURE = SeqTms7000().sta(0x8000);
     uint8_t data;
-    _pins->captureWrites(CAPTURE, sizeof(CAPTURE), &data, sizeof(data));
+    _pins->captureWrites(CAPTURE.data(), CAPTURE.size(), &data, sizeof(data));
     restoreA();
     return data;
 }
@@ -109,24 +104,19 @@ uint8_t RegsTms7000::read_internal(uint16_t addr) {
 void RegsTms7000::write_internal(uint16_t addr, uint8_t data) {
     // A and B also update the saved copies restore() loads
     if (addr == A) {
-        const uint8_t MOV_A[] = {
-                0x22, _a = data,  // MOV %data, A
-        };
-        _pins->execInst(MOV_A, sizeof(MOV_A));
+        _a = data;
+        const auto MOV_A = SeqTms7000().movImmA(_a);
+        _pins->execInst(MOV_A.data(), MOV_A.size());
         return;
     }
     if (addr == B) {
-        const uint8_t MOV_B[] = {
-                0x52, _b = data,  // MOV %data, B
-        };
-        _pins->execInst(MOV_B, sizeof(MOV_B));
+        _b = data;
+        const auto MOV_B = SeqTms7000().movImmB(_b);
+        _pins->execInst(MOV_B.data(), MOV_B.size());
         return;
     }
-    const uint8_t WRITE[] = {
-            0x22, data,                // MOV %data, A
-            0x8B, hi(addr), lo(addr),  // STA @addr
-    };
-    _pins->execInst(WRITE, sizeof(WRITE), 1);
+    const auto WRITE = SeqTms7000().movImmA(data).sta(addr);
+    _pins->execInst(WRITE.data(), WRITE.size(), 1);
     restoreA();
 }
 

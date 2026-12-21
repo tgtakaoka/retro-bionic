@@ -1,6 +1,7 @@
 #include "regs_tms370.h"
 #include "debugger.h"
 #include "pins_tms370.h"
+#include "seq_tms370.h"
 
 namespace debugger {
 namespace tms370 {
@@ -40,24 +41,22 @@ void RegsTms370::reset() {
     _pins->injectReads(CONFIG, sizeof(CONFIG));
 }
 
-// A one-byte instruction is followed by a copy of the next opcode byte.
 // Writes to 8000H are captured.
 void RegsTms370::save() {
-    static constexpr uint8_t SAVE_ALL[] = {
-            0xFB, 0xF0,        // PUSH ST
-            0xF0, 0x00,        // DINT (LDST #0); RTI restores ST
-            0x8B, 0x80, 0x00,  // MOV A, 8000H
-            0xB9, 0x8B,        // POP A
-            0x8B, 0x80, 0x00,  // MOV A, 8000H
-            0x62, 0x8B,        // MOV B, A
-            0x8B, 0x80, 0x00,  // MOV A, 8000H
-            0xFE, 0x62,        // STSP
-            0x62, 0x8B,        // MOV B, A
-            0x8B, 0x80, 0x00,  // MOV A, 8000H
-    };
+    static constexpr auto SAVE_ALL = SeqTms370()
+                                             .pushSt(SeqTms370::LDST)
+                                             .ldst(0)  // DINT; RTI restores ST
+                                             .movATo(0x8000)
+                                             .popA(SeqTms370::MOV_A_MEM)
+                                             .movATo(0x8000)
+                                             .movBA(SeqTms370::MOV_A_MEM)
+                                             .movATo(0x8000)
+                                             .stsp(SeqTms370::MOV_B_A)
+                                             .movBA(SeqTms370::MOV_A_MEM)
+                                             .movATo(0x8000);
     uint8_t buffer[4];
     _pc = _pins->captureWrites(
-            SAVE_ALL, sizeof(SAVE_ALL), buffer, sizeof(buffer));
+            SAVE_ALL.data(), SAVE_ALL.size(), buffer, sizeof(buffer));
     _a = buffer[0];
     _st = buffer[1];
     _b = buffer[2];
@@ -69,31 +68,26 @@ void RegsTms370::save() {
 
 void RegsTms370::restore() {
     // RTI loads PC and ST at once, so an interrupt it enables pushes _pc.
-    const uint8_t LOAD_ALL[] = {
-            0x52, _sp,       // MOV #_sp, B
-            0xFD, 0x22,      // LDSP
-            0x22, _st,       // MOV #_st, A
-            0xB8, 0x22,      // PUSH A
-            0x22, hi(_pc),   // MOV #hi(_pc), A
-            0xB8, 0x22,      // PUSH A
-            0x22, lo(_pc),   // MOV #lo(_pc), A
-            0xB8, 0x52,      // PUSH A
-            0x52, _b,        // MOV #_b, B
-            0x22, _a,        // MOV #_a, A
-            0xFA,            // RTI
-    };
-    _pins->injectReads(LOAD_ALL, sizeof(LOAD_ALL));
+    const auto LOAD_ALL = SeqTms370()
+                                  .movImmB(_sp)
+                                  .ldsp(SeqTms370::MOV_IMM_A)
+                                  .movImmA(_st)
+                                  .pushA(SeqTms370::MOV_IMM_A)
+                                  .movImmA(hi(_pc))
+                                  .pushA(SeqTms370::MOV_IMM_A)
+                                  .movImmA(lo(_pc))
+                                  .pushA(SeqTms370::MOV_IMM_B)
+                                  .movImmB(_b)
+                                  .movImmA(_a)
+                                  .rti();
+    _pins->injectReads(LOAD_ALL.data(), LOAD_ALL.size());
 }
 
 // A is the scratch register; each sequence reloads it from _a.
 uint_fast8_t RegsTms370::read_internal(uint16_t addr) {
-    const uint8_t CAPTURE[] = {
-            0x8A, hi(addr), lo(addr),  // MOV addr, A
-            0x8B, 0x80, 0x00,          // MOV A, >8000
-            0x22, _a,                  // MOV #_a, A
-    };
+    const auto CAPTURE = SeqTms370().movAFrom(addr).movATo(0x8000).movImmA(_a);
     uint8_t data;
-    _pins->captureWrites(CAPTURE, sizeof(CAPTURE), &data, sizeof(data));
+    _pins->captureWrites(CAPTURE.data(), CAPTURE.size(), &data, sizeof(data));
     return data;
 }
 
@@ -101,44 +95,30 @@ void RegsTms370::write_internal(uint16_t addr, uint8_t data) {
     // A and B also update the saved copies restore() loads
     if (addr == A) {
         _a = data;
-        const uint8_t MOV_A[] = {
-                0x22, _a,  // MOV #_a, A
-        };
-        _pins->injectReads(MOV_A, sizeof(MOV_A));
+        const auto MOV_A = SeqTms370().movImmA(_a);
+        _pins->injectReads(MOV_A.data(), MOV_A.size());
         return;
     }
     if (addr == B) {
         _b = data;
-        const uint8_t MOV_B[] = {
-                0x52, _b,  // MOV #_b, B
-        };
-        _pins->injectReads(MOV_B, sizeof(MOV_B));
+        const auto MOV_B = SeqTms370().movImmB(_b);
+        _pins->injectReads(MOV_B.data(), MOV_B.size());
         return;
     }
-    const uint8_t WRITE[] = {
-            0x22, data,                // MOV #data, A
-            0x8B, hi(addr), lo(addr),  // MOV A, addr
-            0x22, _a,                  // MOV #_a, A
-    };
-    _pins->injectReads(WRITE, sizeof(WRITE));
+    const auto WRITE = SeqTms370().movImmA(data).movATo(addr).movImmA(_a);
+    _pins->injectReads(WRITE.data(), WRITE.size());
 }
 
 uint_fast8_t RegsTms370::read_peripheral(uint8_t addr) {
-    const uint8_t CAPTURE[] = {
-            0x80, addr,        // MOV Ps, A
-            0x8B, 0x80, 0x00,  // MOV A, >8000
-            0x22, _a,          // MOV #_a, A
-    };
+    const auto CAPTURE = SeqTms370().movAFromP(addr).movATo(0x8000).movImmA(_a);
     uint8_t data;
-    _pins->captureWrites(CAPTURE, sizeof(CAPTURE), &data, sizeof(data));
+    _pins->captureWrites(CAPTURE.data(), CAPTURE.size(), &data, sizeof(data));
     return data;
 }
 
 void RegsTms370::write_peripheral(uint8_t addr, uint8_t data) {
-    const uint8_t WRITE[] = {
-            0xF7, data, addr,  // MOV #data, Pd
-    };
-    _pins->injectReads(WRITE, sizeof(WRITE));
+    const auto WRITE = SeqTms370().movImmP(data, addr);
+    _pins->injectReads(WRITE.data(), WRITE.size());
 }
 
 void RegsTms370::helpRegisters() const {

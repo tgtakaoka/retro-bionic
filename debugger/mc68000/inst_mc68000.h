@@ -32,6 +32,11 @@ struct InstMc68000 {
     // address, since injection never touches memory there.
     static constexpr uint32_t ORG_PARK = 0x0FF000;
 
+    // The MC68010's control registers in MOVEC.
+    static constexpr uint16_t RC_SFC = 0x000;
+    static constexpr uint16_t RC_DFC = 0x001;
+    static constexpr uint16_t RC_VBR = 0x801;
+
     // Status register (M68000PRM 1.3.2).
     static constexpr uint16_t SR_T = 0x8000;
     static constexpr uint16_t SR_S = 0x2000;

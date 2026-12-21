@@ -1,5 +1,6 @@
 #include "regs_i8085.h"
 #include "pins_i8080_base.h"
+#include "seq_i8080.h"
 
 namespace debugger {
 namespace i8085 {
@@ -12,19 +13,18 @@ const char *RegsI8085::cpu() const {
 
 void RegsI8085::save() {
     // RIM reads IE but clobbers A, so DI waits until A is pushed
-    static const uint8_t PUSH_ALL[] = {
-            0xF5,  // PUSH PSW
-            0x20,  // RIM
-            0xF3,  // DI
-            0x77,  // MOV M, A
-            0xC7,  // RST 0
-            0xC5,  // PUSH B
-            0xD5,  // PUSH D
-            0xE5,  // PUSH H
-    };
+    static constexpr auto PUSH_ALL = i8080::SeqI8080()
+                                             .pushPsw()
+                                             .rim()
+                                             .di()
+                                             .movMA()
+                                             .rst0()
+                                             .pushB()
+                                             .pushD()
+                                             .pushH();
     uint8_t buffer[11];
     _sp = _pins->captureWrites(
-            PUSH_ALL, sizeof(PUSH_ALL), buffer, sizeof(buffer));
+            PUSH_ALL.data(), PUSH_ALL.size(), buffer, sizeof(buffer));
     _sp++;  // the first push went to SP-1
     _a = buffer[0];
     _psw = buffer[1];

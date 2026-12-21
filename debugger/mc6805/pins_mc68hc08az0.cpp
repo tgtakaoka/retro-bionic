@@ -4,6 +4,7 @@
 #include "inst_mc68hc08.h"
 #include "mems_mc6805.h"
 #include "regs_mc68hc08.h"
+#include "seq_mc6805.h"
 
 namespace debugger {
 namespace mc68hc08az0 {
@@ -12,6 +13,7 @@ using mc68hc08::InstMc68HC08;
 using mc6805::DevsMc6805;
 using mc6805::MemsMc6805;
 using mc6805::RegsMc6805;
+using mc6805::SeqMc6805;
 
 /**
  * MC68HC08AZ0 bus cycle, four OSC1 periods (bus clock = OSC1/4), with
@@ -414,10 +416,8 @@ void PinsMc68HC08AZ0::loop() {
             _resetSeen = false;
             const auto vec = mems<MemsMc6805>()->resetVector();
             _regs->reset();
-            const uint8_t JMP[] = {
-                    0xCC, hi(vec), lo(vec),  // JMP vec; ppP
-            };
-            injectReads(JMP, sizeof(JMP), 0);
+            const auto JMP = SeqMc6805().jmp(vec);
+            injectReads(JMP.data(), JMP.size(), 0);
             Cycles::reset();
             _track.resync(InstMc68HC08::cycles(JMP[0]), 2);
             s = currCycle();

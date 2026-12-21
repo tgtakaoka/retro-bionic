@@ -3,9 +3,13 @@
 #include "debugger.h"
 #include "inst_z86.h"
 #include "pins_z86.h"
+#include "seq_z8.h"
 
 namespace debugger {
 namespace z86 {
+
+using z8::SeqZ8;
+
 namespace {
 // clang-format off
 //                    012345678901234567890123456789012345
@@ -34,29 +38,21 @@ void RegsZ86::reset() {
     write_reg(P3M, 0x08);  // P34 = #DM
     // bit 2 selects the internal stack
     write_reg(P01M, 0x92 | ((1 - EXTERNAL_STACK) << 2));
-    static constexpr uint8_t JP_RESET[] = {
-            0x8D,  // JP ORG_RESET
-            hi(InstZ86::ORG_RESET),
-            lo(InstZ86::ORG_RESET),
-    };
-    _pins->execInst(JP_RESET, sizeof(JP_RESET));
+    static constexpr auto JP_RESET = SeqZ8().jp(InstZ86::ORG_RESET);
+    _pins->execInst(JP_RESET.data(), JP_RESET.size());
 }
 
 uint_fast8_t RegsZ86::save_rp() const {
-    static constexpr uint8_t SAVE_RP[] = {
-            0xA0, SPH,  // INCW SP
-            0x70, RP,   // PUSH RP
-    };
+    static constexpr auto SAVE_RP = SeqZ8().incw(SPH).push(RP);
     uint8_t rp;
-    _pins->captureWrites(SAVE_RP, sizeof(SAVE_RP), nullptr, &rp, sizeof(rp));
+    _pins->captureWrites(
+            SAVE_RP.data(), SAVE_RP.size(), nullptr, &rp, sizeof(rp));
     return rp;
 }
 
 void RegsZ86::restore_rp(uint8_t rp) const {
-    const uint8_t RESTORE_RP[] = {
-            0x31, rp,  // SRP #rp
-    };
-    _pins->execInst(RESTORE_RP, sizeof(RESTORE_RP));
+    const auto RESTORE_RP = SeqZ8().srp(rp);
+    _pins->execInst(RESTORE_RP.data(), RESTORE_RP.size());
 }
 
 void RegsZ86::save_sfrs() {
@@ -79,31 +75,25 @@ void RegsZ86::restore_sfrs() {
 
 // LDE writes to external memory, where it is captured.
 uint_fast8_t RegsZ86::save_r(uint_fast8_t num) const {
-    const uint8_t SAVE_R[] = {
-            0x92, uint8(num, 0),  // LDE @RR0,Rn
-    };
+    const auto SAVE_R = SeqZ8().ldeZ86(num);
     uint8_t val;
-    _pins->captureWrites(SAVE_R, sizeof(SAVE_R), nullptr, &val, sizeof(val));
+    _pins->captureWrites(
+            SAVE_R.data(), SAVE_R.size(), nullptr, &val, sizeof(val));
     return val;
 }
 
 void RegsZ86::restore_r(uint_fast8_t num, uint8_t val) const {
     if (InstZ86::writeOnly(_rp, num))
         return;
-    const uint8_t LOAD_R[] = {
-            uint8(num, 0x0C), val,  // LD rn,#val
-    };
-    _pins->execInst(LOAD_R, sizeof(LOAD_R));
+    const auto LOAD_R = SeqZ8().ldR(num, val);
+    _pins->execInst(LOAD_R.data(), LOAD_R.size());
 }
 
 uint_fast8_t RegsZ86::raw_read_reg(uint8_t addr) const {
-    const uint8_t READ_REG[] = {
-            0x08, addr,  // LD R0,addr
-            0x92, 0x00,  // LDE @RR0,R0
-    };
+    const auto READ_REG = SeqZ8().ldR0(addr).ldeZ86(0);
     uint8_t val;
     _pins->captureWrites(
-            READ_REG, sizeof(READ_REG), nullptr, &val, sizeof(val));
+            READ_REG.data(), READ_REG.size(), nullptr, &val, sizeof(val));
     return val;
 }
 
@@ -120,10 +110,8 @@ uint_fast8_t RegsZ86::read_reg(uint_fast8_t addr) {
 }
 
 void RegsZ86::write_reg(uint8_t addr, uint8_t val) {
-    const uint8_t WRITE_REG[] = {
-            0xE6, addr, val,  // LD addr,#val
-    };
-    _pins->execInst(WRITE_REG, sizeof(WRITE_REG));
+    const auto WRITE_REG = SeqZ8().ldImm(addr, val);
+    _pins->execInst(WRITE_REG.data(), WRITE_REG.size());
     update_r(addr, val);
     if (addr == RP)  // brings other working registers into view
         save_all_r();

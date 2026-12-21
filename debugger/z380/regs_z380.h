@@ -9,6 +9,7 @@ namespace z380 {
 
 struct PinsZ380;
 struct MemsZ380;
+struct SeqZ380;
 
 struct RegsZ380 final : Regs {
     RegsZ380(PinsZ380 *pins, MemsZ380 *mems);
@@ -143,7 +144,7 @@ private:
         return extended() ? sp + delta
                           : (sp & ~UINT32_C(0xFFFF)) | ((sp + delta) & 0xFFFF);
     }
-    uint_fast8_t jumpTo(uint8_t *buf, uint32_t addr) const;
+    void jumpTo(SeqZ380 &seq, uint32_t addr) const;
 
     mutable CharBuffer _buffer1;
     mutable CharBuffer _buffer2;

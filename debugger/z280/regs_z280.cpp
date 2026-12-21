@@ -1,11 +1,11 @@
 #include "regs_z280.h"
 
-#include <initializer_list>
 #include <string.h>
 #include "debugger.h"
 #include "inst_z280.h"
 #include "mems_z280.h"
 #include "pins_z280.h"
+#include "seq_z280.h"
 
 namespace debugger {
 namespace z280 {
@@ -62,13 +62,8 @@ void RegsZ280::print() const {
 }
 
 void RegsZ280::exchangeRegs(uint32_t &org) const {
-    // clang-format off
-    static constexpr uint8_t EXCHANGE[] = {
-        0x08,  // EX AF, AF'
-        0xD9,  // EXX
-    };
-    // clang-format on
-    _pins->execInst(EXCHANGE, sizeof(EXCHANGE), org);
+    static constexpr auto EXCHANGE = SeqZ280().exAf().exx();
+    _pins->execInst(EXCHANGE.data(), EXCHANGE.size(), org);
 }
 
 void RegsZ280::saveRegs(reg &regs, uint32_t &org) const {
@@ -77,17 +72,11 @@ void RegsZ280::saveRegs(reg &regs, uint32_t &org) const {
     // lands, so a captured sequence ends in a jump: taken, it flushes
     // the pipeline and fetches the exit again, this time after the
     // writes, which is the read execute() ends on.
-    // clang-format off
-    static constexpr uint8_t PUSH_ALL[] = {
-        0xF5,        // PUSH AF
-        0xC5,        // PUSH BC
-        0xD5,        // PUSH DE
-        0xE5,        // PUSH HL
-        0x18, 0x00,  // JR $+2       ; re-fetch the exit after the writes
-    };
-    // clang-format on
+    static constexpr auto PUSH_ALL =
+            SeqZ280().pushAf().pushBc().pushDe().pushHl().jrNext();
     uint8_t buffer[8];
-    _pins->captureWrites(PUSH_ALL, sizeof(PUSH_ALL), buffer, sizeof(buffer), org);
+    _pins->captureWrites(
+            PUSH_ALL.data(), PUSH_ALL.size(), buffer, sizeof(buffer), org);
     regs.f = buffer[0];
     regs.a = buffer[1];
     regs.c = buffer[2];
@@ -109,17 +98,15 @@ void RegsZ280::restoreRegs(const reg &regs, uint32_t &org) const {
     const auto scratch = static_cast<uint16_t>(_sp - 2);
     _mems->write_byte(scratch, regs.f);
     _mems->write_byte(scratch + 1, regs.a);
-    // clang-format off
-    const uint8_t RESTORE[] = {
-        0x01, regs.c, regs.b,            // LD BC, regs.bc()
-        0x11, regs.e, regs.d,            // LD DE, regs.de()
-        0x21, regs.l, regs.h,            // LD HL, regs.hl()
-        0x31, lo(scratch), hi(scratch),  // LD SP, scratch
-        0xF1,                            // POP AF
-        0x18, 0x00,                      // JR $+2: exit after the POP, not at its prefetch
-    };
-    // clang-format on
-    _pins->execInst(RESTORE, sizeof(RESTORE), org);
+    const auto RESTORE =
+            SeqZ280()
+                    .ldBc(regs.bc())
+                    .ldDe(regs.de())
+                    .ldHl(regs.hl())
+                    .ldSp(scratch)
+                    .popAf()
+                    .jrNext();  // exit after the POP, not at its prefetch
+    _pins->execInst(RESTORE.data(), RESTORE.size(), org);
 }
 
 void RegsZ280::save() {
@@ -129,11 +116,7 @@ void RegsZ280::save() {
     // as long as the guard allows; calling an address clear of the
     // window cannot wander back into it. The pushed value is the
     // origin plus the length of the CALL.
-    // clang-format off
-    static constexpr uint8_t PUSH_PC[] = {
-        0xCD, 0x00, 0x80,  // CALL 8000H
-    };
-    // clang-format on
+    static constexpr auto PUSH_PC = SeqZ280().call(0x8000);
     uint8_t buffer[12];
     // Every sequence runs where the previous one left the CPU parked,
     // starting from the address the last exit captured off the bus.
@@ -143,32 +126,30 @@ void RegsZ280::save() {
     // sequence does not cover is cached as garbage and the next fetch
     // may hit it. So one sequence: purge, keep HL and BC, read the
     // program's Cache Control and cache nothing from here on.
-    // clang-format off
-    static constexpr uint8_t ENTRY[] = {
-        0xED, 0x65,        // PCACHE
-        0xE5,              // PUSH HL       ; captured
-        0xC5,              // PUSH BC       ; captured
-        0x0E, 0x12,        // LD C, 12H     ; Cache Control register
-        0xED, 0x66,        // LDCTL HL, (C)
-        0xE5,              // PUSH HL       ; captured
-        0x21, 0x60, 0x00,  // LD HL, 0060H  ; I=1 D=1
-        0xED, 0x6E,        // LDCTL (C), HL
-        0x18, 0x00,        // JR $+2
-    };
-    // clang-format on
-    _pins->captureWrites(ENTRY, sizeof(ENTRY), buffer, 6, org);
+    static constexpr auto ENTRY = SeqZ280()
+                                          .pcache()
+                                          .pushHl()  // captured
+                                          .pushBc()  // captured
+                                          .ldC(SeqZ280::CACHE)
+                                          .ldctlHlC()
+                                          .pushHl()      // captured
+                                          .ldHl(0x0060)  // I=1 D=1
+                                          .ldctlCHl()
+                                          .jrNext();
+    _pins->captureWrites(ENTRY.data(), ENTRY.size(), buffer, 6, org);
     const auto hl = le16(buffer + 0);
     const auto bc = le16(buffer + 2);
     if (!_cacheHeld)  // else it reads the debugger's 60H
         _cache = buffer[4];  // 8 bits; LDCTL leaves H undefined
     _cacheHeld = false;
     const auto addr = _pins->captureWrites(
-            PUSH_PC, sizeof(PUSH_PC), buffer, 2, org, physical(0x8000));
+            PUSH_PC.data(), PUSH_PC.size(), buffer, 2, org, physical(0x8000));
     switch (_vector) {
     case NONE:
         _sp = addr + 2 + 6;  // the three captured pushes moved SP too
         // The pushed PC is logical; the fetch it came from was |parked|.
-        park(le16(buffer) - 3 - sizeof(ENTRY), parked);  // offset the injected code
+        // Offset the injected code.
+        park(le16(buffer) - PUSH_PC.size() - ENTRY.size(), parked);
         break;
     case RST:
     case NMI:
@@ -186,27 +167,25 @@ void RegsZ280::save() {
     exchangeRegs(org);
     // LDCTL and LD A,I/R have no bus transfer of their own, so the
     // value is read back through a captured LD (HL),A.
-    // clang-format off
-    static constexpr uint8_t SAVE_OTHERS[] = {
-        0xDD, 0xE5,  // PUSH IX
-        0xFD, 0xE5,  // PUSH IY
-        0xED, 0x87,  // LDCTL HL, USP
-        0xE5,        // PUSH HL
-        0x0E, 0x00,  // LD C, 00H     ; Master Status register
-        0xED, 0x66,  // LDCTL HL, (C)
-        0xE5,        // PUSH HL
-        0x0E, 0x08,  // LD C, 08H     ; I/O Page register
-        0xED, 0x66,  // LDCTL HL, (C)
-        0xE5,        // PUSH HL       ; L only, H is undefined
-        0xED, 0x57,  // LD A, I
-        0x77,        // LD (HL), A   ; captured, reads back I
-        0xED, 0x5F,  // LD A, R
-        0x77,        // LD (HL), A   ; captured, reads back R
-        0x18, 0x00,  // JR $+2       ; re-fetch the exit after the writes
-    };
-    // clang-format on
-    _pins->captureWrites(
-            SAVE_OTHERS, sizeof(SAVE_OTHERS), buffer, sizeof(buffer), org);
+    static constexpr auto SAVE_OTHERS =
+            SeqZ280()
+                    .pushIx()
+                    .pushIy()
+                    .ldctlHlUsp()
+                    .pushHl()
+                    .ldC(SeqZ280::MSR)
+                    .ldctlHlC()
+                    .pushHl()
+                    .ldC(SeqZ280::IOP)
+                    .ldctlHlC()
+                    .pushHl()  // L only, H is undefined
+                    .ldAI()
+                    .ldAtHlA()  // captured, reads back I
+                    .ldAR()
+                    .ldAtHlA()  // captured, reads back R
+                    .jrNext();
+    _pins->captureWrites(SAVE_OTHERS.data(), SAVE_OTHERS.size(), buffer,
+            sizeof(buffer), org);
     _ix = le16(buffer + 0);
     _iy = le16(buffer + 2);
     _usp = le16(buffer + 4);
@@ -221,12 +200,8 @@ void RegsZ280::save() {
     // operations "parked at parkedAt()" holds everywhere -- the
     // invariant the next restore(), step or run resumes from.
     const uint16_t back = parked;  // identity at a vector, and after reset
-    // clang-format off
-    const uint8_t JP_BACK[] = {
-        0xC3, lo(back), hi(back),  // JP back
-    };
-    // clang-format on
-    _pins->execInst(JP_BACK, sizeof(JP_BACK), org, parked);
+    const auto JP_BACK = SeqZ280().jp(back);
+    _pins->execInst(JP_BACK.data(), JP_BACK.size(), org, parked);
     if (_vector == NONE)
         _parkedAddr = org;
 }
@@ -238,23 +213,18 @@ void RegsZ280::restore() {
     // running cursor that every read advances; this target answers by
     // address instead, and a stack read falls outside the window
     // entirely.
-    // clang-format off
-    const uint8_t LD_OTHERS[] = {
-        0x0E, 0x08,                    // LD C, 08H
-        0x21, _iop, 0x00,              // LD HL, _iop
-        0xED, 0x6E,                    // LDCTL (C), HL  ; I/O Page
-        0x3E, _i,                      // LD A, _i
-        0xED, 0x47,                    // LD I, A
-        0x3E, _r,                      // LD A, _r
-        0xED, 0x4F,                    // LD R, A
-        0x21, lo(_usp), hi(_usp),      // LD HL, _usp
-        0xED, 0x8F,                    // LDCTL USP, HL
-        0xFD, 0x21, lo(_iy), hi(_iy),  // LD IY, _iy
-        0xDD, 0x21, lo(_ix), hi(_ix),  // LD IX, _ix
-    };
-    // clang-format on
+    const auto LD_OTHERS = SeqZ280()
+                                   .ldctl(SeqZ280::IOP, _iop)
+                                   .ldA(_i)
+                                   .ldIA()
+                                   .ldA(_r)
+                                   .ldRA()
+                                   .ldHl(_usp)
+                                   .ldctlUspHl()
+                                   .ldIy(_iy)
+                                   .ldIx(_ix);
     auto org = parkedAt();
-    _pins->execInst(LD_OTHERS, sizeof(LD_OTHERS), org);
+    _pins->execInst(LD_OTHERS.data(), LD_OTHERS.size(), org);
     exchangeRegs(org);
     restoreRegs(_alt, org);
     exchangeRegs(org);
@@ -262,32 +232,24 @@ void RegsZ280::restore() {
     // The last sequence runs from 8000H: what is fetched after its purge
     // stays cached, so it must not be the handler's line, or the next
     // NMI's fetch never reaches the bus.
-    static constexpr uint8_t TO_8000[] = {0xC3, 0x00, 0x80};  // JP 8000H
-    _pins->execInst(TO_8000, sizeof(TO_8000), org, physical(0x8000));
+    static constexpr auto TO_8000 = SeqZ280().jp(0x8000);
+    _pins->execInst(TO_8000.data(), TO_8000.size(), org, physical(0x8000));
     // Return the way the vector was taken: the status the push saved
     // may have been edited, so write it back first.
     uint16_t sp;
-    uint8_t ret[3];
-    uint_fast8_t retLen;
     switch (_vector) {
     case NONE:
         sp = _sp;
-        ret[0] = 0xC3, ret[1] = lo(_pc), ret[2] = hi(_pc);  // JP _pc
-        retLen = 3;
         break;
     // The frame sits just below _sp, which save() puts above it and an
     // edit of SP moves.
     case RST:
         sp = _sp;  // the return address dropped
-        ret[0] = 0xC3, ret[1] = lo(_pc), ret[2] = hi(_pc);  // JP _pc
-        retLen = 3;
         break;
     case NMI:
         sp = _sp - 2;
         _mems->write_byte(physical(sp + 0), lo(_pc));
         _mems->write_byte(physical(sp + 1), hi(_pc));
-        ret[0] = InstZ280::RETN_PREFIX, ret[1] = InstZ280::RETN;  // RETN
-        retLen = 2;
         break;
     case NMI3:
         sp = _sp - 4;
@@ -295,8 +257,6 @@ void RegsZ280::restore() {
         _mems->write_byte(physical(sp + 1), hi(_msr));
         _mems->write_byte(physical(sp + 2), lo(_pc));
         _mems->write_byte(physical(sp + 3), hi(_pc));
-        ret[0] = InstZ280::RETN_PREFIX, ret[1] = InstZ280::RETIL;  // RETIL
-        retLen = 2;
         break;
     }
     // The program's Cache Control back -- or still nothing for a step --
@@ -306,23 +266,24 @@ void RegsZ280::restore() {
     const uint16_t cache = _holdCache ? 0x0060 : _cache;
     _cacheHeld = _holdCache;
     const uint16_t msr = _vector == NMI ? (_msr & 0xFF00) : _msr;
-    uint8_t seq[32];
-    uint_fast8_t len = 0;
-    const auto put = [&](std::initializer_list<uint8_t> bytes) {
-        for (auto b : bytes)
-            seq[len++] = b;
-    };
-    // clang-format off
-    put({0x0E, 0x12, 0x21, lo(cache), hi(cache), 0xED, 0x6E});  // LD C, 12H; LD HL, cache; LDCTL (C), HL
+    auto seq = SeqZ280().ldctl(SeqZ280::CACHE, cache);
     if (_vector != NMI3)
-        put({0x0E, 0x00, 0x21, lo(msr), hi(msr), 0xED, 0x6E});  // LD C, 00H; LD HL, msr; LDCTL (C), HL
-    put({0x01, _main.c, _main.b, 0x21, _main.l, _main.h});      // LD BC, bc; LD HL, hl
-    put({0xED, 0x65, 0x31, lo(sp), hi(sp)});                    // PCACHE; LD SP, sp
-    // clang-format on
-    for (uint_fast8_t i = 0; i < retLen; ++i)
-        put({ret[i]});
+        seq.ldctl(SeqZ280::MSR, msr);
+    seq.ldBc(_main.bc()).ldHl(_main.hl()).pcache().ldSp(sp);
+    switch (_vector) {
+    case NONE:
+    case RST:
+        seq.jp(_pc);
+        break;
+    case NMI:
+        seq.retn();
+        break;
+    case NMI3:
+        seq.retil();
+        break;
+    }
     _vector = NONE;
-    _pins->execInst(seq, len, org, physicalPc());
+    _pins->execInst(seq.data(), seq.size(), org, physicalPc());
     _parkedAddr = org;  // the fetch of the PC, as the bus showed it
 }
 

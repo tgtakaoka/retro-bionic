@@ -4,6 +4,7 @@
 #include "inst_h8500.h"
 #include "mems_h8500.h"
 #include "pins_h8500.h"
+#include "seq_h8500.h"
 
 namespace debugger {
 namespace h8500 {
@@ -101,18 +102,15 @@ void RegsH8500::print() const {
 // BRA back to the origin fetches it again once both have run. CP has no
 // STC: it comes from a frame, or is the park page.
 void RegsH8500::save() {
-    // clang-format off
-    static constexpr uint8_t SAVE[] = {
-        0x12, 0xFF,  // STM   (R0-R7), @-SP
-        0xA0, 0x9B,  // STC.B BR, R0
-        0xA1, 0x9C,  // STC.B EP, R1
-        0xA2, 0x9D,  // STC.B DP, R2
-        0xA3, 0x9F,  // STC.B TP, R3
-        0x12, 0x0F,  // STM   (R0-R3), @-SP
-        0x20, 0xF2,  // BRA   org
-    };
-    // clang-format on
-    static_assert(SAVE[sizeof(SAVE) - 1] == uint8_t(-sizeof(SAVE)),
+    using S = SeqH8500;
+    static constexpr auto SAVE = S().stm(0xFF)
+                                         .stcB(S::BR, 0)
+                                         .stcB(S::EP, 1)
+                                         .stcB(S::DP, 2)
+                                         .stcB(S::TP, 3)
+                                         .stm(0x0F)
+                                         .braOrg();
+    static_assert(SAVE[SAVE.size() - 1] == uint8_t(-SAVE.size()),
             "BRA org: the displacement is from the end of the BRA");
     constexpr uint_fast8_t GENERAL = 8 * 2;
     constexpr uint_fast8_t PAGE = 4 * 2;
@@ -123,7 +121,7 @@ void RegsH8500::save() {
     auto org = _vector ? InstH8500::ORG_PARK : _parkedAddr;
     uint8_t buf[GENERAL + PAGE];
     uint32_t addrs[sizeof(buf)];
-    const auto n = _pins->captureWrites(SAVE, sizeof(SAVE), buf, addrs,
+    const auto n = _pins->captureWrites(SAVE.data(), SAVE.size(), buf, addrs,
             sizeof(buf), org, PinsH8500::EXIT_ORG);
     if (n < sizeof(buf) || _pins->cutShort()) {
         cli.println("?save: registers not stored");
@@ -182,25 +180,22 @@ void RegsH8500::restore(bool trace) {
     stageWord(0, trace ? (_sr | InstH8500::SR_T) : (_sr & ~InstH8500::SR_T));
     stageWord(2, _pc >> 16);  // CP in the low byte
     stageWord(4, _pc);
-    // clang-format off
-    const uint8_t RESTORE[] = {
-        0x04, _br, 0x8B,                          // LDC.B   #br, BR
-        0x04, _ep, 0x8C,                          // LDC.B   #ep, EP
-        0x04, _dp, 0x8D,                          // LDC.B   #dp, DP
-        0x04, _tp, 0x8F,                          // LDC.B   #tp, TP
-        0x58, uint8_t(_r[0] >> 8), uint8_t(_r[0]),  // MOV:I.W #r0, R0
-        0x59, uint8_t(_r[1] >> 8), uint8_t(_r[1]),
-        0x5A, uint8_t(_r[2] >> 8), uint8_t(_r[2]),
-        0x5B, uint8_t(_r[3] >> 8), uint8_t(_r[3]),
-        0x5C, uint8_t(_r[4] >> 8), uint8_t(_r[4]),
-        0x5D, uint8_t(_r[5] >> 8), uint8_t(_r[5]),
-        0x5E, uint8_t(_r[6] >> 8), uint8_t(_r[6]),
-        0x5F, uint8_t(sp >> 8), uint8_t(sp),      // MOV:I.W #sp-6, R7
-        0x0A,                                     // RTE
-    };
-    // clang-format on
+    using S = SeqH8500;
+    const auto RESTORE = S().ldcB(_br, S::BR)
+                                 .ldcB(_ep, S::EP)
+                                 .ldcB(_dp, S::DP)
+                                 .ldcB(_tp, S::TP)
+                                 .movIW(_r[0], 0)
+                                 .movIW(_r[1], 1)
+                                 .movIW(_r[2], 2)
+                                 .movIW(_r[3], 3)
+                                 .movIW(_r[4], 4)
+                                 .movIW(_r[5], 5)
+                                 .movIW(_r[6], 6)
+                                 .movIW(sp, 7)
+                                 .rte();
     auto org = _vector ? InstH8500::ORG_PARK : _parkedAddr;
-    _pins->execInst(RESTORE, sizeof(RESTORE), org, _pc);
+    _pins->execInst(RESTORE.data(), RESTORE.size(), org, _pc);
     _vector = false;
     _parkedAddr = org;  // the fetch of the PC, as the bus showed it
 }

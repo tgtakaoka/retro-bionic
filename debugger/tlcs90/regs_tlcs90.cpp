@@ -1,6 +1,7 @@
 #include "regs_tlcs90.h"
 #include "debugger.h"
 #include "pins_tlcs90.h"
+#include "seq_tlcs90.h"
 
 namespace debugger {
 namespace tlcs90 {
@@ -45,17 +46,15 @@ void RegsTlcs90::print() const {
 }
 
 void RegsTlcs90::reset() {
-    static constexpr uint8_t CONFIG[] = {
-            /* Set normal-wait at P3CR */
-            0x37, 0xC7, 0x40,  // LD (P3CR), 40H   ; 0:2:d:3:F:N
-            /* Disable watchdog timer */
-            0x37, 0xD2, 0x00,  // LD (WDMOD), ~WDTE; 0:2:d:3:F:N
-            0x37, 0xD3, 0xB1,  // LD (WDCR), 0B1H  ; 0:2:d:2:F:N
-            /* Jump to reset */
-            0x3E, 0x00, 0x10,  // LD SP,1000H      ; 0:2:3:N
-            0x1A, 0x00, 0x00,  // JP 0000H         ; 0:2:3:d:J
-    };
-    _pins->execInst(CONFIG, sizeof(CONFIG));
+    static constexpr auto CONFIG =
+            SeqTlcs90()
+                    .ldIo(0xC7, 0x40)  // P3CR: normal wait
+                    // Disable watchdog timer
+                    .ldIo(0xD2, 0x00)  // WDMOD: ~WDTE
+                    .ldIo(0xD3, 0xB1)  // WDCR
+                    .ldSp(0x1000)
+                    .jp(0x0000);
+    _pins->execInst(CONFIG.data(), CONFIG.size());
 }
 
 bool RegsTlcs90::saveContext(const Signals *frame) {
@@ -77,13 +76,10 @@ bool RegsTlcs90::saveContext(const Signals *frame) {
 }
 
 void RegsTlcs90::save() {
-    static constexpr uint8_t SAVE_SP[] = {
-            0xEB, 0x00, 0x00, 0x46,  // LD (0000H),SP ; 0:2:3:7:N:W:W
-            0x00,                    // NOP           ; 0:N
-    };
+    static constexpr auto SAVE_SP = SeqTlcs90().stSp(0x0000).nop();
     uint8_t buffer[2];
     _pins->captureWrites(
-            SAVE_SP, sizeof(SAVE_SP), buffer, sizeof(buffer), &_pc);
+            SAVE_SP.data(), SAVE_SP.size(), buffer, sizeof(buffer), &_pc);
     _sp = le16(buffer);
     saveRegisters(false);
 }
@@ -98,36 +94,24 @@ void RegsTlcs90::saveRegisters(bool frame) {
     if (frame)
         _main.f = f;
     _alt.f = (_alt.f & ~IFF) | (_main.f & IFF);
-    static constexpr uint8_t SAVE_INDEX[] = {
-            0x54,  // PUSH IX   ; 0:N:d:W:W
-            0x55,  // PUSH IY   ; 0:N:d:W:W
-            0x00,  // NOP       ; 0:N
-    };
+    static constexpr auto SAVE_INDEX = SeqTlcs90().pushIx().pushIy().nop();
     uint8_t buffer[4];
     _pins->captureWrites(
-            SAVE_INDEX, sizeof(SAVE_INDEX), buffer, sizeof(buffer));
+            SAVE_INDEX.data(), SAVE_INDEX.size(), buffer, sizeof(buffer));
     _ix = be16(buffer + 0);
     _iy = be16(buffer + 2);
 }
 
 void RegsTlcs90::exchangeRegs() const {
-    static constexpr uint8_t EXCHANGE[] = {
-            0x09,  // EX AF,AF' ; 0:N
-            0x0A,  // EXX       ; 0:N
-    };
-    _pins->execInst(EXCHANGE, sizeof(EXCHANGE));
+    static constexpr auto EXCHANGE = SeqTlcs90().exAf().exx();
+    _pins->execInst(EXCHANGE.data(), EXCHANGE.size());
 }
 
 void RegsTlcs90::saveRegs(reg &regs) const {
-    static constexpr uint8_t SAVE_ALL[] = {
-            0x56,  // PUSH AF   ; 0:N:d:W:W
-            0x50,  // PUSH BC   ; 0:N:d:W:W
-            0x51,  // PUSH DE   ; 0:N:d:W:W
-            0x52,  // PUSH HL   ; 0:N:d:W:W
-            0x00,  // NOP       ; 0:N
-    };
+    static constexpr auto SAVE_ALL =
+            SeqTlcs90().pushAf().pushBc().pushDe().pushHl().nop();
     _pins->captureWrites(
-            SAVE_ALL, sizeof(SAVE_ALL), (uint8_t *)&regs, sizeof(regs));
+            SAVE_ALL.data(), SAVE_ALL.size(), (uint8_t *)&regs, sizeof(regs));
 }
 
 void RegsTlcs90::restore() {
@@ -135,28 +119,25 @@ void RegsTlcs90::restore() {
     exchangeRegs();
     restoreRegs(_alt);
     exchangeRegs();
-    // EI takes effect after JP
-    const uint8_t ei = (_main.f & IFF) ? 0x03 : 0x02;
-    const uint8_t LOAD_ALL[] = {
-            0x3C, lo(_ix), hi(_ix),  // LD IX, _ix  ; 0:2:3:N
-            0x3D, lo(_iy), hi(_iy),  // LD IY, _iy  ; 0:2:3:N
-            0x3E, lo(_sp), hi(_sp),  // LD SP, _sp  ; 0:2:3:N
-            ei,                      // EI/DI       ; 0:N
-            0x1A, lo(_pc), hi(_pc),  // JP _pc     ; 0:2:3:d:J
-    };
-    _pins->execInst(LOAD_ALL, sizeof(LOAD_ALL));
+    auto LOAD_ALL = SeqTlcs90().ldIx(_ix).ldIy(_iy).ldSp(_sp);
+    if (_main.f & IFF) {
+        LOAD_ALL.ei();  // takes effect after JP
+    } else {
+        LOAD_ALL.di();
+    }
+    LOAD_ALL.jp(_pc);
+    _pins->execInst(LOAD_ALL.data(), LOAD_ALL.size());
 }
 
 void RegsTlcs90::restoreRegs(const reg &regs) const {
     // restore() enables interrupts last
     const uint8_t f = regs.f & ~IFF;
-    const uint8_t LOAD_ALL[] = {
-            0x5E, 0x09, f, regs.a,       // POP AF    ; 0:n:R:R:d:N
-            0x38, regs.c, regs.b,        // LD BC, _bc  ; 0:2:3:N
-            0x39, regs.e, regs.d,        // LD DE, _de  ; 0:2:3:N
-            0x3A, regs.l, regs.h,        // LD HL, _hl  ; 0:2:3:N
-    };
-    _pins->execInst(LOAD_ALL, sizeof(LOAD_ALL));
+    const auto LOAD_ALL = SeqTlcs90()
+                                  .popAf(uint16(regs.a, f))
+                                  .ldBc(regs.bc())
+                                  .ldDe(regs.de())
+                                  .ldHl(regs.hl());
+    _pins->execInst(LOAD_ALL.data(), LOAD_ALL.size());
 }
 
 void RegsTlcs90::helpRegisters() const {
@@ -261,27 +242,15 @@ bool RegsTlcs90::setRegister(uint_fast8_t reg, uint32_t value) {
 
 // What the bus doesn't show, read by the CPU and written out through A.
 uint8_t RegsTlcs90::internal_read(uint16_t addr) const {
-    static uint8_t LD[] = {
-            0xE3, 0, 0, 0x2E,  // LD A,(mn) ; 0:2:3:7:R:N
-            0xEB, 0, 0, 0x26,  // LD (mn),A ; 0:2:3:7:N:W
-            0x00,              // NOP       ; 0:N
-    };
-    LD[1] = lo(addr);
-    LD[2] = hi(addr);
-    _pins->captureWrites(LD, sizeof(LD), &LD[2], 1);
-    return LD[2];
+    const auto LD = SeqTlcs90().ldAFrom(addr).stA(0x0000).nop();
+    uint8_t data;
+    _pins->captureWrites(LD.data(), LD.size(), &data, sizeof(data));
+    return data;
 }
 
 void RegsTlcs90::internal_write(uint16_t addr, uint8_t data) const {
-    static uint8_t LD[] = {
-            0x36, 0,           // LD A,n    ; 0:2:N
-            0xEB, 0, 0, 0x26,  // LD (mn),A ; 0:2:3:7:N:W
-            0x00,              // NOP       ; 0:N
-    };
-    LD[1] = data;
-    LD[3] = lo(addr);
-    LD[4] = hi(addr);
-    _pins->execInst(LD, sizeof(LD));
+    const auto LD = SeqTlcs90().ldA(data).stA(addr).nop();
+    _pins->execInst(LD.data(), LD.size());
 }
 
 }  // namespace tlcs90

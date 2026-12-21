@@ -1,9 +1,12 @@
 #include "regs_mc6802.h"
 #include "pins_mc6800_base.h"
-
+#include "seq_mc6800.h"
 
 namespace debugger {
 namespace mc6802 {
+
+using mc6800::SeqMc6800;
+
 namespace {
 const char MC6802[] = "MC6802";
 const char MB8870[] = "MB8870";
@@ -18,22 +21,18 @@ const char *RegsMc6802::cpuName() const {
 }
 
 uint8_t RegsMc6802::internal_read(uint16_t addr) const {
-    const uint8_t LDAA[] = {
-            0xB6, hi(addr), lo(addr),  // LDAA addr  ; 1:2:3:A
-    };
-    _pins->injectReads(LDAA, sizeof(LDAA), 4);
-    _pins->injectReads(STAA_8000, sizeof(STAA_8000));
+    const auto LDAA = SeqMc6800().ldaa(addr);
+    _pins->injectReads(LDAA.data(), LDAA.size(), 4);
+    static constexpr auto STAA_8000 = SeqMc6800().staa(0x8000);
+    _pins->injectReads(STAA_8000.data(), STAA_8000.size());
     uint8_t data;
     _pins->captureWrites(&data, sizeof(data));
     return data;
 }
 
 void RegsMc6802::internal_write(uint16_t addr, uint8_t data) const {
-    const uint8_t LDAA_STAA[] = {
-            0x86, data,                // LDAA #val ; 1:2
-            0xB7, hi(addr), lo(addr),  // STAA addr ; 1:2:3:n:B
-    };
-    _pins->injectReads(LDAA_STAA, sizeof(LDAA_STAA), 7);
+    const auto LDAA_STAA = SeqMc6800().ldaaImm(data).staa(addr);
+    _pins->injectReads(LDAA_STAA.data(), LDAA_STAA.size(), 7);
 }
 
 }  // namespace mc6802

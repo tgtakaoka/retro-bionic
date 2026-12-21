@@ -2,9 +2,12 @@
 #include "debugger.h"
 #include "inst_tms9900.h"
 #include "pins_tms9995.h"
+#include "seq_tms9900.h"
 
 namespace debugger {
 namespace tms9995 {
+
+using tms9900::SeqTms9900;
 
 RegsTms9995::RegsTms9995(PinsTms9995 *pins, Mems *mems)
     : RegsTms9980(pins, mems) {}
@@ -21,13 +24,9 @@ void RegsTms9995::reset() {
 }
 
 void RegsTms9995::restore() {
-    const uint16_t RTWP[] = {
-            0x0380,  // RTWP
-            _pc,     // WR14: new PC
-            _st,     // WR15: new ST
-            _wp,     // WR13: new WP
-    };
-    _pins->injectReads(RTWP, length(RTWP));
+    // WR14: new PC, WR15: new ST, WR13: new WP
+    const auto RTWP = SeqTms9900().rtwp(_pc, _st, _wp);
+    _pins->injectReads(RTWP.data(), RTWP.size());
 }
 
 void RegsTms9995::save() {

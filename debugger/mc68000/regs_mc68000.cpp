@@ -5,6 +5,7 @@
 #include "mems_mc68000.h"
 #include "pins_mc68000_base.h"
 #include "save_mc68000.h"
+#include "seq_mc68000.h"
 
 namespace debugger {
 namespace mc68000 {
@@ -19,22 +20,6 @@ const char lineA0[] = "A0=xxxxxxxx A1=xxxxxxxx A2=xxxxxxxx A3=xxxxxxxx";
 const char lineA4[] = "A4=xxxxxxxx A5=xxxxxxxx A6=xxxxxxxx SP=xxxxxxxx";
 const char line10[] = "VBR=xxxxxxxx SFC=x DFC=x";
 // clang-format on
-
-// The restore's instructions, built word by word.
-struct Sequence {
-    uint8_t buf[3 * (6 + 4) + 6 + 2 + 6 * 8 + 6 * 8 + 2];
-    uint_fast8_t len = 0;
-
-    void word(uint16_t v) {
-        buf[len++] = v >> 8;
-        buf[len++] = v;
-    }
-    void immediate(uint16_t opcode, uint32_t v) {
-        word(opcode);
-        word(v >> 16);
-        word(v);
-    }
-};
 }  // namespace
 
 RegsMc68000::RegsMc68000(PinsMc68000Base *pins, MemsMc68000 *mems, bool mc68008)
@@ -110,14 +95,12 @@ void RegsMc68000::save() {
         return;
     }
     auto org = _vector ? InstMc68000::ORG_PARK : _parkedAddr;
-    const auto save = _mc68010 ? SaveMc68000::SAVE10 : SaveMc68000::SAVE;
-    const auto len =
-            _mc68010 ? sizeof(SaveMc68000::SAVE10) : sizeof(SaveMc68000::SAVE);
+    const auto &save = _mc68010 ? SaveMc68000::SAVE10 : SaveMc68000::SAVE;
     const auto bytes = SaveMc68000::bytes(_mc68010);
     uint8_t buf[SaveMc68000::MAX_BYTES];
     uint32_t addrs[SaveMc68000::MAX_BYTES];
-    const auto n = _pins->captureWrites(
-            save, len, buf, addrs, bytes, org, PinsMc68000Base::EXIT_ORG);
+    const auto n = _pins->captureWrites(save.data(), save.size(), buf, addrs,
+            bytes, org, PinsMc68000Base::EXIT_ORG);
     SaveMc68000::Pushed p;
     if (n < bytes || _pins->cutShort() ||
             !SaveMc68000::decode(
@@ -174,35 +157,20 @@ void RegsMc68000::restore(bool trace) {
     stageWord(frame + 4, _pc);
     if (_mc68010)
         stageWord(frame + 6, 0x0000);
-    // MOVEA.L #,A0 and MOVEC A0,Rc for VBR, SFC, DFC; MOVEA.L #usp,A0;
-    // MOVE A0,USP; MOVE.L #Dn x8; MOVEA.L #An x7, A7 last; RTE.
-    Sequence seq;
-    constexpr uint16_t MOVE_L_IMM_D = 0x203C;   // MOVE.L #,Dn: n in bits 11-9
-    constexpr uint16_t MOVEA_L_IMM_A = 0x207C;  // MOVEA.L #,An
-    constexpr uint16_t MOVE_A0_USP = 0x4E60;
-    constexpr uint16_t MOVEC_TO_RC = 0x4E7B;  // MOVEC Rn,Rc
-    constexpr uint16_t A0_VBR = 0x8801, A0_SFC = 0x8000, A0_DFC = 0x8001;
+    SeqMc68000<136> seq;
     if (_mc68010) {
-        seq.immediate(MOVEA_L_IMM_A, _vbr);
-        seq.word(MOVEC_TO_RC);
-        seq.word(A0_VBR);
-        seq.immediate(MOVEA_L_IMM_A, _sfc);
-        seq.word(MOVEC_TO_RC);
-        seq.word(A0_SFC);
-        seq.immediate(MOVEA_L_IMM_A, _dfc);
-        seq.word(MOVEC_TO_RC);
-        seq.word(A0_DFC);
+        seq.moveaImm(0, _vbr).movecA0To(InstMc68000::RC_VBR);
+        seq.moveaImm(0, _sfc).movecA0To(InstMc68000::RC_SFC);
+        seq.moveaImm(0, _dfc).movecA0To(InstMc68000::RC_DFC);
     }
-    seq.immediate(MOVEA_L_IMM_A, _usp);
-    seq.word(MOVE_A0_USP);
+    seq.moveaImm(0, _usp).moveA0Usp();
     for (uint_fast8_t i = 0; i < 8; ++i)
-        seq.immediate(MOVE_L_IMM_D | i << 9, _d[i]);
+        seq.moveImmD(i, _d[i]);
     for (uint_fast8_t i = 0; i < 7; ++i)
-        seq.immediate(MOVEA_L_IMM_A | i << 9, _a[i]);
-    seq.immediate(MOVEA_L_IMM_A | 7 << 9, frame);
-    seq.word(InstMc68000::RTE);
+        seq.moveaImm(i, _a[i]);
+    seq.moveaImm(7, frame).rte();
     auto org = _vector ? InstMc68000::ORG_PARK : _parkedAddr;
-    _pins->execInst(seq.buf, seq.len, org, _pc);
+    _pins->execInst(seq.data(), seq.size(), org, _pc);
     _vector = false;
     _parkedAddr = org;  // the fetch of the PC, as the bus showed it
 }

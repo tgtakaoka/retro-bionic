@@ -56,7 +56,6 @@ struct InstI8096 final {
     static constexpr uint8_t EBMOVI = 0xE4;
     static constexpr uint8_t DPTS = 0xEC;
     static constexpr uint8_t EPTS = 0xED;
-#define SJMP(disp) (0x20 | ((disp >> 8) & 7)), (disp & 0xFF)
 
 private:
     uint_fast8_t _opc;

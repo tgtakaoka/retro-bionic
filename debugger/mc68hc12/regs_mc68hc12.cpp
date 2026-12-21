@@ -3,6 +3,7 @@
 #include "inst_mc68hc12.h"
 #include "mc68hc12_init.h"
 #include "pins_mc68hc12.h"
+#include "seq_mc68hc12.h"
 
 namespace debugger {
 namespace mc68hc12 {
@@ -15,11 +16,6 @@ constexpr char line[] =
 constexpr auto CCRH_POS = 51;
 // Where internal_read() stores what it read: outside, captured.
 constexpr uint16_t SCRATCH = 0xFFA0;
-
-// The offset of a BRA at |from| back to the park, the sequence's origin.
-constexpr uint8_t bra(uint8_t from) {
-    return static_cast<uint8_t>(-(from + 2));
-}
 }  // namespace
 
 RegsMc68hc12::RegsMc68hc12(PinsMc68hc12 *pins, Mc68hc12Init &init)
@@ -50,24 +46,19 @@ void RegsMc68hc12::print() const {
 void RegsMc68hc12::reset() {
     // SP is undefined after reset; put it in external RAM.
     constexpr uint16_t sp = 0x2000;
-    // clang-format off
-    static constexpr uint8_t LDS[] = {
-        InstMc68hc12::LDS_IMM, hi(sp), lo(sp),              // LDS #sp
-        InstMc68hc12::BRA, bra(3),                          // BRA park
-    };
-    // clang-format on
-    _pins->execInst(LDS, sizeof(LDS));
+    static constexpr auto LDS = SeqMc68hc12().lds(sp).braPark();
+    _pins->execInst(LDS.data(), LDS.size());
 }
 
 void RegsMc68hc12::save() {
     // SWI stacks the context; its vector points back to the park.
-    static constexpr uint8_t SWI[] = {InstMc68hc12::SWI};
+    static constexpr auto SWI = SeqMc68hc12().swi();
     const auto park = _pins->park();
     const uint8_t vec[] = {hi(park), lo(park)};
     const PinsMc68hc12::Window win{InstMc68hc12::VEC_SWI, vec, sizeof(vec)};
     PinsMc68hc12::Capture cap;
-    _pins->execInst(
-            SWI, sizeof(SWI), &cap, frame(), PinsMc68hc12::EXIT_PARK, &win);
+    _pins->execInst(SWI.data(), SWI.size(), &cap, frame(),
+            PinsMc68hc12::EXIT_PARK, &win);
     uint8_t buf[MAX_FRAME];
     const auto sp = cap.frame(buf, frame());
     capture(sp, buf, true);
@@ -100,40 +91,26 @@ void RegsMc68hc12::restore() {
     _cc &= ~0x40;  // clear X bit to enable #XIRQ for step/suspend
     // The CPU builds the frame itself, so that a stack in internal RAM
     // works, and RTI takes it; an external one is answered from |frame|.
+    auto PUSH_RTI = SeqMc68hc12()
+                            .lds(_sp)
+                            .ldd(_pc)
+                            .pshd()
+                            .ldd(_y)
+                            .pshd()
+                            .ldd(_x)
+                            .pshd()
+                            .ldaa(_a)
+                            .psha()
+                            .ldaa(_b)
+                            .psha();
+    if (_wide) {
+        // The HCS12X's RTI pulls the whole CCR, CCRH first.
+        PUSH_RTI.ldd(_cc).pshd();
+    } else {
+        PUSH_RTI.ldaa(lo(_cc)).psha();
+    }
+    PUSH_RTI.rti();
     // clang-format off
-    const uint8_t PUSH_RTI[] = {
-        InstMc68hc12::LDS_IMM, hi(_sp), lo(_sp),    // LDS #sp
-        InstMc68hc12::LDD_IMM, hi(_pc), lo(_pc),    // LDD #pc
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::LDD_IMM, hi(_y), lo(_y),      // LDD #y
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::LDD_IMM, hi(_x), lo(_x),      // LDD #x
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::LDAA_IMM, _a,                 // LDAA #a
-        InstMc68hc12::PSHA,                         // PSHA
-        InstMc68hc12::LDAA_IMM, _b,                 // LDAA #b
-        InstMc68hc12::PSHA,                         // PSHA
-        InstMc68hc12::LDAA_IMM, lo(_cc),            // LDAA #cc
-        InstMc68hc12::PSHA,                         // PSHA
-        InstMc68hc12::RTI,                          // RTI
-    };
-    // The HCS12X's RTI pulls the whole CCR, CCRH first.
-    const uint8_t PUSH_RTI_WIDE[] = {
-        InstMc68hc12::LDS_IMM, hi(_sp), lo(_sp),    // LDS #sp
-        InstMc68hc12::LDD_IMM, hi(_pc), lo(_pc),    // LDD #pc
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::LDD_IMM, hi(_y), lo(_y),      // LDD #y
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::LDD_IMM, hi(_x), lo(_x),      // LDD #x
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::LDAA_IMM, _a,                 // LDAA #a
-        InstMc68hc12::PSHA,                         // PSHA
-        InstMc68hc12::LDAA_IMM, _b,                 // LDAA #b
-        InstMc68hc12::PSHA,                         // PSHA
-        InstMc68hc12::LDD_IMM, hi(_cc), lo(_cc),    // LDD #cc
-        InstMc68hc12::PSHD,                         // PSHD
-        InstMc68hc12::RTI,                          // RTI
-    };
     const uint8_t frame[] = {
         hi(_cc), lo(_cc), _b, _a,
         hi(_x), lo(_x), hi(_y), lo(_y), hi(_pc), lo(_pc),
@@ -143,37 +120,21 @@ void RegsMc68hc12::restore() {
     const PinsMc68hc12::Window win{
             static_cast<uint16_t>(_sp - size), frame + (_wide ? 0 : 1), size};
     PinsMc68hc12::Capture cap;
-    if (_wide) {
-        _pins->execInst(
-                PUSH_RTI_WIDE, sizeof(PUSH_RTI_WIDE), &cap, size, _pc, &win);
-    } else {
-        _pins->execInst(PUSH_RTI, sizeof(PUSH_RTI), &cap, size, _pc, &win);
-    }
+    _pins->execInst(PUSH_RTI.data(), PUSH_RTI.size(), &cap, size, _pc, &win);
 }
 
 uint8_t RegsMc68hc12::internal_read(uint16_t addr) const {
-    // clang-format off
-    const uint8_t LDAA_STAA[] = {
-        InstMc68hc12::LDAA_EXT, hi(addr), lo(addr),         // LDAA addr
-        InstMc68hc12::STAA_EXT, hi(SCRATCH), lo(SCRATCH),   // STAA scratch
-        InstMc68hc12::BRA, bra(6),                          // BRA park
-    };
-    // clang-format on
+    const auto LDAA_STAA =
+            SeqMc68hc12().ldaaExt(addr).staaExt(SCRATCH).braPark();
     PinsMc68hc12::Capture cap;
-    _pins->execInst(LDAA_STAA, sizeof(LDAA_STAA), &cap, 1);
+    _pins->execInst(LDAA_STAA.data(), LDAA_STAA.size(), &cap, 1);
     return cap.n ? cap.data[0] : 0;
 }
 
 void RegsMc68hc12::internal_write(uint16_t addr, uint8_t data) const {
-    // clang-format off
-    const uint8_t LDAA_STAA[] = {
-        InstMc68hc12::LDAA_IMM, data,                       // LDAA #data
-        InstMc68hc12::STAA_EXT, hi(addr), lo(addr),         // STAA addr
-        InstMc68hc12::BRA, bra(5),                          // BRA park
-    };
-    // clang-format on
+    const auto LDAA_STAA = SeqMc68hc12().ldaa(data).staaExt(addr).braPark();
     PinsMc68hc12::Capture cap;
-    _pins->execInst(LDAA_STAA, sizeof(LDAA_STAA), &cap, 1);
+    _pins->execInst(LDAA_STAA.data(), LDAA_STAA.size(), &cap, 1);
 }
 
 void RegsMc68hc12::helpRegisters() const {

@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "inst_ins8070.h"
 #include "pins_ins8070.h"
+#include "seq_ins8070.h"
 
 namespace debugger {
 namespace ins8070 {
@@ -29,19 +30,21 @@ void RegsIns8070::print() const {
 void RegsIns8070::save() {
     // The first write's address is the saved PC. S is stored before IE is
     // cleared; SP moves off internal RAM so the pushes show on the bus.
-    static constexpr uint8_t PUSH_ALL[] = {
-            0x88, 0xFE,        // ST EA,-1,PC
-            0x06, 0xC8, 0xFE,  // LD A,S; ST A,-1,PC
-            0x39, 0xFE,        // AND S,=0xFE; clear IE
-            0x31, 0x88, 0xFE,  // LD EA,SP; ST EA,-1,PC
-            0x25, 0x00, 0x01,  // LD SP,=0x0100
-            0x56,              // PUSH P2
-            0x57,              // PUSH P3
-            0x0B, 0x08,        // LD EA,T; PUSH EA
-    };
+    static constexpr auto PUSH_ALL = SeqIns8070()
+                                             .stEaPc()
+                                             .ldAS()
+                                             .stAPc()
+                                             .andS(0xFE)  // clear IE
+                                             .ldEaSp()
+                                             .stEaPc()
+                                             .ldSp(0x0100)
+                                             .pushP2()
+                                             .pushP3()
+                                             .ldEaT()
+                                             .pushEa();
     uint8_t buffer[11];
     _pins->captureWrites(
-            PUSH_ALL, sizeof(PUSH_ALL), &_pc(), buffer, sizeof(buffer));
+            PUSH_ALL.data(), PUSH_ALL.size(), &_pc(), buffer, sizeof(buffer));
     _a = buffer[0];
     _e = buffer[1];
     _s = buffer[2];
@@ -52,17 +55,16 @@ void RegsIns8070::save() {
 }
 
 void RegsIns8070::restore() {
-    const uint8_t LD_ALL[] = {
-            0x27, lo(_p3()), hi(_p3()),  // LD P3,=_p3
-            0x26, lo(_p2()), hi(_p2()),  // LD P2,=_p2
-            0x25, lo(_sp()), hi(_sp()),  // LD SP,=_sp
-            0xA4, lo(_t), hi(_t),        // LD T,=_t
-            0x84, _s, _e,                // LD EA,=_e|_s
-            0x07,                        // LD S,A
-            0xC4, _a,                    // LD A,=_a
-            0x24, lo(_pc()), hi(_pc()),  // JMP =_pc
-    };
-    _pins->execInst(LD_ALL, sizeof(LD_ALL));
+    const auto LD_ALL = SeqIns8070()
+                                .ldP3(_p3())
+                                .ldP2(_p2())
+                                .ldSp(_sp())
+                                .ldT(_t)
+                                .ldEa(uint16(_e, _s))
+                                .ldSA()
+                                .ldA(_a)
+                                .jmp(_pc());
+    _pins->execInst(LD_ALL.data(), LD_ALL.size());
 }
 
 uint16_t RegsIns8070::effectiveAddr(
@@ -140,22 +142,17 @@ bool RegsIns8070::setRegister(uint_fast8_t reg, uint32_t value) {
 
 uint8_t RegsIns8070::internal_read(uint16_t addr) const {
     // Internal RAM cycles show nothing on the bus; store it out through A.
-    uint8_t LD_ST[] = {
-            0xC5, uint8(addr),  // LD A,dir[addr]
-            0xC8, 0xFE          // ST A,-1,PC
-    };
+    const auto LD_ST = SeqIns8070().ldADir(addr).stAPc();
     uint8_t data;
-    _pins->captureWrites(LD_ST, sizeof(LD_ST), nullptr, &data, sizeof(data));
+    _pins->captureWrites(
+            LD_ST.data(), LD_ST.size(), nullptr, &data, sizeof(data));
     return data;
 }
 
 void RegsIns8070::internal_write(uint16_t addr, uint8_t data) const {
     // Internal RAM cycles show nothing on the bus; write it through A.
-    const uint8_t LD_ST[] = {
-            0xC4, data,        // LD A,data
-            0xCD, uint8(addr)  // ST A,dir[addr]
-    };
-    _pins->execInst(LD_ST, sizeof(LD_ST));
+    const auto LD_ST = SeqIns8070().ldA(data).stADir(addr);
+    _pins->execInst(LD_ST.data(), LD_ST.size());
 }
 
 }  // namespace ins8070

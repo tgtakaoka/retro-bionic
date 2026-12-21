@@ -1,10 +1,10 @@
 #include "regs_z380.h"
 
-#include <initializer_list>
 #include "debugger.h"
 #include "inst_z380.h"
 #include "mems_z380.h"
 #include "pins_z380.h"
+#include "seq_z380.h"
 
 namespace debugger {
 namespace z380 {
@@ -18,18 +18,6 @@ const char line3[] = "A'xx BC'xxxxxxxx DE'xxxxxxxx HL'xxxxxxxx IX'xxxxxxxx IY'xx
 const char line4[] = "F=SZ1H1VNC F'SZ1H1VNC I=xxxxxxxx R=xx";
 // clang-format on
 
-constexpr uint8_t lo8(uint32_t v) {
-    return static_cast<uint8_t>(v);
-}
-constexpr uint8_t hi8(uint32_t v) {
-    return static_cast<uint8_t>(v >> 8);
-}
-constexpr uint8_t lo8z(uint32_t v) {
-    return static_cast<uint8_t>(v >> 16);
-}
-constexpr uint8_t hi8z(uint32_t v) {
-    return static_cast<uint8_t>(v >> 24);
-}
 // The low and high 16-bit halves, each little endian.
 constexpr uint32_t le32(const uint8_t *lo, const uint8_t *hi) {
     return static_cast<uint32_t>(hi[1]) << 24 |
@@ -37,13 +25,10 @@ constexpr uint32_t le32(const uint8_t *lo, const uint8_t *hi) {
            static_cast<uint32_t>(lo[1]) << 8 | lo[0];
 }
 
-// DDIR IW,LW: the next instruction takes a 32-bit immediate.
-constexpr uint8_t DDIR_IW_LW_0 = 0xFD;
-constexpr uint8_t DDIR_IW_LW_1 = 0xC2;
-
 // A sequence that runs off its end must end on a word boundary: the read
-// that ends it is a word fetch at an even address.
-#define ASSERT_EVEN(seq) static_assert(sizeof(seq) % 2 == 0, #seq " is odd")
+// that ends it is a word fetch at an even address. |seq| is a call of the
+// function that builds it, whose length its arguments don't change.
+#define ASSERT_EVEN(seq) static_assert((seq).size() % 2 == 0, #seq " is odd")
 }  // namespace
 
 RegsZ380::RegsZ380(PinsZ380 *pins, MemsZ380 *mems)
@@ -108,20 +93,12 @@ void RegsZ380::print() const {
 }
 
 // JP |addr|, with DDIR IW for a 32-bit target in Extended mode.
-uint_fast8_t RegsZ380::jumpTo(uint8_t *buf, uint32_t addr) const {
-    uint_fast8_t len = 0;
+void RegsZ380::jumpTo(SeqZ380 &seq, uint32_t addr) const {
     if (extended()) {
-        buf[len++] = 0xFD;  // DDIR IW
-        buf[len++] = 0xC3;
+        seq.jp32(addr);
+    } else {
+        seq.jp(addr);
     }
-    buf[len++] = InstZ380::JP;
-    buf[len++] = lo8(addr);
-    buf[len++] = hi8(addr);
-    if (extended()) {
-        buf[len++] = lo8z(addr);
-        buf[len++] = hi8z(addr);
-    }
-    return len;
 }
 
 uint32_t RegsZ380::fingerprint() const {
@@ -151,31 +128,27 @@ void RegsZ380::updateMode() const {
 // prefetch reaches the end of the window before the last write lands, so
 // the sequence ends in a jump that fetches the exit again after it.
 void RegsZ380::saveBank(uint_fast8_t bank, uint32_t &org) {
-    const uint8_t dsr = bank << 1;
-    // clang-format off
-    const uint8_t SAVE_BANK[] = {
-        0xED, 0xDA, dsr,        // LDCTL DSR, bank   ; primary BC/DE/HL
-        0xF5,                   // PUSH AF           ; the side AFP selects
-        0xC5, 0xED, 0x0E,       // PUSH BC; SWAP BC
-        0xC5, 0xED, 0x0E,       // PUSH BC; SWAP BC
-        0xD5, 0xED, 0x1E,       // PUSH DE; SWAP DE
-        0xD5, 0xED, 0x1E,       // PUSH DE; SWAP DE
-        0xE5, 0xED, 0x3E,       // PUSH HL; SWAP HL
-        0xE5, 0xED, 0x3E,       // PUSH HL; SWAP HL
-        0x08, 0xF5, 0x08,       // EX AF,AF'; PUSH AF; EX AF,AF'
-        0xED, 0xDA, uint8_t(dsr | 1),  // LDCTL DSR, bank|ALT
-        0xC5, 0xED, 0x0E,       // PUSH BC; SWAP BC
-        0xC5, 0xED, 0x0E,       // PUSH BC; SWAP BC
-        0xD5, 0xED, 0x1E,       // PUSH DE; SWAP DE
-        0xD5, 0xED, 0x1E,       // PUSH DE; SWAP DE
-        0xE5, 0xED, 0x3E,       // PUSH HL; SWAP HL
-        0xE5, 0xED, 0x3E,       // PUSH HL; SWAP HL
-        0x18, 0x00,             // JR $+2
+    constexpr auto build = [](uint8_t dsr) {
+        return SeqZ380()
+                .ldctlDsr(dsr)  // bank, primary BC/DE/HL
+                .pushAf()       // the side AFP selects
+                .pushBc32()
+                .pushDe32()
+                .pushHl32()
+                .exAf()
+                .pushAf()
+                .exAf()
+                .ldctlDsr(dsr | 1)  // bank|ALT
+                .pushBc32()
+                .pushDe32()
+                .pushHl32()
+                .jrNext();
     };
-    // clang-format on
-    ASSERT_EVEN(SAVE_BANK);
+    ASSERT_EVEN(build(0));
+    const auto SAVE_BANK = build(bank << 1);
     uint8_t buf[28];
-    _pins->captureWrites(SAVE_BANK, sizeof(SAVE_BANK), buf, sizeof(buf), org);
+    _pins->captureWrites(
+            SAVE_BANK.data(), SAVE_BANK.size(), buf, sizeof(buf), org);
     auto &r = _bank[bank];
     const auto a = afp(_srCpu);
     r.f[a] = buf[0], r.a[a] = buf[1];
@@ -190,20 +163,12 @@ void RegsZ380::saveBank(uint_fast8_t bank, uint32_t &org) {
 
 // IX or IY (|prefix| DD or FD) in every bank and side, through XSR or YSR.
 void RegsZ380::saveIndex(uint32_t (&reg)[4][2], uint8_t prefix, uint32_t &org) {
-    uint8_t seq[96];
-    uint_fast8_t len = 0;
-    const auto put = [&](std::initializer_list<uint8_t> bytes) {
-        for (auto b : bytes)
-            seq[len++] = b;
-    };
-    for (uint8_t n = 0; n < 8; ++n) {
-        // LDCTL XSR/YSR, bank<<1|prime; PUSH; SWAP; PUSH; SWAP
-        put({prefix, 0xDA, n, prefix, 0xE5, prefix, 0x3E, prefix, 0xE5, prefix,
-                0x3E});
-    }
-    put({0x18, 0x00});  // JR $+2
+    SeqZ380 seq;
+    for (uint8_t n = 0; n < 8; ++n)  // bank<<1|prime
+        seq.ldctlIndex(prefix, n).pushIndex32(prefix);
+    seq.jrNext();
     uint8_t buf[32];
-    _pins->captureWrites(seq, len, buf, sizeof(buf), org);
+    _pins->captureWrites(seq.data(), seq.size(), buf, sizeof(buf), org);
     for (uint_fast8_t n = 0; n < 8; ++n)
         reg[n >> 1][n & 1] = le32(buf + n * 4, buf + n * 4 + 2);
 }
@@ -215,39 +180,46 @@ void RegsZ380::save() {
     // back last. None of these touches the flags. DI keeps interrupts out
     // of the save; an NMI has cleared IEF1 already, and DI would clear the
     // IEF2 its RETN restores IEF1 from.
-    const uint8_t di = _vector == NMI ? 0x00 : 0xF3;
-    // clang-format off
-    const uint8_t ENTRY[] = {
-        0xDD, 0xC0, 0xE5,  // DDIR W; PUSH HL  ; captured
-        0xED, 0x3E,        // SWAP HL
-        0xDD, 0xC0, 0xE5,  // DDIR W; PUSH HL  ; captured
-        0xFD, 0xC0,        // DDIR LW
-        0xED, 0xC0,        // LDCTL HL, SR     ; all 32 bits
-        0xDD, 0xC0, 0xE5,  // DDIR W; PUSH HL  ; captured
-        0xED, 0x3E,        // SWAP HL
-        0xDD, 0xC0, 0xE5,  // DDIR W; PUSH HL  ; captured
-        0xDD, 0xFF,        // RESC LW
-        di, 0x00,          // DI or NOP; NOP   ; pads to a word
-        0x18, 0x00,        // JR $+2
+    constexpr auto buildEntry = [](bool nmi) {
+        auto seq = SeqZ380()
+                           .ddirW()
+                           .pushHl()  // captured
+                           .swapHl()
+                           .ddirW()
+                           .pushHl()  // captured
+                           .ddirLw()
+                           .ldctlHlSr()  // all 32 bits
+                           .ddirW()
+                           .pushHl()  // captured
+                           .swapHl()
+                           .ddirW()
+                           .pushHl()  // captured
+                           .rescLw();
+        if (nmi) {
+            seq.nop();
+        } else {
+            seq.di();
+        }
+        seq.nop();  // pads to a word
+        return seq.jrNext();
     };
+    ASSERT_EVEN(buildEntry(false));
+    ASSERT_EVEN(buildEntry(true));
+    const auto ENTRY = buildEntry(_vector == NMI);
     // CALL pushes the resume point, the origin plus its length: 2 bytes
     // in Native mode, 4 in Extended mode.
-    static constexpr uint8_t PUSH_PC[] = {
-        0xCD, 0x00, 0x80,  // CALL 8000H
-    };
-    // clang-format on
-    ASSERT_EVEN(ENTRY);
+    static constexpr auto PUSH_PC = SeqZ380().call(0x8000);
     uint8_t buffer[8];
     const auto parked = parkedAt();
     auto org = parked;
-    _pins->captureWrites(ENTRY, sizeof(ENTRY), buffer, 8, org);
+    _pins->captureWrites(ENTRY.data(), ENTRY.size(), buffer, 8, org);
     const auto hl = le32(buffer + 0, buffer + 2);
     _sr = _srCpu = le32(buffer + 4, buffer + 6);
     if (_vector != NONE)
         selectFrame();  // now that XM is known
     const auto pcSize = this->pcSize();
     const auto addr = _pins->captureWrites(
-            PUSH_PC, sizeof(PUSH_PC), buffer, pcSize, org, 0x8000);
+            PUSH_PC.data(), PUSH_PC.size(), buffer, pcSize, org, 0x8000);
     switch (_vector) {
     case NONE: {
         // The four pushes of ENTRY moved SP too.
@@ -258,7 +230,7 @@ void RegsZ380::save() {
         const uint32_t pushed = pcSize == 2 ? le16(buffer)
                                 : lowFirst  ? le32(buffer, buffer + 2)
                                             : le32(buffer + 2, buffer);
-        _pc = pushed - sizeof(PUSH_PC) - sizeof(ENTRY);
+        _pc = pushed - PUSH_PC.size() - ENTRY.size();
         if (!extended())
             _pc &= UINT16_MAX;
         break;
@@ -271,37 +243,37 @@ void RegsZ380::save() {
     for (uint_fast8_t bank = 0; bank < 4; ++bank)
         saveBank(bank, org);
     live().hl[alt(_sr)] = hl;  // ENTRY used it
-    saveIndex(_ix, 0xDD, org);
-    saveIndex(_iy, 0xFD, org);
+    saveIndex(_ix, SeqZ380::IX, org);
+    saveIndex(_iy, SeqZ380::IY, org);
     // The selections back as they were, then I and R. LD A,R has no bus
     // transfer of its own, so the value is read back through a captured
     // LD (HL),A.
-    // clang-format off
-    const uint8_t SAVE_OTHERS[] = {
-        0xED, 0xDA, uint8_t(_srCpu >> 8),   // LDCTL DSR, dsr
-        0xDD, 0xDA, uint8_t(_srCpu >> 16),  // LDCTL XSR, xsr
-        0xFD, 0xDA, uint8_t(_srCpu >> 24),  // LDCTL YSR, ysr
-        0xFD, 0xC0,  // DDIR LW
-        0xDD, 0x57,  // LD HL, I     ; with its extension Iz
-        0xE5,        // PUSH HL
-        0xED, 0x3E,  // SWAP HL
-        0xE5,        // PUSH HL
-        0xED, 0x5F,  // LD A, R
-        0x77,        // LD (HL), A   ; captured, reads back R
-        0x18, 0x00,  // JR $+2
+    constexpr auto buildOthers = [](uint32_t sr) {
+        return SeqZ380()
+                .ldctlDsr(sr >> 8)
+                .ldctlIndex(SeqZ380::IX, sr >> 16)
+                .ldctlIndex(SeqZ380::IY, sr >> 24)
+                .ddirLw()
+                .ldHlI()  // with its extension Iz
+                .pushHl()
+                .swapHl()
+                .pushHl()
+                .ldAR()
+                .ldAtHlA()  // captured, reads back R
+                .jrNext();
     };
-    // clang-format on
-    ASSERT_EVEN(SAVE_OTHERS);
+    ASSERT_EVEN(buildOthers(0));
+    const auto SAVE_OTHERS = buildOthers(_srCpu);
     uint8_t others[5];
-    _pins->captureWrites(
-            SAVE_OTHERS, sizeof(SAVE_OTHERS), others, sizeof(others), org);
+    _pins->captureWrites(SAVE_OTHERS.data(), SAVE_OTHERS.size(), others,
+            sizeof(others), org);
     _i = le32(others + 0, others + 2);
     _r = others[4];
     // Leave the CPU parked back where it was, so that between operations
     // "parked at parkedAt()" holds everywhere.
-    uint8_t jp[7];
-    const auto len = jumpTo(jp, parked);
-    _pins->execInst(jp, len, org, parked);
+    SeqZ380 jp;
+    jumpTo(jp, parked);
+    _pins->execInst(jp.data(), jp.size(), org, parked);
     if (_vector == NONE)
         _parkedAddr = org;
     updateMode();
@@ -334,75 +306,62 @@ void RegsZ380::restoreBank(uint_fast8_t bank, uint32_t &org) const {
     const uint8_t staged[] = {r.f[a], r.a[a], r.f[a ^ 1], r.a[a ^ 1]};
     for (uint_fast8_t i = 0; i < sizeof(staged); ++i)
         _mems->write_byte(spPlus(scratch, i), staged[i]);
-    const uint8_t dsr = bank << 1;
-    // clang-format off
-    const uint8_t RESTORE_BANK[] = {
-        0xED, 0xDA, uint8_t(dsr | 1),  // LDCTL DSR, bank|ALT
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x01, lo8(r.bc[1]), hi8(r.bc[1]), lo8z(r.bc[1]), hi8z(r.bc[1]),
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x11, lo8(r.de[1]), hi8(r.de[1]), lo8z(r.de[1]), hi8z(r.de[1]),
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x21, lo8(r.hl[1]), hi8(r.hl[1]), lo8z(r.hl[1]), hi8z(r.hl[1]),
-        0xED, 0xDA, dsr,               // LDCTL DSR, bank
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x01, lo8(r.bc[0]), hi8(r.bc[0]), lo8z(r.bc[0]), hi8z(r.bc[0]),
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x11, lo8(r.de[0]), hi8(r.de[0]), lo8z(r.de[0]), hi8z(r.de[0]),
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x21, lo8(r.hl[0]), hi8(r.hl[0]), lo8z(r.hl[0]), hi8z(r.hl[0]),
-        DDIR_IW_LW_0, DDIR_IW_LW_1, 0x31, lo8(scratch), hi8(scratch), lo8z(scratch), hi8z(scratch),
-        0xF1, 0x08, 0xF1, 0x08,        // POP AF; EX AF,AF'; POP AF; EX AF,AF'
-        0x00,                          // NOP: pads to a word
-        0x18, 0x00,                    // JR $+2: exit after the POPs
+    constexpr auto build = [](const Bank &r, uint8_t dsr, uint32_t sp) {
+        return SeqZ380()
+                .ldctlDsr(dsr | 1)  // bank|ALT
+                .ldBc32(r.bc[1])
+                .ldDe32(r.de[1])
+                .ldHl32(r.hl[1])
+                .ldctlDsr(dsr)  // bank
+                .ldBc32(r.bc[0])
+                .ldDe32(r.de[0])
+                .ldHl32(r.hl[0])
+                .ldSp32(sp)
+                .popAf()
+                .exAf()
+                .popAf()
+                .exAf()
+                .nop()      // pads to a word
+                .jrNext();  // exit after the POPs
     };
-    // clang-format on
-    ASSERT_EVEN(RESTORE_BANK);
-    _pins->execInst(RESTORE_BANK, sizeof(RESTORE_BANK), org);
+    ASSERT_EVEN(build(Bank{}, 0, 0));
+    const auto RESTORE_BANK = build(r, bank << 1, scratch);
+    _pins->execInst(RESTORE_BANK.data(), RESTORE_BANK.size(), org);
 }
 
 void RegsZ380::restoreIndex(
         const uint32_t (&reg)[4][2], uint8_t prefix, uint32_t &org) const {
-    uint8_t seq[88];
-    uint_fast8_t len = 0;
-    const auto put = [&](std::initializer_list<uint8_t> bytes) {
-        for (auto b : bytes)
-            seq[len++] = b;
-    };
-    for (uint8_t n = 0; n < 8; ++n) {
-        const auto v = reg[n >> 1][n & 1];
-        // LDCTL XSR/YSR, bank<<1|prime; DDIR IW,LW; LD IX/IY, v
-        put({prefix, 0xDA, n, DDIR_IW_LW_0, DDIR_IW_LW_1, prefix, 0x21, lo8(v),
-                hi8(v), lo8z(v), hi8z(v)});
-    }
-    _pins->execInst(seq, len, org);
+    SeqZ380 seq;
+    for (uint8_t n = 0; n < 8; ++n)  // bank<<1|prime
+        seq.ldctlIndex(prefix, n).ldIndex32(prefix, reg[n >> 1][n & 1]);
+    _pins->execInst(seq.data(), seq.size(), org);
 }
 
 void RegsZ380::restore() {
-    // clang-format off
-    const uint8_t LD_OTHERS[] = {
-        0x3E, _r,                                      // LD A, _r
-        0xED, 0x4F,                                    // LD R, A
-        DDIR_IW_LW_0, DDIR_IW_LW_1,
-        0x21, lo8(_i), hi8(_i), lo8z(_i), hi8z(_i),    // LD HL, _i
-        0xFD, 0xC0, 0xDD, 0x47,                        // DDIR LW; LD I, HL
-        0x00,                                          // NOP: pads to a word
+    constexpr auto build = [](uint8_t r, uint32_t i) {
+        return SeqZ380()
+                .ldA(r)
+                .ldRA()
+                .ldHl32(i)
+                .ddirLw()
+                .ldIHl()
+                .nop();  // pads to a word
     };
-    // clang-format on
-    ASSERT_EVEN(LD_OTHERS);
+    ASSERT_EVEN(build(0, 0));
+    const auto LD_OTHERS = build(_r, _i);
     auto org = parkedAt();
-    _pins->execInst(LD_OTHERS, sizeof(LD_OTHERS), org);
-    restoreIndex(_ix, 0xDD, org);
-    restoreIndex(_iy, 0xFD, org);
+    _pins->execInst(LD_OTHERS.data(), LD_OTHERS.size(), org);
+    restoreIndex(_ix, SeqZ380::IX, org);
+    restoreIndex(_iy, SeqZ380::IY, org);
     for (uint_fast8_t bank = 0; bank < 4; ++bank)
         restoreBank(bank, org);
     // Return the way the vector was taken: the pushed PC may have been
     // edited, so write it back first.
     auto sp = _sp;
-    uint8_t ret[7];
-    uint_fast8_t retLen = 0;
     if (_vector == NMI) {
         sp = spPlus(sp, -static_cast<int32_t>(pcSize()));
         for (uint_fast8_t i = 0; i < pcSize(); ++i)
             _mems->write_byte(spPlus(sp, i), _pc >> (i * 8));
-        ret[retLen++] = InstZ380::RETN_PREFIX;
-        ret[retLen++] = InstZ380::RETN;
-    } else {
-        retLen = jumpTo(ret, _pc);
     }
     // The selections last, as edited, through the byte forms of LDCTL so
     // that no bank's HL carries the SR: then Long Word mode, the one mode
@@ -410,31 +369,26 @@ void RegsZ380::restore() {
     // edited so (only reset clears it); IM is untouched; IEF1 comes back
     // with EI, or after an NMI, from IEF2 by RETN.
     const auto hl = live().hl[alt(_sr)];
-    uint8_t seq[40];
-    uint_fast8_t len = 0;
-    const auto put = [&](std::initializer_list<uint8_t> bytes) {
-        for (auto b : bytes)
-            seq[len++] = b;
-    };
-    // clang-format off
-    put({0xED, 0xDA, uint8_t(_sr >> 8)});   // LDCTL DSR, dsr
-    put({0xDD, 0xDA, uint8_t(_sr >> 16)});  // LDCTL XSR, xsr
-    put({0xFD, 0xDA, uint8_t(_sr >> 24)});  // LDCTL YSR, ysr
+    auto seq = SeqZ380()
+                       .ldctlDsr(_sr >> 8)
+                       .ldctlIndex(SeqZ380::IX, _sr >> 16)
+                       .ldctlIndex(SeqZ380::IY, _sr >> 24);
     if (afp(_sr) != afp(_srCpu))
-        put({0x08});                        // EX AF,AF'
+        seq.exAf();
     if ((_sr & SR_XM) && !(_srCpu & SR_XM))
-        put({0xFD, 0xF7});                  // SETC XM
+        seq.setcXm();
     if (_sr & SR_LW)
-        put({0xDD, 0xF7});                  // SETC LW
-    put({DDIR_IW_LW_0, DDIR_IW_LW_1, 0x21, lo8(hl), hi8(hl), lo8z(hl), hi8z(hl)});  // LD HL, hl
-    put({DDIR_IW_LW_0, DDIR_IW_LW_1, 0x31, lo8(sp), hi8(sp), lo8z(sp), hi8z(sp)});  // LD SP, sp
-    if (_vector != NMI && (_sr & SR_IEF1))
-        put({0xFB});                        // EI; after the jump
-    // clang-format on
-    for (uint_fast8_t i = 0; i < retLen; ++i)
-        put({ret[i]});
+        seq.setcLw();
+    seq.ldHl32(hl).ldSp32(sp);
+    if (_vector == NMI) {
+        seq.retn();
+    } else {
+        if (_sr & SR_IEF1)
+            seq.ei();  // takes effect after the jump
+        jumpTo(seq, _pc);
+    }
     _vector = NONE;
-    _pins->execInst(seq, len, org, _pc);
+    _pins->execInst(seq.data(), seq.size(), org, _pc);
     _parkedAddr = org;  // the fetch of the PC, as the bus showed it
 }
 

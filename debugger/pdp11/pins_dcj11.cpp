@@ -5,6 +5,7 @@
 #include "inst_pdp11.h"
 #include "mems_pdp11.h"
 #include "regs_pdp11.h"
+#include "seq_pdp11.h"
 #include "signals_dcj11.h"
 #include "watchdog.h"
 
@@ -12,11 +13,12 @@ namespace debugger {
 namespace dcj11 {
 
 using pdp11::DevsPdp11;
-using pdp11::Kw11l;
 using pdp11::InstPdp11;
+using pdp11::Kw11l;
 using pdp11::MemsDcj11;
 using pdp11::RegsPdp11;
 using pdp11::Rp;
+using pdp11::SeqPdp11;
 
 // clang-format off
 /**
@@ -102,10 +104,6 @@ constexpr uint16_t ORG_RESTART = 0017000;
 // PS's current and previous modes.
 constexpr uint16_t PSW_MODE = 0140000;
 constexpr uint16_t PSW_PREVIOUS = 0030000;
-constexpr uint16_t MOV_ABS_PUSH = 0013746;  // MOV @#addr, -(SP)
-constexpr uint16_t BIC_IMM_SP = 0042716;    // BIC #imm, (SP)
-constexpr uint16_t BIS_IMM_SP = 0052716;    // BIS #imm, (SP)
-constexpr uint16_t RTI = 0000002;
 constexpr uint16_t VEC_PWRFAIL = 0000024;
 // A HALT outside kernel mode, and in it with this halt option, traps here.
 constexpr uint16_t VEC_HALT = 0000004;
@@ -725,15 +723,14 @@ bool PinsDcj11::parkAfterFrame(Signals *&s, bool step, bool halting) {
 // handler's first fetch.
 void PinsDcj11::passTrap(Signals *&s, uint16_t vector, uint16_t ps) {
     const uint16_t previous = (ps >> 2) & PSW_PREVIOUS;
-    const uint16_t seq[] = {
-            MOV_ABS_PUSH, uint16_t(vector + 2),  // MOV @#vector+2, -(SP)
-            BIC_IMM_SP, PSW_PREVIOUS,            // BIC #PSW_PREVIOUS, (SP)
-            BIS_IMM_SP, previous,                // BIS #previous, (SP)
-            MOV_ABS_PUSH, vector,                // MOV @#vector, -(SP)
-            RTI,
-    };
+    const auto seq = SeqPdp11()
+                             .movAbsPush(vector + 2)
+                             .bicImmSp(PSW_PREVIOUS)
+                             .bisImmSp(previous)
+                             .movAbsPush(vector)
+                             .rti();
     uint16_t org = s->addr16();
-    execInst(seq, sizeof(seq) / sizeof(seq[0]), org);
+    execInst(seq.data(), seq.size(), org);
     s = resumeCycle();
 }
 

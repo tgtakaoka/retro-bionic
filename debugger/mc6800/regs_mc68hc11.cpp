@@ -2,9 +2,13 @@
 #include "debugger.h"
 #include "mc68hc11_init.h"
 #include "pins_mc68hc11.h"
+#include "seq_mc6800.h"
 
 namespace debugger {
 namespace mc68hc11 {
+
+using mc6800::SeqMc6800;
+
 namespace {
 // clang-format off
 //                   012345678901234567890123456789012345678901234567890
@@ -58,17 +62,16 @@ void RegsMc68hc11::save() {
 void RegsMc68hc11::restore() {
     _cc &= ~0x40;  // clear X bit to enable #XIRQ for step/suspend
     const uint16_t sp = _sp - 9;  // RTI pulls 9 bytes back to _sp
-    // clang-format off
-    const uint8_t LDS_RTI[3 + 12] = {
-        0x8E, hi(sp), lo(sp),   // LDS #sp ; 1:2:3
-        0x3B, 0, 0,             // RTI     ; 1:N:n:R:r:r:r:r:r:r:r:r
-        _cc, _b, _a,
-        hi(_x), lo(_x),
-        hi(_y), lo(_y),
-        hi(_pc), lo(_pc),
-    };
-    // clang-format on
-    _pins->injectReads(LDS_RTI, sizeof(LDS_RTI));
+    const auto LDS_RTI = SeqMc6800()
+                                 .lds(sp)
+                                 .rti()
+                                 .pull(_cc)
+                                 .pull(_b)
+                                 .pull(_a)
+                                 .pull16(_x)
+                                 .pull16(_y)
+                                 .pull16(_pc);
+    _pins->injectReads(LDS_RTI.data(), LDS_RTI.size());
 }
 
 uint16_t RegsMc68hc11::capture(const mc6800::Signals *stack, bool step) {
@@ -140,24 +143,19 @@ bool RegsMc68hc11::setRegister(uint_fast8_t reg, uint32_t value) {
 }
 
 uint8_t RegsMc68hc11::internal_read(uint16_t addr) const {
-    uint8_t LDAA[] = {
-            0xB6, hi(addr), lo(addr),  // LDAA addr ; 1:2:3:A
-    };
-    _pins->injectReads(LDAA, sizeof(LDAA), 4);
-    static constexpr uint8_t STAA_FF00[] = {0xB7, 0xFF, 0x00};
-    const auto staa = _init.is_internal(0x8000) ? STAA_FF00 : STAA_8000;
-    _pins->injectReads(staa, sizeof(STAA_8000));
+    const auto LDAA = SeqMc6800().ldaa(addr);
+    _pins->injectReads(LDAA.data(), LDAA.size(), 4);
+    const auto STAA =
+            SeqMc6800().staa(_init.is_internal(0x8000) ? 0xFF00 : 0x8000);
+    _pins->injectReads(STAA.data(), STAA.size());
     uint8_t data;
     _pins->captureWrites(&data, sizeof(data));
     return data;
 }
 
 void RegsMc68hc11::internal_write(uint16_t addr, uint8_t data) const {
-    uint8_t LDAA_STAA[] = {
-            0x86, data,                // LDAA #val ; 1:2
-            0xB7, hi(addr), lo(addr),  // STAA addr ; 1:2:3:B
-    };
-    _pins->injectReads(LDAA_STAA, sizeof(LDAA_STAA), 6);
+    const auto LDAA_STAA = SeqMc6800().ldaaImm(data).staa(addr);
+    _pins->injectReads(LDAA_STAA.data(), LDAA_STAA.size(), 6);
 }
 
 }  // namespace mc68hc11

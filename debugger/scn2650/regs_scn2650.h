@@ -37,9 +37,6 @@ private:
     void saveRegs(uint8_t *regs) const;
     void restoreRegs(const uint8_t *regs) const;
 
-    static constexpr uint8_t PPSL = 0x77;
-    static constexpr uint8_t CPSL = 0x75;
-
     mutable CharBuffer _buffer1;
     mutable CharBuffer _buffer2;
 };

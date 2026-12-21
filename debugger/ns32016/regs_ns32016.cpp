@@ -1,11 +1,10 @@
 #include "regs_ns32016.h"
 
-#include <initializer_list>
-
 #include "debugger.h"
 #include "inst_ns32016.h"
 #include "mems_ns32016.h"
 #include "pins_ns32016.h"
+#include "seq_ns32016.h"
 
 namespace debugger {
 namespace ns32016 {
@@ -21,79 +20,8 @@ const char line5[] = "F0=xxxxxxxx F1=xxxxxxxx F2=xxxxxxxx F3=xxxxxxxx";
 const char line6[] = "F4=xxxxxxxx F5=xxxxxxxx F6=xxxxxxxx F7=xxxxxxxx FSR=xxxxxxxx";
 // clang-format on
 
-// Where the save sequences store, by a one-byte displacement; captured,
-// never in memory.
-constexpr uint8_t STORE = 0x20;
 // Where the restore sequence reads F0-F7, answered by address.
 constexpr uint32_t FLOAD = InstNs32016::PARK_PC + 0x800;
-
-// Opcode bytes (Series 32000 Instruction Manual; checked with libasm):
-// gen fields are 10101 absolute, 10100 immediate, 00rrr a register, and
-// immediates and displacements are big-endian.
-constexpr uint8_t ABS = 0x15;
-constexpr uint8_t IMM = 0x14;
-
-struct Seq {
-    uint8_t buf[160];
-    uint_fast8_t len = 0;
-
-    void byte(uint8_t b) { buf[len++] = b; }
-    void bytes(std::initializer_list<uint8_t> list) {
-        for (auto b : list)
-            byte(b);
-    }
-    void be32(uint32_t v) {
-        bytes({uint8_t(v >> 24), uint8_t(v >> 16), uint8_t(v >> 8),
-                uint8_t(v)});
-    }
-    void be16(uint16_t v) { bytes({uint8_t(v >> 8), uint8_t(v)}); }
-    // An absolute address as a 4-byte displacement.
-    void abs32(uint32_t addr) { be32(0xC0000000 | (addr & 0x3FFFFFFF)); }
-
-    // MOVD Rn, @STORE
-    void storeR(uint_fast8_t n) {
-        bytes({uint8_t(0x17 | ((ABS & 3) << 6)), uint8_t((n << 3) | (ABS >> 2)),
-                STORE});
-    }
-    // MOVD #imm, Rn
-    void loadR(uint_fast8_t n, uint32_t v) {
-        bytes({uint8_t(0x17 | ((n & 3) << 6)), uint8_t((IMM << 3) | (n >> 2))});
-        be32(v);
-    }
-    // SPRi areg, @STORE: D 0x2F/0xAF pairs, W 0xAD
-    void spr(uint8_t b0, uint8_t b1) { bytes({b0, b1, STORE}); }
-    // LPRD areg, #imm
-    void lprd(uint8_t b0, uint8_t b1, uint32_t v) {
-        bytes({b0, b1});
-        be32(v);
-    }
-    void bisS() { bytes({0x7D, 0xA3, 0x02, 0x00}); }  // BISPSRW 0x200
-    void bicS() { bytes({0x7D, 0xA1, 0x02, 0x00}); }  // BICPSRW 0x200
-    void bicI() { bytes({0x7D, 0xA1, 0x08, 0x00}); }  // BICPSRW 0x800
-    // MOVF Fn, @STORE
-    void storeF(uint_fast8_t n) {
-        bytes({0xBE, uint8_t(0x05 | ((ABS & 3) << 6)),
-                uint8_t((n << 3) | (ABS >> 2)), STORE});
-    }
-    // MOVF @addr, Fn
-    void loadF(uint_fast8_t n, uint32_t addr) {
-        bytes({0xBE, uint8_t(0x05 | ((n & 3) << 6)),
-                uint8_t((ABS << 3) | (n >> 2))});
-        abs32(addr);
-    }
-    // BR to |to| from the end of the sequence.
-    void branch(uint32_t org, uint32_t to) {
-        const int32_t d = int32_t(to - (org + len));
-        byte(InstNs32016::BR);
-        if (d >= -64 && d < 64) {
-            byte(d & 0x7F);
-        } else if (d >= -8192 && d < 8192) {
-            be16(0x8000 | (d & 0x3FFF));
-        } else {
-            be32(0xC0000000 | (d & 0x3FFFFFFF));
-        }
-    }
-};
 
 uint32_t le32(const uint8_t *p) {
     return p[0] | (p[1] << 8) | (uint32_t(p[2]) << 16) | (uint32_t(p[3]) << 24);
@@ -152,11 +80,9 @@ void RegsNs32016::reset() {
     _parkedAt = 0;
     _frame = false;
     _tracing = false;
-    Seq seq;
-    seq.bytes({0x0E, 0x0B, uint8_t(_pins->fpu() ? 0x01 : 0x00)});  // SETCFG
-    seq.branch(_parkedAt, _parkedAt);
+    const auto seq = SeqNs32016<8>().setcfg(_pins->fpu()).brOrg();
     auto org = _parkedAt;
-    _pins->execInst(seq.buf, seq.len, org, _parkedAt);
+    _pins->execInst(seq.data(), seq.size(), org, _parkedAt);
     save();
     // Reset leaves these undefined; RETT pops a frame below SP0, and a trap
     // reads its dispatch entry, by aligned words.
@@ -192,39 +118,39 @@ uint32_t RegsNs32016::poppedPsrAt() const {
 // with S set. PC, PSR and MOD come from a trap's frame; SB is lost to the
 // trap's module, and is the program module's, as RETT would load it.
 void RegsNs32016::save() {
-    Seq seq;
+    SeqNs32016<160> seq;
     // BPT and TRC leave I set: no interrupt may break into the sequence.
-    seq.bicI();
+    seq.bicpsrw(InstNs32016::PSR_I);
     for (uint_fast8_t n = 0; n < 8; ++n)
         seq.storeR(n);
-    seq.spr(0xAF, 0xAC);  // SPRD SP
-    seq.spr(0x2F, 0xAC);  // SPRD FP
-    seq.spr(0x2F, 0xAF);  // SPRD INTBASE
-    seq.bisS();
-    seq.spr(0xAF, 0xAC);  // SPRD SP
-    seq.bicS();
+    seq.sprd(InstNs32016::REG_SP);
+    seq.sprd(InstNs32016::REG_FP);
+    seq.sprd(InstNs32016::REG_INTBASE);
+    seq.bispsrw(InstNs32016::PSR_S);
+    seq.sprd(InstNs32016::REG_SP);
+    seq.bicpsrw(InstNs32016::PSR_S);
     if (!_frame) {
-        seq.spr(0x2F, 0xAD);  // SPRD SB
-        seq.spr(0xAD, 0xAE);  // SPRW PSR
-        seq.spr(0xAD, 0xAF);  // SPRW MOD
+        seq.sprd(InstNs32016::REG_SB);
+        seq.sprw(InstNs32016::REG_PSR);
+        seq.sprw(InstNs32016::REG_MOD);
     }
     if (_pins->fpu()) {
-        seq.bytes({0x3E, 0x77, 0x05, STORE});  // SFSR @STORE
+        seq.sfsr();
         for (uint_fast8_t n = 0; n < 8; ++n)
             seq.storeF(n);
     }
     // With the FPU off SFSR traps: every descriptor reads as module 0, whose
     // program base makes the closing branch the handler.
-    const auto handler = _parkedAt + seq.len;
+    const auto handler = _parkedAt + seq.size();
     const PinsNs32016::Keyed keys[] = {
             {8, uint16_t(handler)},
             {10, uint16_t(handler >> 16)},
     };
-    seq.branch(_parkedAt, _parkedAt);
+    seq.brOrg();
     uint8_t buf[96];
     auto org = _parkedAt;
     const auto cap = _pins->captureWrites(
-            seq.buf, seq.len, buf, sizeof(buf), org, org, keys, 2);
+            seq.data(), seq.size(), buf, sizeof(buf), org, org, keys, 2);
     const uint_fast8_t cpu = 48 + (_frame ? 0 : 8);
     _fpuOn = _pins->fpu() && cap != cpu + InstNs32016::FRAME_BYTES;
     if (cap < cpu + (_fpuOn ? 36 : 0)) {
@@ -268,14 +194,14 @@ void RegsNs32016::restore(bool trace) {
     uint16_t psr = _psr & ~InstNs32016::PSR_P;
     if (trace)
         psr |= InstNs32016::PSR_T;
-    Seq seq;
-    seq.bicI();  // RETT reloads the program's I
-    seq.bisS();
-    seq.lprd(0xEF, 0xA4, _sp1);  // LPRD SP, #sp1
-    seq.bicS();
-    seq.lprd(0xEF, 0xA4, frame);     // LPRD SP, #frame
-    seq.lprd(0x6F, 0xA4, _fp);       // LPRD FP, #fp
-    seq.lprd(0x6F, 0xA7, _intbase);  // LPRD INTBASE, #intbase
+    SeqNs32016<160> seq;
+    seq.bicpsrw(InstNs32016::PSR_I);  // RETT reloads the program's I
+    seq.bispsrw(InstNs32016::PSR_S);
+    seq.lprd(InstNs32016::REG_SP, _sp1);
+    seq.bicpsrw(InstNs32016::PSR_S);
+    seq.lprd(InstNs32016::REG_SP, frame);
+    seq.lprd(InstNs32016::REG_FP, _fp);
+    seq.lprd(InstNs32016::REG_INTBASE, _intbase);
     PinsNs32016::Keyed keys[6 + 16];
     uint_fast8_t nkeys = 0;
     const auto key = [&keys, &nkeys](uint32_t addr, uint16_t data) {
@@ -288,8 +214,7 @@ void RegsNs32016::restore(bool trace) {
     key(_mod, _sb);
     key(_mod + 2, _sb >> 16);
     if (_fpuOn) {
-        seq.bytes({0x3E, 0x0F, 0xA0});  // LFSR #fsr
-        seq.be32(_fsr);
+        seq.lfsr(_fsr);
         for (uint_fast8_t n = 0; n < 8; ++n) {
             const auto at = FLOAD + 4 * n;
             seq.loadF(n, at);
@@ -299,9 +224,9 @@ void RegsNs32016::restore(bool trace) {
     }
     for (uint_fast8_t n = 0; n < 8; ++n)
         seq.loadR(n, _r[n]);
-    seq.bytes({InstNs32016::RETT, 0x00});
+    seq.rett();
     auto org = _parkedAt;
-    _pins->execInst(seq.buf, seq.len, org, _pc, keys, nkeys);
+    _pins->execInst(seq.data(), seq.size(), org, _pc, keys, nkeys);
     _parkedAt = _pc;
     _frame = false;
     _tracing = trace;

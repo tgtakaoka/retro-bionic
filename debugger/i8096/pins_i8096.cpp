@@ -4,6 +4,7 @@
 #include "inst_i8096.h"
 #include "mems_i8096.h"
 #include "regs_i8096.h"
+#include "seq_i8096.h"
 #include "watchdog.h"
 
 namespace debugger {
@@ -202,30 +203,25 @@ bool PinsI8096::programReset(Signals *s) {
 // and the CPU parks either way.
 CpuType PinsI8096::probeCpu() {
     constexpr uint16_t ext = 0x5678;
+    constexpr uint8_t ZERO = 0x00;
+    constexpr uint8_t SP = 0x18;
     uint8_t byte;
     if (_board == CPU_80C196KC) {
-        const uint8_t STB_0100[] = {
-                0xC7, 0x01, 0x00, 0x01, 0,        // STB ZERO, 0100H[0]
-                0xC7, 0x01, lo(ext), hi(ext), 0,  // STB ZERO, 5678H[0]
-                SJMP(-12),                        // SJMP $+2-12
-        };
-        const auto first = execute(_park, STB_0100, sizeof(STB_0100), &byte,
-                1, EXIT_PARK, true);
+        static constexpr auto STB_0100 =
+                SeqI8096().stb(ZERO, 0x0100).stb(ZERO, ext).sjmpOrg();
+        const auto first = execute(_park, STB_0100.data(), STB_0100.size(),
+                &byte, 1, EXIT_PARK, true);
         return first == 0x0100 ? CPU_80C196KB : CPU_80C196KC;
     }
     if (_board != CPU_80296SA)
         return _board;
     constexpr uint16_t VEC_UNIMPLEMENTED = 0x2012;
-    const uint8_t DPTS[] = {
-            0xA1, lo(ext), hi(ext), 0x18,    // LD SP, #5678H
-            0xEC,                            // DPTS
-            0xC7, 0x01, lo(ext), hi(ext), 0,  // STB ZERO, 5678H[0]
-            SJMP(-12),                       // SJMP $+2-12
-    };
-    const uint16_t sjmp = _park + sizeof(DPTS) - 2;
+    static constexpr auto DPTS =
+            SeqI8096().ld(SP, ext).dpts().stb(ZERO, ext).sjmpOrg();
+    const uint16_t sjmp = _park + DPTS.size() - 2;
     const uint8_t vec[] = {lo(sjmp), hi(sjmp)};
-    const auto first = execute(_park, DPTS, sizeof(DPTS), &byte, 1, EXIT_PARK,
-            true, VEC_UNIMPLEMENTED, vec, sizeof(vec));
+    const auto first = execute(_park, DPTS.data(), DPTS.size(), &byte, 1,
+            EXIT_PARK, true, VEC_UNIMPLEMENTED, vec, sizeof(vec));
     return first != ext ? CPU_80296SA : CPU_80C196NP;
 }
 
@@ -467,10 +463,9 @@ void PinsI8096::popInst(const uint8_t *inst, uint_fast8_t len, uint16_t at,
 
 void PinsI8096::idle() {
     // The maximum duration of READY=L is 1us and useless for idle.
-    static constexpr uint8_t SJMP_HERE[] = {
-            SJMP(-2),  // SJMP $
-    };
-    execute(_park, SJMP_HERE, sizeof(SJMP_HERE), nullptr, 0, EXIT_PARK, true);
+    static constexpr auto SJMP_HERE = SeqI8096().sjmpOrg();
+    execute(_park, SJMP_HERE.data(), SJMP_HERE.size(), nullptr, 0, EXIT_PARK,
+            true);
 }
 
 // A word in the data space: the register file is the CPU's.

@@ -4,6 +4,7 @@
 #include "inst_z80.h"
 #include "mems_z80.h"
 #include "regs_z80.h"
+#include "seq_z80.h"
 #include "signals_kl5c80.h"
 
 namespace debugger {
@@ -11,8 +12,9 @@ namespace kl5c80 {
 
 using z80::InstZ80;
 using z80::MemsZ80;
-using z80::waitUntil;
 using z80::RegsZ80;
+using z80::SeqZ80;
+using z80::waitUntil;
 
 // clang-format off
 /**
@@ -176,23 +178,17 @@ void PinsKl5c80::resetPins() {
 }
 
 void PinsKl5c80::enableExternalReady() {
-    static constexpr uint8_t PUSH_AF[] = {
-            0xF5,  // PUSH AF
-    };
+    static constexpr auto PUSH_AF = SeqZ80().pushAf();
     struct {
         uint8_t a;
         uint8_t f;
     } reg;
-    captureWrites(PUSH_AF, sizeof(PUSH_AF), (uint8_t *)&reg, sizeof(reg));
-    uint8_t config[] = {
-            // Enable #M1,#NMI,#BREQ,#BACK
-            // memory 1-wait, I/O 2-wait, wide write option
-            0x3E, 0x4F,          // LD A, <SCR1>
-            0xD3, 0x3B,          // OUT (SCR1), A
-            0xF1, reg.f, reg.a,  // POP_AF
-            0x18, 0xF8,          // JR $-6
-    };
-    execInst(config, sizeof(config));
+    captureWrites(PUSH_AF.data(), PUSH_AF.size(), (uint8_t *)&reg, sizeof(reg));
+    // SCR1 = 4FH: enable #M1,#NMI,#BREQ,#BACK, memory 1-wait, I/O 2-wait,
+    // wide write option
+    const auto config =
+            SeqZ80().ldA(0x4F).outA(0x3B).popAf(uint16(reg.a, reg.f)).jr(-8);
+    execInst(config.data(), config.size());
 }
 
 // Returns the cycle a strobe starts, held by ERDY.

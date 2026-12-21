@@ -3,6 +3,8 @@
 
 #include <stdint.h>
 
+#include "seq_mc68000.h"
+
 namespace debugger {
 namespace mc68000 {
 
@@ -11,31 +13,27 @@ namespace mc68000 {
 // VBR, SFC and DFC, and SR follow. BRA back to the origin fetches it again
 // once all have run.
 struct SaveMc68000 {
-    // clang-format off
-    static constexpr uint8_t SAVE[] = {
-        0x48, 0xE7, 0xFF, 0xFE,  // MOVEM.L D0-D7/A0-A6,-(A7)
-        0x4E, 0x68,              // MOVE    USP,A0
-        0x2F, 0x08,              // MOVE.L  A0,-(A7)
-        0x40, 0xE7,              // MOVE    SR,-(A7)
-        0x60, 0xF4,              // BRA.S   org
-    };
-    static constexpr uint8_t SAVE10[] = {
-        0x48, 0xE7, 0xFF, 0xFE,  // MOVEM.L D0-D7/A0-A6,-(A7)
-        0x4E, 0x68,              // MOVE    USP,A0
-        0x2F, 0x08,              // MOVE.L  A0,-(A7)
-        0x4E, 0x7A, 0x88, 0x01,  // MOVEC   VBR,A0
-        0x2F, 0x08,              // MOVE.L  A0,-(A7)
-        0x4E, 0x7A, 0x80, 0x00,  // MOVEC   SFC,A0
-        0x2F, 0x08,              // MOVE.L  A0,-(A7)
-        0x4E, 0x7A, 0x80, 0x01,  // MOVEC   DFC,A0
-        0x2F, 0x08,              // MOVE.L  A0,-(A7)
-        0x40, 0xE7,              // MOVE    SR,-(A7)
-        0x60, 0xE2,              // BRA.S   org
-    };
-    // clang-format on
-    static_assert(SAVE[sizeof(SAVE) - 1] == uint8_t(-sizeof(SAVE)),
+    static constexpr auto SAVE = SeqMc68000<32>()
+                                         .movemPush()
+                                         .moveUspA0()
+                                         .moveA0Push()
+                                         .moveSrPush()
+                                         .braOrg();
+    static constexpr auto SAVE10 = SeqMc68000<32>()
+                                           .movemPush()
+                                           .moveUspA0()
+                                           .moveA0Push()
+                                           .movecA0From(InstMc68000::RC_VBR)
+                                           .moveA0Push()
+                                           .movecA0From(InstMc68000::RC_SFC)
+                                           .moveA0Push()
+                                           .movecA0From(InstMc68000::RC_DFC)
+                                           .moveA0Push()
+                                           .moveSrPush()
+                                           .braOrg();
+    static_assert(SAVE[SAVE.size() - 1] == uint8_t(-SAVE.size()),
             "BRA.S org: the displacement is from the BRA plus 2");
-    static_assert(SAVE10[sizeof(SAVE10) - 1] == uint8_t(-sizeof(SAVE10)),
+    static_assert(SAVE10[SAVE10.size() - 1] == uint8_t(-SAVE10.size()),
             "BRA.S org: the displacement is from the BRA plus 2");
 
     static constexpr uint_fast8_t MOVEM_BYTES = 15 * 4;

@@ -6,6 +6,7 @@
 #include "inst_pdp11.h"
 #include "mems_pdp11.h"
 #include "pins_pdp11.h"
+#include "seq_pdp11.h"
 
 namespace debugger {
 namespace pdp11 {
@@ -23,8 +24,6 @@ constexpr auto ac_width = 26;
 // Where the save sequence stores; captured, never in memory. The CPU
 // reads it before each write.
 constexpr uint16_t STORE = 0177000;
-// MOV @#addr, @#STORE
-constexpr uint16_t MOV_ABS_ABS = 0013737;
 }  // namespace
 
 RegsPdp11::RegsPdp11(PinsPdp11 *pins, FpMode *mems, bool fpu, bool mmu)
@@ -58,30 +57,21 @@ void RegsPdp11::print() const {
 void RegsPdp11::save() {
     // A trap's frame holds the PS; otherwise MFPS reads it, ahead of the
     // MOVs that set the condition codes; then MMR0 and MMR3.
-    uint16_t seq[2 * 9 + 3 * 2];
-    auto n = 0u;
-    if (!_frame) {
-        seq[n++] = InstPdp11::MFPS_ABS;
-        seq[n++] = STORE;
-    }
+    SeqPdp11 seq;
+    if (!_frame)
+        seq.mfps(STORE);
     if (_mmu) {
-        for (const auto reg : {MmuPdp11::MMR0, MmuPdp11::MMR3}) {
-            seq[n++] = MOV_ABS_ABS;
-            seq[n++] = reg;
-            seq[n++] = STORE;
-        }
+        seq.movAbsAbs(MmuPdp11::MMR0, STORE);
+        seq.movAbsAbs(MmuPdp11::MMR3, STORE);
     }
-    for (uint8_t i = 0; i <= InstPdp11::SP; ++i) {
-        seq[n++] = InstPdp11::movAbs(i);
-        seq[n++] = STORE;
-    }
-    seq[n++] = InstPdp11::JMP_ABS;
-    seq[n++] = _parkedVa;
+    for (uint8_t i = 0; i <= InstPdp11::SP; ++i)
+        seq.movAbs(i, STORE);
+    seq.jmp(_parkedVa);
     uint16_t buf[2 + 8];
     const uint_fast8_t mmu = _mmu ? 2 : 0;
     const uint_fast8_t max = mmu + (_frame ? 7 : 8);
     auto org = _parkedAt;
-    _pins->captureWrites(seq, n, buf, max, org);
+    _pins->captureWrites(seq.data(), seq.size(), buf, max, org);
     const auto ps = _frame ? 0 : 1;
     _map.mmr0 = mmu ? buf[ps] : 0;
     _map.mmr3 = mmu ? buf[ps + 1] : 0;
@@ -105,42 +95,29 @@ void RegsPdp11::save() {
 
 // The kernel data space's page address registers.
 void RegsPdp11::saveMap() {
-    uint16_t seq[3 * MmuPdp11::PAGES + 2];
-    auto n = 0u;
-    for (auto i = 0; i < MmuPdp11::PAGES; ++i) {
-        seq[n++] = MOV_ABS_ABS;
-        seq[n++] = _map.parBase() + 2 * i;
-        seq[n++] = STORE;
-    }
-    seq[n++] = InstPdp11::JMP_ABS;
-    seq[n++] = _parkedVa;
+    SeqPdp11 seq;
+    for (auto i = 0; i < MmuPdp11::PAGES; ++i)
+        seq.movAbsAbs(_map.parBase() + 2 * i, STORE);
+    seq.jmp(_parkedVa);
     auto org = _parkedAt;
-    _pins->captureWrites(seq, n, _map.par, MmuPdp11::PAGES, org);
+    _pins->captureWrites(
+            seq.data(), seq.size(), _map.par, MmuPdp11::PAGES, org);
     _parkedAt = org;
 }
 
 // AC4 and AC5 are reached only through AC0, which is stored first. FPS
 // goes back on the restore.
 void RegsPdp11::saveFpu() {
-    uint16_t seq[2 + 1 + 2 * 4 + 3 * 2 + 2];
-    auto n = 0u;
-    seq[n++] = InstPdp11::STFPS_ABS;
-    seq[n++] = STORE;
-    seq[n++] = InstPdp11::SETD;
-    for (uint8_t ac = 0; ac < 4; ++ac) {
-        seq[n++] = InstPdp11::stdAbs(ac);
-        seq[n++] = STORE;
-    }
-    for (auto i = 0; i < 2; ++i) {
-        seq[n++] = InstPdp11::LDD_AC4 + i;
-        seq[n++] = InstPdp11::stdAbs(0);
-        seq[n++] = STORE;
-    }
-    seq[n++] = InstPdp11::JMP_ABS;
-    seq[n++] = _parkedVa;
+    auto seq = SeqPdp11().stfps(STORE).setd();
+    for (uint8_t ac = 0; ac < 4; ++ac)
+        seq.std(ac, STORE);
+    for (uint8_t ac = 4; ac < 6; ++ac)
+        seq.lddAc0(ac).std(0, STORE);
+    seq.jmp(_parkedVa);
     uint16_t buf[1 + 6 * 4];
     auto org = _parkedAt;
-    _pins->captureWrites(seq, n, buf, sizeof(buf) / sizeof(buf[0]), org);
+    _pins->captureWrites(
+            seq.data(), seq.size(), buf, sizeof(buf) / sizeof(buf[0]), org);
     _fps = buf[0];
     _mems->fpMode(_fps & InstPdp11::FPS_FD, _fps & InstPdp11::FPS_FL);
     for (auto ac = 0; ac < 6; ++ac) {
@@ -154,22 +131,12 @@ void RegsPdp11::saveFpu() {
 // first, then AC0-AC3 and FPS.
 void RegsPdp11::restoreFpu() {
     uint16_t data[6 * 4 + 1];
-    uint16_t seq[1 + 2 * 3 + 2 * 4 + 2 + 2];
-    auto n = 0u;
-    seq[n++] = InstPdp11::SETD;
-    for (auto i = 0; i < 2; ++i) {
-        seq[n++] = InstPdp11::lddAbs(0);
-        seq[n++] = STORE + 8 * i;
-        seq[n++] = InstPdp11::STD_AC4 + i;
-    }
-    for (uint8_t ac = 0; ac < 4; ++ac) {
-        seq[n++] = InstPdp11::lddAbs(ac);
-        seq[n++] = STORE + 8 * (2 + ac);
-    }
-    seq[n++] = InstPdp11::LDFPS_ABS;
-    seq[n++] = STORE + 8 * 6;
-    seq[n++] = InstPdp11::JMP_ABS;
-    seq[n++] = _parkedVa;
+    auto seq = SeqPdp11().setd();
+    for (uint8_t i = 0; i < 2; ++i)
+        seq.ldd(0, STORE + 8 * i).stdAc0(4 + i);
+    for (uint8_t ac = 0; ac < 4; ++ac)
+        seq.ldd(ac, STORE + 8 * (2 + ac));
+    seq.ldfps(STORE + 8 * 6).jmp(_parkedVa);
     static constexpr uint8_t ORDER[] = {4, 5, 0, 1, 2, 3};
     for (auto k = 0; k < 6; ++k) {
         for (auto i = 0; i < 4; ++i)
@@ -177,7 +144,7 @@ void RegsPdp11::restoreFpu() {
     }
     data[6 * 4] = _fps;
     auto org = _parkedAt;
-    _pins->execInst(seq, n, org, org, data, bus(STORE),
+    _pins->execInst(seq.data(), seq.size(), org, org, data, bus(STORE),
             sizeof(data) / sizeof(data[0]));
     _parkedAt = org;
 }
@@ -191,20 +158,15 @@ void RegsPdp11::restore() {
     // memory management on, the program's first fetch ends it wherever it
     // lies.
     const uint16_t sp = _sp - 4;
-    uint16_t seq[2 * 7 + 1];
-    auto n = 0u;
-    for (uint8_t i = 0; i < 6; ++i) {
-        seq[n++] = InstPdp11::movImm(i);
-        seq[n++] = _r[i];
-    }
-    seq[n++] = InstPdp11::movImm(InstPdp11::SP);
-    seq[n++] = sp;
-    seq[n++] = InstPdp11::RTT;
+    SeqPdp11 seq;
+    for (uint8_t i = 0; i < 6; ++i)
+        seq.movImm(i, _r[i]);
+    seq.movImm(InstPdp11::SP, sp).rtt();
     const uint16_t ps = _trace ? (_ps | InstPdp11::PSW_T) : _ps;
     const uint16_t frame[] = {_pc, ps};
     auto org = _parkedAt;
     const uint32_t exit = _map.enabled() ? PinsPdp11::EXIT_END : _pc;
-    _pins->execInst(seq, n, org, exit, frame, bus(sp), 2);
+    _pins->execInst(seq.data(), seq.size(), org, exit, frame, bus(sp), 2);
     // A pending interrupt the new priority lets in parks at its handler.
     park(org, org);
 }

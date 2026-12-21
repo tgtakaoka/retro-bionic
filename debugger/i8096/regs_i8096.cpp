@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "inst_i8096.h"
 #include "pins_i8096.h"
+#include "seq_i8096.h"
 
 #include "signals_i8096.h"
 
@@ -84,19 +85,15 @@ void RegsI8096::selectBus16() const {
         return;
     constexpr auto tmp = 0x1A;
     constexpr uint16_t window = 0x2020;
-    const uint8_t STB_TMP[] = {
-            0xC7, 0x01, lo(window), hi(window), tmp,  // STB tmp, 2020H[0]
-            SJMP(-7),                                 // SJMP $+2-7
-    };
+    static constexpr auto STB_TMP = SeqI8096().stb(tmp, window).sjmpOrg();
     uint8_t saved = 0;
-    _pins->execInst(STB_TMP, length(STB_TMP), &saved, 1);
-    const uint8_t LDB_BUSCON5[] = {
-            0xB1, 0x40, tmp,                            // LDB tmp, #40H
-            0xC7, 0x01, lo(BUSCON5), hi(BUSCON5), tmp,  // STB tmp, BUSCON5[0]
-            0xB1, saved, tmp,                           // LDB tmp, #saved
-            SJMP(-13),                                  // SJMP $+2-13
-    };
-    _pins->execInst(LDB_BUSCON5, length(LDB_BUSCON5));
+    _pins->execInst(STB_TMP.data(), STB_TMP.size(), &saved, 1);
+    const auto LDB_BUSCON5 = SeqI8096()
+                                     .ldb(tmp, 0x40)
+                                     .stb(tmp, BUSCON5)
+                                     .ldb(tmp, saved)
+                                     .sjmpOrg();
+    _pins->execInst(LDB_BUSCON5.data(), LDB_BUSCON5.size());
 }
 
 void RegsI8096::reset() {
@@ -116,36 +113,28 @@ void RegsI8096::reset() {
 // and 80296SA's WSR1, which windows 40H-7FH: it is stored out to the bus,
 // then cleared.
 void RegsI8096::save() {
-    static constexpr uint8_t PUSHF[] = {
-            0xF2,      // PUSHF
-            SJMP(-3),  // SJMP $+2-3
-    };
-    static constexpr uint8_t PUSHA[] = {
-            0xF4,               // PUSHA
-            0xB1, 0, ADDR_WSR,  // LDB WSR, #0
-            SJMP(-6),           // SJMP $+2-6
-    };
+    static constexpr auto PUSHF = SeqI8096().pushf().sjmpOrg();
+    static constexpr auto PUSHA = SeqI8096().pusha().ldb(ADDR_WSR, 0).sjmpOrg();
     static constexpr uint16_t abs = 0x5678;
-    static constexpr uint8_t PUSHA_WSR1[] = {
-            0xF4,                                    // PUSHA
-            0xC7, 0x01, lo(abs), hi(abs), ADDR_WSR1,  // STB WSR1, 5678H[0]
-            0xB1, 0, ADDR_WSR1,                      // LDB WSR1, #0
-            0xB1, 0, ADDR_WSR,                       // LDB WSR, #0
-            SJMP(-14),                               // SJMP $+2-14
-    };
+    static constexpr auto PUSHA_WSR1 = SeqI8096()
+                                               .pusha()
+                                               .stb(ADDR_WSR1, abs)
+                                               .ldb(ADDR_WSR1, 0)
+                                               .ldb(ADDR_WSR, 0)
+                                               .sjmpOrg();
     _pc = _pins->park();
     uint8_t buffer[5];
     if (hasWsr1()) {
-        _sp = _pins->execInst(PUSHA_WSR1, length(PUSHA_WSR1), buffer, 5);
+        _sp = _pins->execInst(PUSHA_WSR1.data(), PUSHA_WSR1.size(), buffer, 5);
         _int_mask1 = buffer[2];
         _wsr = buffer[3];
         _wsr1 = buffer[4];
     } else if (_pins->c196()) {
-        _sp = _pins->execInst(PUSHA, length(PUSHA), buffer, 4);
+        _sp = _pins->execInst(PUSHA.data(), PUSHA.size(), buffer, 4);
         _int_mask1 = buffer[2];
         _wsr = buffer[3];
     } else {
-        _sp = _pins->execInst(PUSHF, length(PUSHF), buffer, 2);
+        _sp = _pins->execInst(PUSHF.data(), PUSHF.size(), buffer, 2);
     }
     _sp += 2;  // the first push went to SP-2
     _psw = le16(buffer);
@@ -163,35 +152,28 @@ bool RegsI8096::captureContext(uint16_t sp, uint16_t pc, bool breakTrap) {
 }
 
 void RegsI8096::restore() {
-    const auto disp = _pc - (_pins->park() + 4);  // POPF/POPA + LJMP
+    const auto org = _pins->park();
     if (hasWsr1()) {
         // WSR1 is set back while PSW is still the debugger's, interrupts
         // off.
-        const auto wdisp = disp - 3;
         write_data16(ADDR_SP, _sp - 4);
-        const uint8_t POPA[] = {
-                0xB1, _wsr1, ADDR_WSR1,      // LDB WSR1, #_wsr1
-                0xF5,                        // POPA
-                0xE7, lo(wdisp), hi(wdisp),  // LJMP _pc
-        };
+        const auto POPA =
+                SeqI8096().ldb(ADDR_WSR1, _wsr1).popa().ljmp(_pc, org);
         const uint8_t words[] = {_int_mask1, _wsr, lo(_psw), hi(_psw)};
-        _pins->popInst(POPA, length(POPA), _sp - 4, words, sizeof(words), _pc);
+        _pins->popInst(
+                POPA.data(), POPA.size(), _sp - 4, words, sizeof(words), _pc);
     } else if (_pins->c196()) {
         write_data16(ADDR_SP, _sp - 4);
-        const uint8_t POPA[] = {
-                0xF5,                      // POPA
-                0xE7, lo(disp), hi(disp),  // LJMP _pc
-        };
+        const auto POPA = SeqI8096().popa().ljmp(_pc, org);
         const uint8_t words[] = {_int_mask1, _wsr, lo(_psw), hi(_psw)};
-        _pins->popInst(POPA, length(POPA), _sp - 4, words, sizeof(words), _pc);
+        _pins->popInst(
+                POPA.data(), POPA.size(), _sp - 4, words, sizeof(words), _pc);
     } else {
         write_data16(ADDR_SP, _sp - 2);
-        const uint8_t POPF[] = {
-                0xF3,                      // POPF
-                0xE7, lo(disp), hi(disp),  // LJMP _pc
-        };
+        const auto POPF = SeqI8096().popf().ljmp(_pc, org);
         const uint8_t psw[] = {lo(_psw), hi(_psw)};
-        _pins->popInst(POPF, length(POPF), _sp - 2, psw, sizeof(psw), _pc);
+        _pins->popInst(
+                POPF.data(), POPF.size(), _sp - 2, psw, sizeof(psw), _pc);
     }
 }
 
@@ -199,28 +181,18 @@ void RegsI8096::restore() {
 // pushed from it, or popped to it, through a stack moved out to the bus.
 // restore() puts SP back.
 uint16_t RegsI8096::read_upper16(uint16_t addr) const {
-    constexpr auto disp = -10;
     constexpr auto stack = 0x5678;
-    const uint8_t PUSH_ABS[] = {
-            0xA1, lo(stack), hi(stack), ADDR_SP,  // LD SP, #5678H
-            0xCB, 0x01, lo(addr), hi(addr),       // PUSH addr[0]
-            SJMP(disp),                           // SJMP $+2-10
-    };
+    const auto PUSH_ABS = SeqI8096().ld(ADDR_SP, stack).push(addr).sjmpOrg();
     uint8_t buffer[2];
-    _pins->execInst(PUSH_ABS, length(PUSH_ABS), buffer, sizeof(buffer));
+    _pins->execInst(PUSH_ABS.data(), PUSH_ABS.size(), buffer, sizeof(buffer));
     return le16(buffer);
 }
 
 void RegsI8096::write_upper16(uint16_t addr, uint16_t data) const {
-    constexpr auto disp = -10;
     constexpr auto stack = 0x5678;
-    const uint8_t POP_ABS[] = {
-            0xA1, lo(stack), hi(stack), ADDR_SP,  // LD SP, #5678H
-            0xCF, 0x01, lo(addr), hi(addr),       // POP addr[0]
-            SJMP(disp),                           // SJMP $+2-10
-    };
+    const auto POP_ABS = SeqI8096().ld(ADDR_SP, stack).pop(addr).sjmpOrg();
     const uint8_t word[] = {lo(data), hi(data)};
-    _pins->popInst(POP_ABS, length(POP_ABS), stack, word, sizeof(word),
+    _pins->popInst(POP_ABS.data(), POP_ABS.size(), stack, word, sizeof(word),
             PinsI8096::EXIT_PARK);
 }
 
@@ -230,14 +202,10 @@ uint16_t RegsI8096::read_data(uint16_t addr) const {
         const auto word = read_upper16(addr & ~1);
         return (addr & 1) ? hi(word) : lo(word);
     }
-    constexpr auto disp = -7;
     constexpr auto abs = 0x5678;
-    const uint8_t STB_ABS[] = {
-            0xC7, 0x01, lo(abs), hi(abs), lo(addr),  // STB addr, 5678H[0]
-            SJMP(disp),                          // SJMP $+2-7
-    };
+    const auto STB_ABS = SeqI8096().stb(addr, abs).sjmpOrg();
     uint8_t data;
-    _pins->execInst(STB_ABS, length(STB_ABS), &data, sizeof(data));
+    _pins->execInst(STB_ABS.data(), STB_ABS.size(), &data, sizeof(data));
     return data;
 }
 
@@ -253,33 +221,21 @@ void RegsI8096::write_data(uint16_t addr, uint16_t data) const {
         write_upper16(even, word);
         return;
     }
-    constexpr auto disp = -5;
-    const uint8_t LDB_IM8[] = {
-            0xB1, lo(data), lo(addr),  // LDB addr, #data
-            SJMP(disp),            // SJMP $+2-5
-    };
-    _pins->execInst(LDB_IM8, length(LDB_IM8));
+    const auto LDB_IM8 = SeqI8096().ldb(addr, data).sjmpOrg();
+    _pins->execInst(LDB_IM8.data(), LDB_IM8.size());
 }
 
 uint16_t RegsI8096::read_data16(uint8_t addr) const {
-    constexpr auto disp = -7;
     constexpr auto abs = 0x5678;
-    const uint8_t ST_ABS[] = {
-            0xC3, 0x01, lo(abs), hi(abs), addr,  // ST addr, 5678H[0]
-            SJMP(disp),                          // SJMP $+2-7
-    };
+    const auto ST_ABS = SeqI8096().st(addr, abs).sjmpOrg();
     uint8_t buffer[2];
-    _pins->execInst(ST_ABS, length(ST_ABS), buffer, sizeof(buffer));
+    _pins->execInst(ST_ABS.data(), ST_ABS.size(), buffer, sizeof(buffer));
     return le16(buffer);
 }
 
 void RegsI8096::write_data16(uint8_t addr, uint16_t data) const {
-    constexpr auto disp = -6;
-    const uint8_t LD_IM16[] = {
-            0xA1, lo(data), hi(data), addr,  // LD addr, #data
-            SJMP(disp),                      // SJMP $+2-6
-    };
-    _pins->execInst(LD_IM16, length(LD_IM16));
+    const auto LD_IM16 = SeqI8096().ld(addr, data).sjmpOrg();
+    _pins->execInst(LD_IM16.data(), LD_IM16.size());
 }
 
 void RegsI8096::helpRegisters() const {

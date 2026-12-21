@@ -55,8 +55,8 @@ void test_save_listing() {
             "MOVE.W SR, -(A7)",
             "BRA $000000",
     };
-    checkListing(
-            "MC68000", SaveMc68000::SAVE, sizeof(SaveMc68000::SAVE), WANT, 5);
+    checkListing("MC68000", SaveMc68000::SAVE.data(), SaveMc68000::SAVE.size(),
+            WANT, 5);
 }
 
 void test_save10_listing() {
@@ -73,8 +73,8 @@ void test_save10_listing() {
             "MOVE.W SR, -(A7)",
             "BRA $000000",
     };
-    checkListing("MC68010", SaveMc68000::SAVE10, sizeof(SaveMc68000::SAVE10),
-            WANT, 11);
+    checkListing("MC68010", SaveMc68000::SAVE10.data(),
+            SaveMc68000::SAVE10.size(), WANT, 11);
 }
 
 // The writes the save makes: MOVEM -(An) stores A6 down to D0, so D0 is

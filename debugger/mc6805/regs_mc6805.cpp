@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "mems_mc6805.h"
 #include "pins_mc6805.h"
+#include "seq_mc6805.h"
 
 namespace debugger {
 namespace mc6805 {
@@ -133,25 +134,15 @@ bool RegsMc6805::setRegister(uint_fast8_t reg, uint32_t value) {
 }
 
 void RegsMc6805::bra(int8_t offset) const {
-    const uint8_t BRA[] = {
-            0x20, uint8(offset - 2),  // BRA *+offset; 1:2:n   (MC6805)
-                                      //             ; 0:2:n:j (MC68HC08)
-    };
-    _pins->injectReads(BRA, sizeof(BRA), 1, true);
+    const auto BRA = SeqMc6805().bra(offset);
+    _pins->injectReads(BRA.data(), BRA.size(), 1, true);
 }
 
 uint8_t RegsMc6805::internal_read(uint16_t addr, bool branch) const {
-    const uint8_t LDA[] = {
-            0xC6, hi(addr), lo(addr),  // LDA addr; 1:2:3:A   (MC6805)
-                                       //         ; 0:2:3:A:N (MC68HC08)
-    };
-    _pins->injectReads(LDA, sizeof(LDA), 1, true);
-    static constexpr uint8_t STA[] = {
-            0xC7, 0x10, 0x00,  // STA $1000 ; 1:2:3:n:W (MC146805)
-                               //           ; 1:2:3:R:W (MC68HC05)
-                               //           ; 0:2:3:W:N (MC68HC08)
-    };
-    _pins->injectReads(STA, sizeof(STA), 0, true);
+    const auto LDA = SeqMc6805().lda(addr);
+    _pins->injectReads(LDA.data(), LDA.size(), 1, true);
+    static constexpr auto STA = SeqMc6805().sta(0x1000);
+    _pins->injectReads(STA.data(), STA.size(), 0, true);
     uint8_t data;
     _pins->captureWrites(&data, sizeof(data), true);
     if (branch)
@@ -161,14 +152,8 @@ uint8_t RegsMc6805::internal_read(uint16_t addr, bool branch) const {
 
 void RegsMc6805::internal_write(
         uint16_t addr, uint8_t data, bool branch) const {
-    const uint8_t LDA_STA[] = {
-            0xA6, data,               // LDA #val ; 1:2       (MC6805)
-                                      //          ; 0:2:N     (MC68HC08)
-            0xC7, hi(addr), lo(addr)  // STA addr ; 1:2:3:n:W (MC146805)
-                                      //          ; 1:2:3:R:W (MC68HC05)
-                                      //          ; 0:2:3:W:N (MC68HC08)
-    };
-    _pins->injectReads(LDA_STA, sizeof(LDA_STA), isHC08() ? 1 : 2, true);
+    const auto LDA_STA = SeqMc6805().ldaImm(data).sta(addr);
+    _pins->injectReads(LDA_STA.data(), LDA_STA.size(), isHC08() ? 1 : 2, true);
     if (branch)
         bra(-5);  // back over LDA/STA to keep the PC parked
 }
