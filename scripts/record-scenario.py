@@ -50,7 +50,9 @@ ignored.
                       leaves it running for the next directives; \\xNN
                       is that character, e.g. '\\x04' for ^D
     wait TEXT        block until TEXT appears in what the board sent
-                      since the last typed input, up to 5 seconds
+                      since the last typed input, up to 5 seconds; \\xNN
+                      in TEXT is that character, e.g. '\\x0a#\\x20' for a
+                      '# ' prompt at a line's start
     waitfor S TEXT   the same, up to S seconds, for a slow program
     pace SECONDS     a narration pause
     typing SECONDS   the gap between typed keys from here on (0.05), for a
@@ -317,6 +319,11 @@ def do_upload(con, path):
     pace(0.75)
 
 
+def unescape(text):
+    return re.sub(r'\\x([0-9a-fA-F]{2})',
+                  lambda m: chr(int(m.group(1), 16)), text)
+
+
 def do_shell(cmd):
     pace(0.5)
     sys.stdout.write('\n$ ')
@@ -351,15 +358,14 @@ def run_scenario(con, path):
         elif word == 'key':
             do_key(con, rest)
         elif word == 'type':
-            text = re.sub(r'\\x([0-9a-fA-F]{2})',
-                          lambda m: chr(int(m.group(1), 16)), rest)
-            con.type_line(text.replace('\\r', '\r'), cr=False)
+            con.type_line(unescape(rest).replace('\\r', '\r'), cr=False)
         elif word in ('wait', 'waitfor'):
             timeout = 5.0
             if word == 'waitfor':
                 seconds, _, rest = rest.partition(' ')
                 timeout = float(seconds)
-            if not con.wait_for(rest.strip().encode(), timeout, anywhere=True):
+            text = unescape(rest.strip())
+            if not con.wait_for(text.encode(), timeout, anywhere=True):
                 sys.exit('%s:%d: timed out waiting for %r' % (path, lineno, rest))
         elif word == 'halt':
             bc.abort()
