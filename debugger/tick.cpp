@@ -7,9 +7,12 @@ namespace {
 constexpr uint8_t STATUS = 0;
 constexpr uint8_t INTR = 1;
 constexpr uint8_t RATE = 2;
+constexpr uint8_t MISSED = 3;
 
 constexpr uint8_t PENDING = 0x80;
 constexpr uint8_t RUN = 0x01;
+
+constexpr uint32_t PERIOD_MAX = 1000000;  // us, at 1 Hz
 }  // namespace
 
 void Tick::print() const {
@@ -26,19 +29,22 @@ void Tick::reset() {
     _intr = 0;
     _rate = RATE_DEFAULT;
     _run = false;
+    _missed = 0;
 }
 
-// Ticks keep their period from one to the next; after a pause longer
-// than a period, such as a halt, they start afresh.
+// Ticks keep their period from one to the next; those of a longer pause,
+// such as a halt, come as one, and MISSED counts the others.
 bool Tick::loop() {
     if (!_enabled)
         return false;
     if (_run) {
         const auto now = micros();
-        if (int32_t(now - _due) >= 0) {
-            _due += period();
-            if (int32_t(now - _due) >= 0)
-                _due = now + period();
+        // Never further ahead than the longest period: a halt may last longer
+        // than half of what micros() counts.
+        if (_due - now - 1 >= PERIOD_MAX) {
+            const uint32_t late = (now - _due) / period();
+            _due += (late + 1) * period();
+            _missed += _pending ? late + 1 : late;
             if (!_pending) {
                 _pending = true;
                 if (_intr)
@@ -65,6 +71,8 @@ uint16_t Tick::peek(uint32_t addr) const {
         return _intr;
     case RATE:
         return _rate;
+    case MISSED:
+        return _missed < 255 ? _missed : 255;
     default:
         return 0;
     }
@@ -74,6 +82,8 @@ uint16_t Tick::read(uint32_t addr) {
     const auto data = peek(addr);
     if (addr - _base_addr == STATUS)
         acknowledge();
+    if (addr - _base_addr == MISSED)
+        _missed -= data;
     return data;
 }
 
