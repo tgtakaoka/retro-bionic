@@ -114,7 +114,8 @@ struct PinsNs32016 final : Pins {
             uint32_t exit, const Keyed *keys = nullptr,
             uint_fast8_t nkeys = 0);
     uint_fast8_t captureWrites(const uint8_t *inst, uint_fast8_t len,
-            uint8_t *buf, uint_fast8_t max, uint32_t &org, uint32_t exit);
+            uint8_t *buf, uint_fast8_t max, uint32_t &org, uint32_t exit,
+            const Keyed *keys = nullptr, uint_fast8_t nkeys = 0);
 
 private:
     const bool _fpu;

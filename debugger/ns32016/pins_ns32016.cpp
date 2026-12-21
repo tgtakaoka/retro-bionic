@@ -452,8 +452,9 @@ void PinsNs32016::execInst(const uint8_t *inst, uint_fast8_t len,
 }
 
 uint_fast8_t PinsNs32016::captureWrites(const uint8_t *inst, uint_fast8_t len,
-        uint8_t *buf, uint_fast8_t max, uint32_t &org, uint32_t exit) {
-    return execute(inst, len, buf, max, org, exit, nullptr, 0);
+        uint8_t *buf, uint_fast8_t max, uint32_t &org, uint32_t exit,
+        const Keyed *keys, uint_fast8_t nkeys) {
+    return execute(inst, len, buf, max, org, exit, keys, nkeys);
 }
 
 namespace {
