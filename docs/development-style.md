@@ -126,10 +126,10 @@ console, `/dev/ttyACM1` the log output, and **any byte written to
 `loop()`). It is the only way to stop a run that does not end on its own,
 provided the wait loops are bounded.
 
-**It is serviced only from `yield()`.** **[code]** A run otherwise reaches
-`yield()` only through console I/O, so `Pins::haltSwitch()` calls it itself;
-without that, a program that never enables the console device cannot be
-halted. The `yield()` stretches the cycle it runs in, so a bus loop takes it
+**It is serviced only from `yield()`.** **[code]** `Pins::haltSwitch()` calls
+it; without that, a program that never enables the console device could not
+be halted. A device looks for input with `peek()`: `available()` yields too
+when the port is empty. The `yield()` stretches the cycle it runs in, so a bus loop takes it
 only when `_devs->loop()` returns true, once in 10 µs on the cycle that
 services the devices; every other cycle pays only the time check, plus the
 call of a device that counts bus cycles, such as a bit-banged serial clock.

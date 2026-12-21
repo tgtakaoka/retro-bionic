@@ -68,10 +68,9 @@ void Pins::initDebug() {
 }
 
 bool Pins::haltSwitch() {
-    // The core polls the halt port only from yield(), and a run reaches
-    // yield() only through console I/O (usb_serial_available() yields
-    // when the buffer is empty), so a program that never enables the
-    // console device could not be stopped. Poll here.
+    // The core polls the halt port only from yield(), which a run is sure
+    // to reach only here. Devices look for input with peek(), as
+    // available() on an empty port yields as well.
 #ifdef STRESS_HALTGO
     if (++_yieldCount >= _yieldInterval) {
         _yieldCount = 0;
