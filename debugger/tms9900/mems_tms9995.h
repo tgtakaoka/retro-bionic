@@ -9,7 +9,7 @@ namespace tms9995 {
 struct PinsTms9995;
 
 struct MemsTms9995 final : tms9980::MemsTms9980 {
-    MemsTms9995(PinsTms9995 *pins, Devs *devs);
+    MemsTms9995(PinsTms9995 *pins, tms9900::DevsTms9900 *devs);
 
     uint32_t maxAddr() const override { return UINT16_MAX; }
 

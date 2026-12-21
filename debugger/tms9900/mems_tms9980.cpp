@@ -3,19 +3,7 @@
 namespace debugger {
 namespace tms9980 {
 
-MemsTms9980::MemsTms9980(Devs *devs) : MemsTms9900(devs) {}
-
-uint16_t MemsTms9980::read(uint32_t addr) const {
-    return _devs->isSelected(addr) ? _devs->read(addr) : read_byte(addr);
-}
-
-void MemsTms9980::write(uint32_t addr, uint16_t data) const {
-    if (_devs->isSelected(addr)) {
-        _devs->write(addr, data);
-    } else {
-        write_byte(addr, data);
-    }
-}
+MemsTms9980::MemsTms9980(tms9900::DevsTms9900 *devs) : MemsTms9900(devs) {}
 
 }  // namespace tms9980
 }  // namespace debugger

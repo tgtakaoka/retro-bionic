@@ -1,6 +1,5 @@
 #include "devs_tms9900.h"
 #include <strings.h>
-#include "mc6850.h"
 
 namespace debugger {
 namespace tms9900 {
@@ -23,10 +22,6 @@ void DevsTms9900::begin() {
 
 bool DevsTms9900::loopDevices() {
     return _acia->loop();
-}
-
-bool DevsTms9900::isSelected(uint32_t addr) const {
-    return _acia->isSelected(addr);
 }
 
 uint16_t DevsTms9900::read(uint32_t addr) const {

@@ -137,8 +137,9 @@ void assert_ready() {
 }  // namespace
 
 PinsTms99105::PinsTms99105() {
-    _devs = new tms9900::DevsTms9900();
-    _mems = new MemsTms99105(_devs);
+    const auto devs = new tms9900::DevsTms9900();
+    _devs = devs;
+    _mems = new MemsTms99105(devs);
     _regs = new RegsTms99105(this, _mems);
 }
 
@@ -198,9 +199,8 @@ Signals *PinsTms99105::completeCycle(Signals *_s) {
             } else {
                 s->data = m->read(s->addr);
             }
-        } else {
-            delayNanoseconds(clkin_hi_ns);
         }
+        delayNanoseconds(clkin_hi_ns);
         clkin_lo();
         s->outData();
         delayNanoseconds(clkin_lo_ns);
@@ -221,9 +221,8 @@ Signals *PinsTms99105::completeCycle(Signals *_s) {
             } else {
                 m->write(s->addr, s->data);
             }
-        } else {
-            delayNanoseconds(clkin_lo_ns);
         }
+        delayNanoseconds(clkin_lo_ns);
         // phi1
         clkin_hi();
         Cycles::next();

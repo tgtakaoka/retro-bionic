@@ -9,12 +9,21 @@ namespace tms9980 {
 // The bus is byte wide (read/write), but the debugger keeps 16-bit
 // words, as on the TMS9900.
 struct MemsTms9980 : tms9900::MemsTms9900 {
-    MemsTms9980(Devs *devs);
+    MemsTms9980(tms9900::DevsTms9900 *devs);
 
     uint32_t maxAddr() const override { return UINT16_C(0x3FFF); }
 
-    uint16_t read(uint32_t addr) const override;
-    void write(uint32_t addr, uint16_t data) const override;
+    uint16_t read(uint32_t addr) const override {
+        return _devs->isSelected(addr) ? _devs->read(addr)
+                                       : DmaMemory::read_byte(addr);
+    }
+    void write(uint32_t addr, uint16_t data) const override {
+        if (_devs->isSelected(addr)) {
+            _devs->write(addr, data);
+        } else {
+            DmaMemory::write_byte(addr, data);
+        }
+    }
 
     // The word holding |addr|, as on the TMS9900.
     uint16_t get_prog(uint32_t addr) const override {

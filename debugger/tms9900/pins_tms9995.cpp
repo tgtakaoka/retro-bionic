@@ -53,7 +53,7 @@ constexpr auto clkin_lo_ns = 40;
 constexpr auto clkin_hi_ns = 30;
 // td5, td7, td9, td10: #DBIN, IAQ, write data and #WE at most 40 ns after
 // a CLKOUT rise; CLKOUT is read high at #3 well after it rose.
-constexpr auto control_settle_ns = 10;
+constexpr auto control_settle_ns = 40;
 // #0's low phase, the rest of it spent finishing the cycle before.
 constexpr auto clkin0_lo_ns = 20;
 // td1: a CLKOUT edge at most 150 ns after its CLKIN fall.
@@ -199,8 +199,9 @@ inline void clock_to_clkin4(uint32_t hi_ns) {
 }  // namespace
 
 PinsTms9995::PinsTms9995() {
-    _devs = new tms9900::DevsTms9900();
-    _mems = new MemsTms9995(this, _devs);
+    const auto devs = new tms9900::DevsTms9900();
+    _devs = devs;
+    _mems = new MemsTms9995(this, devs);
     _regs = new RegsTms9995(this, _mems);
 }
 
@@ -270,7 +271,7 @@ Signals *PinsTms9995::completeCycle(Signals *_s) {
     } else if (s->write()) {
         s->getData();
         if (s->writeMemory() && !is_internal(s->addr))
-            _mems->write(s->addr, s->data);
+            mems<MemsTms9995>()->write(s->addr, s->data);
         clock_to_clkin4(clkin_hi_ns);
         Cycles::next();
     } else {
