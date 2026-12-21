@@ -14,6 +14,7 @@ namespace debugger {
  *      CONTROL  write: bit 0 runs the timer, and acknowledges a tick
  *   +1 INTR     the interrupt name a tick raises; 0 raises none
  *   +2 RATE     ticks per second, 1-255
+ *   +3 MISSED   read: ticks lost since the last read, 255 at most
  *
  * A tick that comes while one waits is lost.
  */
@@ -46,6 +47,7 @@ private:
     bool _run = false;
     bool _pending = false;
     uint32_t _due = 0;  // micros() of the next tick
+    uint32_t _missed = 0;
 
     uint32_t period() const { return 1000000UL / _rate; }
     void acknowledge();

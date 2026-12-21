@@ -179,7 +179,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
   STATUS (+0) bit 7 is set while a tick waits and reading it acknowledges the tick, a write
   runs the timer with bit 0 and acknowledges too, INTR (+1) is the interrupt name a tick
   raises, the vector number on the 68000, 0 for none, and RATE (+2) the ticks per second,
-  60 after a reset. `I -TICK` turns it off and `I TICK` on. NitrOS-9's clock runs it.
+  60 after a reset. MISSED (+3) counts the ticks lost since its last read, up to 255: those
+  that came while one waited, or while the board was halted. `I -TICK` turns it off and
+  `I TICK` on. NitrOS-9's clock runs it.
 - **RAM disk** (6809 family) — `debugger/ram_disk.cpp`: `DISK`, a disk for a CPU that
   cannot wait, at DF10 on the 6809 boards. Its four drives, D0-D3, are image files on the
   SD card, each read whole into the disk cache at its mount, or refused; a command then
