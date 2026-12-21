@@ -1,0 +1,86 @@
+--- lib/libc/arch/ns32k/Makefile.inc
++++ lib/libc/arch/ns32k/Makefile.inc
+@@ -11,3 +11,8 @@
+ CLEANFILES+=${ASSRCS:S/S$/c/g:C/^./Lint_&/g}
+ 
+ SRCS+=	__sigaction14_sigtramp.c __sigtramp1.S __sigtramp2.S
++
++.if ${MKSOFTFLOAT:Uno} != "no"
++CPPFLAGS+=	-DSOFTFLOAT
++.include <softfloat/Makefile.inc>
++.endif
+--- lib/libc/arch/ns32k/gen/Makefile.inc
++++ lib/libc/arch/ns32k/gen/Makefile.inc
+@@ -1,7 +1,12 @@
+ #	$NetBSD: Makefile.inc,v 1.22 2004/03/04 23:42:38 kleink Exp $
+ 
+ # objects built from assembler sources (need lint stubs)
+-ASSRCS+=alloca.S fabs.S modf.S
++ASSRCS+=alloca.S
++.if ${MKSOFTFLOAT:Uno} == "no"
++ASSRCS+=fabs.S modf.S
++.else
++SRCS+=	sfabs.c modf_ieee754.c
++.endif
+ 
+ ASSRCS+=__setjmp14.S
+ ASSRCS+=_setjmp.S
+@@ -13,9 +18,13 @@
+ SRCS+=	setjmp.S sigsetjmp.S
+ 
+ # objects built from C sources
++SRCS+=	bswap64.c
++.if ${MKSOFTFLOAT:Uno} == "no"
+ SRCS+=	flt_rounds.c fpgetmask.c fpgetround.c fpgetsticky.c fpsetmask.c \
+-	fpsetround.c fpsetsticky.c \
+-	bswap64.c
++	fpsetround.c fpsetsticky.c
++.else
++SRCS+=	sflt_rounds.c
++.endif
+ 
+ # Common ieee754 constants and functions
+ SRCS+=	infinityf_ieee754.c infinity_ieee754.c infinityl_dbl_ieee754.c
+--- lib/libc/arch/ns32k/softfloat/milieu.h
++++ lib/libc/arch/ns32k/softfloat/milieu.h
+@@ -35,7 +35,7 @@
+ Include common integer types and flags.
+ -------------------------------------------------------------------------------
+ */
+-#include "arm-gcc.h"
++#include "ns32k-gcc.h"
+ 
+ /*
+ -------------------------------------------------------------------------------
+--- lib/libc/arch/ns32k/softfloat/ns32k-gcc.h
++++ lib/libc/arch/ns32k/softfloat/ns32k-gcc.h
+@@ -1,17 +1,11 @@
+-/*	$NetBSD: powerpc-gcc.h,v 1.1 2001/05/25 11:38:57 simonb Exp $	*/
++/* $NetBSD: ns32k-gcc.h,v 1.2 2001/02/21 18:09:25 bjh21 Exp $ */
+ 
+ /*
+ -------------------------------------------------------------------------------
+ One of the macros `BIGENDIAN' or `LITTLEENDIAN' must be defined.
+ -------------------------------------------------------------------------------
+ */
+-#include <machine/endian.h>
+-#if _BYTE_ORDER == _BIG_ENDIAN
+-#define BIGENDIAN
+-#endif
+-#if _BYTE_ORDER == _LITTLE_ENDIAN
+ #define LITTLEENDIAN
+-#endif
+ 
+ /*
+ -------------------------------------------------------------------------------
+@@ -85,5 +79,10 @@
+ */
+ #define INLINE static __inline
+ 
++/*
++ * The NS32081 and NS32381 store doubles low-order word first, as the integers.
++ */
++#if defined(SOFTFLOAT_FOR_GCC)
+ #define FLOAT64_DEMANGLE(a)	(a)
+ #define FLOAT64_MANGLE(a)	(a)
++#endif

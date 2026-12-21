@@ -223,6 +223,7 @@ alone; a reset clears only the device's own registers and pending interrupts.
   the CPU takes the one bus or the other when reset ends. The registers are 32 bits each
   from FFFC40: PTB0, PTB1, IVAR0, IVAR1, TEAR, MCR and MSR as the NS32532's, and an ID that
   reads 532H only with the MMU on. It needs `#AT` on P55, as boards from rev 3 have it.
+  [NetBSD](operating-systems.md#netbsd-20-on-the-ns32016) runs on it.
 - **Timer** (8086 family) — `debugger/i8086/timer.cpp`: `TIMER`, the PC's 18.2 Hz
   tick on four ports from 58H: CTRL (+0) bit 0 starts it, TYPE (+1) is the interrupt
   type it raises INTR with, a write to EOI (+2) acknowledges a tick, and RATE (+3) sets
