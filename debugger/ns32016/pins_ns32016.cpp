@@ -174,8 +174,8 @@ constexpr uint32_t uint32(uint16_t hi, uint16_t lo) {
 
 PinsNs32016::PinsNs32016(bool fpu)
     : _fpu(fpu), _clock(clk_half_min_ns, clk_min_hz), _clockInput(clk_hz) {
-    _devs = new DevsMc6800(ACIA_BASE_NS32016);
     _mems = new MemsNs32016(fpu);
+    _devs = new DevsNs32016();
     _regs = new RegsNs32016(this, mems<MemsNs32016>());
 }
 
@@ -238,6 +238,7 @@ void PinsNs32016::resetPins() {
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
     countPfs();
     _int = false;
+    _ints = 0;
     _clock.begin(_clockInput);
     _clock.start();
     delayMicroseconds(reset_us);
@@ -511,6 +512,9 @@ bool PinsNs32016::trapEntry(const Signals *s, Entry &entry) const {
 // the next fetch there once they are; the ring drops the trap. |frame|
 // gets the program's PC, MOD and PSR.
 bool PinsNs32016::takeTrap(Signals *s, const Entry &entry, Frame &frame) {
+    // SVC and the like leave PSR I set: an interrupt would be taken before
+    // the park's first fetch, off its base. Off until the program goes on.
+    _inTrap = true;
     const uint16_t psr = entry.push->data;
     const uint32_t psrAt = entry.push->addr & ~1;
     const uint32_t baseAt = entry.mod + 8;
@@ -642,6 +646,7 @@ bool PinsNs32016::step(bool show) {
     regs->restore(true);
     if (show)
         Cycles::reset();
+    _inTrap = false;
     // The trace trap, or whatever the instruction took first.
     auto s = resumeCycle();
     for (auto guard = step_cycles; s && guard; --guard) {
@@ -705,6 +710,7 @@ bool PinsNs32016::step(bool show) {
 // halt. Other traps and the program's interrupts go to the program's
 // handlers. Returns whether the CPU parked in a debugger trap.
 bool PinsNs32016::loop() {
+    _inTrap = false;
     auto s = resumeCycle();
     for (uint_fast8_t n = 0;; ++n) {
         Entry entry;
@@ -723,6 +729,7 @@ bool PinsNs32016::loop() {
                     return true;
                 }
                 forwardTrap();
+                _inTrap = false;
                 s = resumeCycle();
                 continue;
             }
@@ -804,17 +811,20 @@ bool PinsNs32016::setClockInput(uint32_t hz) {
 // #INT is level-sensitive; with CFG.I clear it takes vector 0.
 // A CPU idle in WAIT acknowledges it at once, so the pin only goes low
 // with interrupts masked and the next cycle about to be captured.
-void PinsNs32016::assertInt(uint8_t) {
+// The devices share the line: it stays low until the last one lets go.
+void PinsNs32016::assertInt(uint8_t name) {
+    _ints |= 1UL << (name & 31);
     _int = true;
 }
 
-void PinsNs32016::negateInt(uint8_t) {
-    _int = false;
+void PinsNs32016::negateInt(uint8_t name) {
+    _ints &= ~(1UL << (name & 31));
+    _int = _ints != 0;
     driveInt();
 }
 
 inline void PinsNs32016::driveInt() const {
-    digitalWriteFast(PIN_INT, _int ? LOW : HIGH);
+    digitalWriteFast(PIN_INT, _int && !_inTrap ? LOW : HIGH);
 }
 
 void PinsNs32016::printCycles() {

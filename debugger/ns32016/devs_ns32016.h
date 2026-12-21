@@ -1,15 +1,44 @@
 #ifndef __DEVS_NS32016_H__
 #define __DEVS_NS32016_H__
 
-#include "mc6800/devs_mc6800.h"
+#include "devs.h"
+#include "mc6850.h"
+#include "tick.h"
 
 namespace debugger {
 namespace ns32016 {
 
-// The MC6850 ACIA near the top, clear of the interrupt acknowledge
-// addresses FFFE00/FFFF00: control/status at the even byte (AD0-AD7),
-// data at the odd one (AD8-AD15).
-constexpr uint32_t ACIA_BASE_NS32016 = 0xFFFC00;
+/**
+ * The MC6850 ACIA near the top, clear of the interrupt acknowledge
+ * addresses FFFE00/FFFF00: control/status at the even byte (AD0-AD7), data
+ * at the odd one (AD8-AD15). After it the tick timer, which shares #INT.
+ */
+struct DevsNs32016 final : Devs {
+    static constexpr uint32_t ACIA_ADDR = 0xFFFC00;
+    static constexpr uint32_t TICK_ADDR = 0xFFFC10;
+
+    DevsNs32016();
+    ~DevsNs32016();
+
+    void begin() override;
+    void reset() override;
+    bool loopDevices() override;
+    // Inline for the bus cycles.
+    bool isSelected(uint32_t addr) const override {
+        return addr >= ACIA_ADDR &&
+               (_acia->isSelected(addr) || _tick->isSelected(addr));
+    }
+    uint16_t read(uint32_t addr) const override;
+    void write(uint32_t addr, uint16_t data) const override;
+
+    Device *parseDevice(const char *name) const override;
+    void enableDevice(Device *dev) override;
+    void printDevices() const override;
+
+private:
+    Mc6850 *const _acia;
+    Tick *const _tick;
+};
 
 }  // namespace ns32016
 }  // namespace debugger
