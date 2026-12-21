@@ -32,11 +32,12 @@ private:
 /**
  * The MC6850 ACIA near the top, clear of the interrupt acknowledge
  * addresses FFFE00/FFFF00: control/status at the even byte (AD0-AD7), data
- * at the odd one (AD8-AD15). After it the tick timer, which shares #INT, and
- * the disk.
+ * at the odd one (AD8-AD15). After it a second ACIA on the third USB serial
+ * for the network, the tick timer and the disk. They share #INT.
  */
 struct DevsNs32016 final : Devs {
     static constexpr uint32_t ACIA_ADDR = 0xFFFC00;
+    static constexpr uint32_t ACIA2_ADDR = 0xFFFC04;
     static constexpr uint32_t TICK_ADDR = 0xFFFC10;
     static constexpr uint32_t DISK_ADDR = 0xFFFC20;
 
@@ -50,7 +51,8 @@ struct DevsNs32016 final : Devs {
     bool isSelected(uint32_t addr) const override {
         return addr >= ACIA_ADDR &&
                (_acia->isSelected(addr) || _disk->isSelected(addr) ||
-                       _tick->isSelected(addr));
+                       _tick->isSelected(addr) ||
+                       (_acia2 && _acia2->isSelected(addr)));
     }
     uint16_t read(uint32_t addr) const override;
     void write(uint32_t addr, uint16_t data) const override;
@@ -64,6 +66,7 @@ struct DevsNs32016 final : Devs {
 
 private:
     Mc6850 *const _acia;
+    Mc6850 *const _acia2;  // nullptr without AuxLine
     Tick *const _tick;
     BlockDisk *const _disk;
     MmuSwitch *const _mmu;
