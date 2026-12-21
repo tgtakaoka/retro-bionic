@@ -1,4 +1,5 @@
 #include "pins_ns32016.h"
+#include "abort_pulse.h"
 #include "debugger.h"
 #include "devs_ns32016.h"
 #include "digital_bus.h"
@@ -85,6 +86,15 @@ constexpr auto trap_cycles = 64;
 constexpr auto step_cycles = 1024;
 // The trace trap's dispatch entry, from INTBASE.
 constexpr uint32_t trc_entry = 4 * 9;
+// The CPU prefetches 8 bytes, so a BPT is at most some five fetches back
+// when it traps.
+constexpr auto bpt_fetches = 8;
+// For the 74AHCT157 and the level shifters after ASEL changes.
+constexpr auto asel_ns = 15;
+// From #ADS seen low until #DDIN and #HBE are valid.
+constexpr auto ddin_ns = 10;
+// Clocks #AT stays low past #RST, 2 at least.
+constexpr auto at_hold_clocks = 5;
 
 constexpr uint32_t ADS_bm = CNTL_ADS << CNTL_gp;
 constexpr uint32_t DS_bm = CNTL_DS << CNTL_gp;
@@ -166,11 +176,18 @@ uint8_t currentStatus() {
     return busRead(ST);
 }
 
+AbortPulse abortPulse;
+
 constexpr uint32_t uint32(uint16_t hi, uint16_t lo) {
     return (uint32_t(hi) << 16) | lo;
 }
 
 }  // namespace
+
+void *PinsNs32016::operator new(size_t) {
+    alignas(8) static uint8_t dtcm[sizeof(PinsNs32016)];
+    return dtcm;
+}
 
 PinsNs32016::PinsNs32016(bool fpu)
     : _fpu(fpu), _clock(clk_half_min_ns, clk_min_hz), _clockInput(clk_hz) {
@@ -234,11 +251,17 @@ inline uint16_t PinsNs32016::begun() const {
 // fetches from 0 with PSR 0, in supervisor mode with interrupts off.
 void PinsNs32016::resetPins() {
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
+    abortPulse.release();
+    _mmu.reset();
+    _running = _checking = _held = _pfsDue = false;
+    _store.lanes = 0;
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
     countPfs();
     _int = false;
     _ints = 0;
+    _xlat = mmuSwitch()->isEnabled();
+    digitalWriteFast(PIN_AT, _xlat ? LOW : HIGH);
     _clock.begin(_clockInput);
     _clock.start();
     delayMicroseconds(reset_us);
@@ -248,9 +271,7 @@ void PinsNs32016::resetPins() {
     _period = _clock.period();
     waitCount(_period / 2 - 1);
     PSET(RST) = PORT_gm(RST);
-    auto s = prepareCycle(strobe_timeout);
-    // The CPU's from here on, to strobe the FPU with.
-    pinMode(PIN_AT, INPUT_PULLUP);
+    auto s = startCycle();
     interrupts();
     if (s == nullptr || !s->fetch() || s->addr != 0) {
         cli.print("?reset: fetch ");
@@ -275,6 +296,7 @@ Signals *PinsNs32016::resumeCycle() {
     auto s = Signals::put();
     s->clear();
     s->copyControl(&_parked);
+    _phys = s->addr;
     noInterrupts();
     return s;
 }
@@ -283,6 +305,8 @@ Signals *PinsNs32016::resumeCycle() {
 // without one. Called with interrupts masked: one taken while #ADS is
 // low would lose the address.
 Signals *PinsNs32016::prepareCycle(uint32_t timeoutCycles) {
+    if (_xlat)
+        return prepareXlat(timeoutCycles);
     auto s = Signals::put();
     s->clear();
     const auto start = ARM_DWT_CYCCNT;
@@ -307,7 +331,164 @@ Signals *PinsNs32016::prepareCycle(uint32_t timeoutCycles) {
     // At least four clocks part a non-sequential fetch from the #PFS
     // before it and the one after.
     s->setBegun(begun());
+    _phys = s->addr;
     return s;
+}
+
+/**
+ * The bus with address translation, #AT low as #RST rose (datasheet 3.5,
+ * Figures 3-15, 3-16 and 3-19):
+ *
+ *       | T4  | T1  |Tmmu | Tf  | Tf  | T2  | T3  | T3  | T4  |
+ *             __
+ * #ADS  _____/  \____________________________________________  (inverted)
+ *                   _______________
+ * #FLT  ___________/               \_________________________  (inverted)
+ *              ____
+ * A16-  ------<_ad_>------------------------------------------
+ *              ____                      ____________
+ * AD    ------<_ad_>--------------------<_data_______>--------
+ *
+ * #DS is #FLT here, an input: nothing tells when the CPU drives or takes
+ * data, so both go by the clock. The CPU drives write data within 50 ns
+ * of T2's start. #FLT is sampled as PHI2 falls in Tmmu, 100 ns after
+ * #ADS rises.
+ */
+Signals *PinsNs32016::prepareXlat(uint32_t timeoutCycles) {
+    auto s = Signals::put();
+    s->clear();
+    return captureXlat(s, timeoutCycles);
+}
+
+// Captures into |s|, cleared.
+Signals *PinsNs32016::captureXlat(Signals *s, uint32_t timeoutCycles) {
+    const auto start = ARM_DWT_CYCCNT;
+    while (GPIO9_PSR & ADS_bm) {
+        if (ARM_DWT_CYCCNT - start >= timeoutCycles)
+            return nullptr;
+    }
+    uint32_t gpio6 = GPIO6_PSR;
+    uint32_t gpio7 = GPIO7_PSR;
+    // #DDIN and #HBE are valid by now or soon after, and go some 35 ns
+    // after #FLT falls. The CPU takes #FLT 25 ns before PHI2 falls in
+    // Tmmu, some 150 ns after #ADS falls at 10 MHz: later, the cycle runs
+    // on into T3 and can not be aborted for a restart.
+    delayNanoseconds(ddin_ns);
+    const uint32_t gpio9 = GPIO9_PSR;
+    if (_checking)
+        digitalWriteFast(PIN_DS, LOW);
+    for (auto guard = ads_polls; guard; --guard) {
+        const uint32_t ad = GPIO6_PSR;
+        const uint32_t ah = GPIO7_PSR;
+        if (GPIO9_PSR & ADS_bm)
+            break;
+        gpio6 = ad;
+        gpio7 = ah;
+    }
+    // A20-A23 go 15 ns after #ADS rises at the least, then float with only
+    // the 74AHCT157 on them.
+    digitalWriteFast(PIN_ASEL, HIGH);
+    delayNanoseconds(asel_ns);
+    const uint32_t high7 = GPIO7_PSR;
+    digitalWriteFast(PIN_ASEL, LOW);
+    s->getControl(gpio6, gpio7, high7, gpio9);
+    _pfsDue = _checking;
+    if (!_pfsDue)
+        s->setBegun(begun());
+    _phys = s->addr;
+    return s;
+}
+
+// The first cycle after #RST has risen. #AT is to stay low for 2 clocks
+// more. Whether #DS follows #ADS tells which timing the CPU took: a board
+// with #HOLD on the pin starts only as it is let go, and in the normal one.
+Signals *PinsNs32016::startCycle() {
+    const auto start = ARM_DWT_CYCCNT;
+    const uint32_t hold = at_hold_clocks * _period * cycles_per_count;
+    const auto held = [start, hold] { return ARM_DWT_CYCCNT - start < hold; };
+    while (_xlat && held() && (GPIO9_PSR & ADS_bm))
+        ;
+    Signals *s;
+    if (GPIO9_PSR & ADS_bm) {
+        digitalWriteFast(PIN_AT, HIGH);
+        s = prepareCycle(strobe_timeout);
+    } else {
+        s = prepareCycle(strobe_timeout);
+        while (held())
+            ;
+        digitalWriteFast(PIN_AT, HIGH);
+    }
+    // The CPU's from here on, to strobe the FPU with.
+    pinMode(PIN_AT, INPUT_PULLUP);
+    if (s == nullptr)
+        return nullptr;
+    const auto asked = _xlat;
+    delayMicroseconds(2);
+    _xlat = digitalReadFast(PIN_DS) == HIGH;
+    mmuSwitch()->setLive(_xlat);
+    if (_xlat) {
+        digitalWriteFast(PIN_DS, HIGH);
+        pinMode(PIN_DS, OUTPUT);
+    }
+    if (_xlat != asked) {
+        interrupts();
+        cli.println(asked ? "?reset: no MMU, #AT is not on P55"
+                          : "?reset: address translation unasked");
+        noInterrupts();
+    }
+    return s;
+}
+
+// From #ADS, or from #FLT let go, until the CPU waits in T3 and drives
+// what it writes.
+inline void PinsNs32016::settleXlat() const {
+    const auto start = ARM_DWT_CYCCNT;
+    const uint32_t wait = (3 * _period + min_counts) * cycles_per_count;
+    while (ARM_DWT_CYCCNT - start < wait)
+        ;
+}
+
+// From RDY raised at |start|, as CLK rises, until T4: the CPU samples RDY a
+// clock on and takes read data at the end of the next. #ADS falls a clock
+// after that, for half a clock.
+inline void PinsNs32016::endXlat(uint32_t start) const {
+    const uint32_t wait = 2 * _period * cycles_per_count;
+    while (ARM_DWT_CYCCNT - start < wait)
+        ;
+}
+
+// #FLT rises just after PHI1 does, clear of PHI2's fall, where it counts.
+inline void PinsNs32016::releaseFlt() const {
+    waitCount(_period / 2);
+    digitalWriteFast(PIN_DS, HIGH);
+}
+
+// Lets |s|, held by #FLT, go on if its page is there. If not, aborts it
+// and tries the cycle after, which takes its place in the ring. Null if
+// there is none soon.
+Signals *PinsNs32016::checkCycle(Signals *s) {
+    const auto mems = this->mems<MemsNs32016>();
+    storeNow();
+    while (s && _checking) {
+        if (!s->memory() || _mmu.translate(mems, s, _phys)) {
+            _held = true;
+            break;
+        }
+        // #ABT is low for one clock within Tf, and #FLT rises in a later one.
+        // The CPU does not wait for that: after a prefetch its next #ADS is
+        // 3.7 clocks from the pulse. #FLT goes up as soon as the pulse is
+        // over.
+        abortPulse.open();
+        releaseFlt();
+        abortPulse.close();
+        s = prepareCycle(idle_timeout);
+    }
+    return s;
+}
+
+void PinsNs32016::setRunning(bool running) {
+    _running = running;
+    _checking = _xlat && running && _mmu.on();
 }
 
 Signals *PinsNs32016::prepareCycle() {
@@ -317,6 +498,27 @@ Signals *PinsNs32016::prepareCycle() {
 // The data of |s|, which the CPU then holds in T3: put on the bus for a
 // read, taken off it and stored for a write.
 void PinsNs32016::serveCycle(Signals *s) {
+    if (_pfsDue) {
+        s->setBegun(begun());
+        _pfsDue = false;
+    }
+    if (_xlat) {
+        if (_held) {
+            releaseFlt();
+            _held = false;
+        }
+        settleXlat();
+        if (!_checking && _mmu.on() && s->memory())
+            _phys = _mmu.locate(mems<MemsNs32016>(), s);
+        if (s->read()) {
+            serveRead(s);
+            s->outData();
+        } else {
+            s->getData();
+            storeWrite(s);
+        }
+        return;
+    }
     waitDs(true);
     if (s->read()) {
         serveRead(s);
@@ -341,6 +543,14 @@ Signals *PinsNs32016::nextCycle(uint32_t timeoutCycles) {
         _lostBegun = oldest->begun();
     }
     Cycles::next();
+    Signals *next = nullptr;
+    if (_xlat) {
+        next = Signals::put();
+        next->clear();
+        // A store to EXTMEM may take microseconds: wait for it while RDY
+        // holds the CPU.
+        asm volatile("dsb");
+    }
     noInterrupts();
     const uint32_t input = GPIO6_GDIR & ~PORT_gm(AD);
     // RDY holds still from 15 ns before PHI2 falls to 5 ns after PHI1
@@ -348,6 +558,12 @@ Signals *PinsNs32016::nextCycle(uint32_t timeoutCycles) {
     driveInt();
     waitCount(_period - 1);
     assert_rdy();
+    if (next) {
+        endXlat(ARM_DWT_CYCCNT);
+        negate_rdy();
+        GPIO6_GDIR = input;
+        return captureXlat(next, timeoutCycles);
+    }
     const auto ended = waitDs(false);
     negate_rdy();
     GPIO6_GDIR = input;
@@ -364,6 +580,77 @@ Signals *PinsNs32016::nextCycle() {
     return nextCycle(inst_timeout);
 }
 
+// Serves |s|, a memory cycle #FLT still holds, and captures the next. RDY
+// is up before #FLT, so T2, T3 and T4 follow in step with the clock:
+//
+//       | Tf  | Tf  | T2  | T3  | T4  | T1  |
+//                _________________________
+// #FLT  ________/                         \__
+//              _____________________
+// RDY   ______/                     \________
+//       ____________________________
+// read  ____________________________>--------
+//                        ___________
+// write ----------------<___________>--------
+//
+// The CPU drives nothing in Tf, so read data may come early. It is taken
+// at the end of T3, and write data is good from 50 ns into T2. A store goes
+// to memory while #FLT holds the next cycle, where it may take its time.
+Signals *PinsNs32016::fastCycle(Signals *s, uint32_t timeoutCycles) {
+    const auto reading = s->read();
+    if (reading) {
+        s->data = mems<MemsNs32016>()->read_bus(_phys);
+        s->outData();
+    }
+    asm volatile("dsb");
+    noInterrupts();
+    const uint32_t input = GPIO6_GDIR & ~PORT_gm(AD);
+    driveInt();
+    assert_rdy();
+    releaseFlt();
+    const auto up = ARM_DWT_CYCCNT;
+    _held = false;
+    const auto wait = [up](uint32_t counts) {
+        while (ARM_DWT_CYCCNT - up < counts * cycles_per_count)
+            ;
+    };
+    if (_pfsDue) {
+        s->setBegun(begun());
+        _pfsDue = false;
+    }
+    const auto oldest = Signals::get();
+    if (oldest->fetch()) {
+        _lostAddr = oldest->addr;
+        _lostBegun = oldest->begun();
+    }
+    Cycles::next();
+    const auto next = Signals::put();
+    next->clear();
+    if (!reading) {
+        wait(_period + _period / 2 + 6);
+        s->getData();
+        _store = {_phys, s->data,
+                uint8_t((s->lowLane() ? 1 : 0) | (s->highLane() ? 2 : 0))};
+    }
+    wait(3 * _period - 3);
+    negate_rdy();
+    GPIO6_GDIR = input;
+    return captureXlat(next, timeoutCycles);
+}
+
+// What fastCycle() took from the bus.
+inline void PinsNs32016::storeNow() {
+    const auto lanes = _store.lanes;
+    if (lanes == 0)
+        return;
+    const auto mems = this->mems<MemsNs32016>();
+    if (lanes == 3)
+        mems->write_bus(_store.addr, _store.data);
+    else
+        mems->write_byte(_store.addr, lanes == 1 ? lo(_store.data) : hi(_store.data));
+    _store.lanes = 0;
+}
+
 // Memory, the ACIA, or an acknowledge's byte on AD0-AD7: 0 is NVI's
 // vector, ignored for NMI, and a non-negative byte for an end of
 // interrupt, so no cascade follows. A read gets the whole aligned word;
@@ -371,15 +658,18 @@ Signals *PinsNs32016::nextCycle() {
 void PinsNs32016::serveRead(Signals *s) {
     if (!s->readMemory())
         return;
+    const auto addr = _phys;
     if (s->intAck() || s->eoi()) {
         s->data = 0;
-    } else if (disk()->isSelected(s->addr)) {
-        s->data = uint16(disk()->read(s->addr | 1), disk()->read(s->addr & ~1));
-    } else if (_devs->isSelected(s->addr)) {
-        const uint16_t v = _devs->read(s->addr) & 0xFF;
+    } else if (disk()->isSelected(addr)) {
+        s->data = uint16(disk()->read(addr | 1), disk()->read(addr & ~1));
+    } else if (_devs->isSelected(addr)) {
+        const uint16_t v = _devs->read(addr) & 0xFF;
         s->data = v | (v << 8);
+    } else if (_xlat && _mmu.isSelected(addr)) {
+        s->data = _mmu.read(addr);
     } else {
-        s->data = mems<MemsNs32016>()->read_bus(s->addr);
+        s->data = mems<MemsNs32016>()->read_bus(addr);
     }
 }
 
@@ -387,22 +677,30 @@ void PinsNs32016::storeWrite(Signals *s) {
     if (!s->writeMemory() || !s->memory())
         return;
     const auto mems = this->mems<MemsNs32016>();
-    if (disk()->isSelected(s->addr)) {
+    const auto addr = _phys;
+    if (_xlat && _mmu.isSelected(addr)) {
+        _mmu.write(addr, s->data);
+        if (_mmu.on())
+            abortPulse.begin();
+        setRunning(_running);
+        return;
+    }
+    if (disk()->isSelected(addr)) {
         // The CPU waits: the card may take its time, and interrupts.
         interrupts();
         if (s->lowLane())
-            disk()->write(s->addr, lo(s->data));
+            disk()->write(addr, lo(s->data));
         if (s->highLane())
-            disk()->write(s->addr | 1, hi(s->data));
+            disk()->write(addr | 1, hi(s->data));
         noInterrupts();
-    } else if (_devs->isSelected(s->addr)) {
-        _devs->write(s->addr, s->lowLane() ? lo(s->data) : hi(s->data));
+    } else if (_devs->isSelected(addr)) {
+        _devs->write(addr, s->lowLane() ? lo(s->data) : hi(s->data));
     } else if (s->wordAccess()) {
-        mems->write_bus(s->addr, s->data);
+        mems->write_bus(addr, s->data);
     } else if (s->lowLane()) {
-        mems->write_byte(s->addr, lo(s->data));
+        mems->write_byte(addr, lo(s->data));
     } else {
-        mems->write_byte(s->addr, hi(s->data));
+        mems->write_byte(addr, hi(s->data));
     }
 }
 
@@ -484,6 +782,27 @@ const Signals *prevData(const Signals *s) {
     }
     return nullptr;
 }
+
+// Whether the CPU may have run into a BPT before |push|: one is among the
+// last fetches, with no branch since, or the ring does not go back that far.
+bool bptFetched(const Signals *push) {
+    auto s = push;
+    for (auto n = bpt_fetches; n;) {
+        if (s == Signals::get())
+            return true;
+        s = s->prev();
+        if (!s->fetching())
+            continue;
+        if ((s->data & 0xFF) == InstNs32016::BPT ||
+                (s->data >> 8) == InstNs32016::BPT)
+            return true;
+        // A branch drops what was prefetched before it.
+        if (s->fetch())
+            return false;
+        --n;
+    }
+    return false;
+}
 }  // namespace
 
 // Whether |s| starts to read the program base of a trap or interrupt
@@ -492,7 +811,8 @@ const Signals *prevData(const Signals *s) {
 // only then pushes MOD and the return PC. No INTBASE needed: the program
 // may have moved it. CXP reads a link entry the same way, but after its
 // link base, not a push.
-// ATTENTION: a CXPD right after a word write may be taken for a trap.
+// ATTENTION: a CXPD right after a word write looks the same, and so do a
+// store, a pointer below 64 KB loaded and 8(pointer) read: see breakEntry().
 bool PinsNs32016::trapEntry(const Signals *s, Entry &entry) const {
     if (!dataRead(s))
         return false;
@@ -507,6 +827,9 @@ bool PinsNs32016::trapEntry(const Signals *s, Entry &entry) const {
     const auto push = prevData(mod);
     if (push == nullptr || push->read() || !push->memory() || !push->wordAccess())
         return false;
+    // A trap reads in supervisor mode.
+    if (s->user() || offset->user() || mod->user() || push->user())
+        return false;
     entry.push = push;
     entry.dispatch = mod->addr;
     entry.mod = mod->data;
@@ -514,6 +837,22 @@ bool PinsNs32016::trapEntry(const Signals *s, Entry &entry) const {
     const auto ack = prevData(push);
     entry.ack = (ack && ack->intAck()) ? ack : nullptr;
     return true;
+}
+
+// Whether |entry| may be a BPT's: the CPU has fetched one. With the MMU on a
+// kernel runs, often for hours, so an entry beside this one must have the
+// same MOD too, as in a dispatch table of one module's handlers.
+bool PinsNs32016::breakEntry(const Entry &entry) const {
+    if (entry.ack || !bptFetched(entry.push))
+        return false;
+    if (!_mmu.on())
+        return true;
+    const auto mems = this->mems<MemsNs32016>();
+    const auto beside = [&](int32_t off) {
+        const auto at = _mmu.peek(mems, entry.dispatch + off, false);
+        return mems->read_bus(at) == entry.mod;
+    };
+    return beside(4) || beside(-4);
 }
 
 // |s| reads a trap's program base, after |entry|. It is answered so the
@@ -607,7 +946,8 @@ bool PinsNs32016::suspend(Signals *s) {
         s = prepareCycle();
     for (auto guard = step_cycles; s && guard; --guard) {
         Entry entry;
-        if (trapEntry(s, entry) && (entry.ack == nullptr || nmiAck(entry.ack))) {
+        if (trapEntry(s, entry) &&
+                (entry.ack ? nmiAck(entry.ack) : breakEntry(entry))) {
             negate_nmi();
             if (entry.ack)
                 _nmiPending = false;
@@ -726,11 +1066,17 @@ bool PinsNs32016::loop() {
         Entry entry;
         if (trapEntry(s, entry)) {
             const auto nmi = entry.ack && _nmiPending && nmiAck(entry.ack);
-            if (entry.ack == nullptr || nmi) {
+            if (nmi || breakEntry(entry)) {
                 Frame frame;
+                setRunning(false);
                 if (!takeTrap(s, entry, frame))
                     return false;
-                if (nmi || _mems->read(frame.pc) == InstNs32016::BPT) {
+                const auto inst = _mems->read(_mmu.peek(mems<MemsNs32016>(),
+                        frame.pc, frame.psr & InstNs32016::PSR_U));
+                // A BPT in user mode behind the MMU is its kernel's.
+                const auto theirs = _mmu.on() && (frame.psr & InstNs32016::PSR_U) &&
+                                    !isBreakPoint(frame.pc);
+                if (nmi || (inst == InstNs32016::BPT && !theirs)) {
                     _nmiPending = false;
                     // A breakpoint's BPT is not the program's.
                     if (!nmi && isBreakPoint(frame.pc))
@@ -741,6 +1087,7 @@ bool PinsNs32016::loop() {
                 forwardTrap();
                 _inTrap = false;
                 s = resumeCycle();
+                setRunning(true);
                 continue;
             }
         }
@@ -748,11 +1095,18 @@ bool PinsNs32016::loop() {
         if ((n % halt_poll_cycles) == 0) {
             interrupts();
             _devs->loop();
-            if (haltSwitch())
+            if (haltSwitch()) {
+                setRunning(false);
                 return suspend(s);
+            }
         }
-        serveCycle(s);
-        s = nextCycle(idle_timeout);
+        if (_held && s->memory() && _phys < DevsNs32016::ACIA_ADDR) {
+            s = fastCycle(s, idle_timeout);
+        } else {
+            serveCycle(s);
+            s = nextCycle(idle_timeout);
+        }
+        s = checkCycle(s);
         for (auto polls = 0; s == nullptr; ++polls) {
             // Only in WAIT can no cycle start while interrupts run: an
             // instruction without bus cycles, or one waiting for the FPU,
@@ -761,8 +1115,10 @@ bool PinsNs32016::loop() {
                 // These polls tick too seldom to keep the watchdog off.
                 Watchdog::feed();
                 interrupts();
-                if (haltSwitch())
+                if (haltSwitch()) {
+                    setRunning(false);
                     return suspend(nullptr);
+                }
                 _devs->loop();
                 noInterrupts();
                 driveInt();
@@ -773,6 +1129,7 @@ bool PinsNs32016::loop() {
                 return false;
             }
             s = prepareCycle(idle_timeout);
+            s = checkCycle(s);
         }
     }
 }
@@ -786,7 +1143,11 @@ void PinsNs32016::run() {
     Cycles::reset();
     saveBreakInsts();
     startRunTimer();
+    // The tables may have been changed by hand.
+    _mmu.flush();
+    setRunning(true);
     const auto stopped = loop();
+    setRunning(false);
     stopRunTimer();
     restoreBreakInsts();
     if (!stopped)

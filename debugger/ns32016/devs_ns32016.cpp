@@ -1,13 +1,27 @@
 #include "devs_ns32016.h"
+#include "debugger.h"
 #include <strings.h>
 
 namespace debugger {
 namespace ns32016 {
 
+void MmuSwitch::print() const {
+    if (_enabled != _live)
+        cli.println(_enabled ? "  on from the next R" : "  off from the next R");
+}
+
+void MmuSwitch::enable(bool enabled) {
+    _enabled = enabled;
+    // The listing prints it of an enabled device only.
+    if (!enabled)
+        print();
+}
+
 DevsNs32016::DevsNs32016(const Mems *mems)
     : _acia(new Mc6850()),
       _tick(new Tick()),
-      _disk(new BlockDisk(mems)) {
+      _disk(new BlockDisk(mems)),
+      _mmu(new MmuSwitch()) {
     _acia->setBaseAddr(ACIA_ADDR);
     _tick->setBaseAddr(TICK_ADDR);
     _disk->setBaseAddr(DISK_ADDR);
@@ -17,6 +31,7 @@ DevsNs32016::~DevsNs32016() {
     delete _acia;
     delete _tick;
     delete _disk;
+    delete _mmu;
 }
 
 void DevsNs32016::reset() {
@@ -60,11 +75,13 @@ Device *DevsNs32016::parseDevice(const char *name) const {
         return _tick;
     if (strcasecmp(name, _disk->name()) == 0)
         return _disk;
+    if (strcasecmp(name, _mmu->name()) == 0)
+        return _mmu;
     return Devs::nullDevice();
 }
 
 void DevsNs32016::enableDevice(Device *dev) {
-    if (dev == _disk || dev == _tick) {
+    if (dev == _disk || dev == _tick || dev == _mmu) {
         dev->enable(true);
         return;
     }
@@ -75,6 +92,7 @@ void DevsNs32016::printDevices() const {
     printDevice(_acia);
     printDevice(_tick);
     printDevice(_disk);
+    printDevice(_mmu);
 }
 
 }  // namespace ns32016

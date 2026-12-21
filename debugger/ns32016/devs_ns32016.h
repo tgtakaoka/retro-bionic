@@ -10,6 +10,26 @@ namespace debugger {
 namespace ns32016 {
 
 /**
+ * The MMU as the I command has it. The CPU takes the translated bus or the
+ * normal one only as its reset ends, so the next R makes the change.
+ */
+struct MmuSwitch final : Device {
+    const char *name() const override { return "MMU"; }
+    const char *description() const override { return "4 KB pages"; }
+    void print() const override;
+    void reset() override {}
+    bool loop() override { return false; }
+    void enable(bool enabled) override;
+    bool isSelected(uint32_t) const override { return false; }
+    uint32_t baseAddr() const override { return 0xFFFC40; }
+    // The bus the CPU took.
+    void setLive(bool live) { _live = live; }
+
+private:
+    bool _live = false;
+};
+
+/**
  * The MC6850 ACIA near the top, clear of the interrupt acknowledge
  * addresses FFFE00/FFFF00: control/status at the even byte (AD0-AD7), data
  * at the odd one (AD8-AD15). After it the tick timer, which shares #INT, and
@@ -40,11 +60,13 @@ struct DevsNs32016 final : Devs {
     void printDevices() const override;
     Disk *disk() const override { return _disk; }
     BlockDisk *blocks() const { return _disk; }
+    MmuSwitch *mmu() const { return _mmu; }
 
 private:
     Mc6850 *const _acia;
     Tick *const _tick;
     BlockDisk *const _disk;
+    MmuSwitch *const _mmu;
 };
 
 }  // namespace ns32016
