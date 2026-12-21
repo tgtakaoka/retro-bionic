@@ -44,7 +44,7 @@ upload_protocol = teensy-cli
 |---|---|
 | First (`Serial`) | The debugger console — this is where you type commands |
 | Second (`SerialUSB1`) | **Software HALT** — sending any character here breaks into a running program; also the firmware's log output (`Logger`) |
-| Third (`SerialUSB2`) | A target's second line: the DCJ11's DL11 at 176500, the 8086's USART2 at 48H and the 6809's ACIA2 at DF04 — the SLIP lines of 2.11BSD and Minix and NitrOS-9's DriveWire line, which [`scripts/bionic-net.py`](../scripts/bionic-net.py) serves on the host |
+| Third (`SerialUSB2`) | A target's second line: the DCJ11's DL11 at 176500, the 8086's USART2 at 48H and the 6809's ACIA2 at DF04 — the SLIP lines of 2.11BSD and Minix and NitrOS-9's DriveWire line, which [`scripts/bionic-net.py`](../scripts/bionic-net.py) serves on the host. What a target sends while no program has the port open is dropped |
 
 All run at **115200 8N1**. The second port is the software equivalent of the HALT/RUN
 switch on the base board: any byte arriving on it fires `serialEventUSB1()`, which calls

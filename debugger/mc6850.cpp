@@ -44,14 +44,13 @@ void Mc6850::loopUart() {
         if (txIntEnabled())
             assertTxIntr();
     }
-    Stream &out = _line ? *_line : Console;
-    if (out.availableForWrite() > 0 && !txReady()) {
-        if (_line) {
-            _line->write(_txData);
-        } else {
-            consoleWrite(_txData);
-        }
-        _txDone = true;     // defer Tx interrupt
+    if (txReady())
+        return;
+    if (_line) {
+        _txDone = sendLine(*_line, _txData);    // defer Tx interrupt
+    } else if (Console.availableForWrite() > 0) {
+        consoleWrite(_txData);
+        _txDone = true;
     }
 }
 
