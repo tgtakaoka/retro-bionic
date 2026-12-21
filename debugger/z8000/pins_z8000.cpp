@@ -330,7 +330,7 @@ Signals *PinsZ8000::completeCycle(Signals *s) {
         // on T3's falling edge, where the CPU takes read data.
         clock_hi();  // T2 rising
         if (s->read()) {
-            // The lookup fills T2's high phase.
+            // The lookup and outData() fill T2's high phase.
             retrieveData(s);
             s->outData();
         } else {
@@ -429,12 +429,13 @@ static uint32_t memAddr(const MemsZ8000 *mems, const Signals *s) {
 void PinsZ8000::retrieveData(Signals *s) {
     if (s->memReq()) {
         if (s->readMemory()) {
-            const auto addr = memAddr(static_cast<MemsZ8000 *>(_mems), s);
+            const auto mems = this->mems<MemsZ8000>();
+            const auto addr = memAddr(mems, s);
             if (s->wordAccess()) {
-                s->data = _mems->read16(addr & ~1);
+                s->data = mems->read_bus(addr);
             } else {
                 // Both halves: the CPU takes the one A0 picks.
-                const uint16_t v = _mems->read_byte(addr);
+                const uint16_t v = mems->read_byte(addr);
                 s->data = v | (v << 8);
             }
         }
@@ -451,12 +452,13 @@ void PinsZ8000::retrieveData(Signals *s) {
 void PinsZ8000::storeData(Signals *s) {
     if (s->memReq()) {
         if (s->writeMemory()) {
-            const auto addr = memAddr(static_cast<MemsZ8000 *>(_mems), s);
+            const auto mems = this->mems<MemsZ8000>();
+            const auto addr = memAddr(mems, s);
             if (s->wordAccess()) {
-                _mems->write16(addr & ~1, s->data);
+                mems->write_bus(addr, s->data);
             } else {
                 // Driven on both halves; A0 picks.
-                _mems->write_byte(
+                mems->write_byte(
                         addr, (s->addr & 1) ? lo(s->data) : hi(s->data));
             }
         }

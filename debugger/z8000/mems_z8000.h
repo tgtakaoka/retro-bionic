@@ -10,7 +10,7 @@ struct RegsZ8000;
 
 // Big-endian; the even byte rides AD8-AD15. Z8001 addresses are
 // seg<<16|off.
-struct MemsZ8000 : ExtMemory {
+struct MemsZ8000 final : ExtMemory {
     // A memory segment is the high half of an EXTMEM address,
     // segment<<16 | offset. A Z8001 cycle carries its own segment in the
     // address; a Z8002 has none, so for split instruction/data it
@@ -33,6 +33,15 @@ struct MemsZ8000 : ExtMemory {
     uint16_t read(uint32_t addr) const override { return read16(addr & ~1); }
     void write(uint32_t addr, uint16_t data) const override {
         write16(addr & ~1, data);
+    }
+
+    // The aligned big-endian word at |addr|, whatever A0 says: one 16-bit
+    // access of the array, swapped.
+    uint16_t read_bus(uint32_t addr) const {
+        return __builtin_bswap16(read_word(addr >> 1));
+    }
+    void write_bus(uint32_t addr, uint16_t data) const {
+        write_word(addr >> 1, __builtin_bswap16(data));
     }
 
     // Turns the split routing on or off; off (the reset state) leaves
