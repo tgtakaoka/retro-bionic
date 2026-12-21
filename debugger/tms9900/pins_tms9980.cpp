@@ -129,8 +129,9 @@ void negate_ready() {
 }  // namespace
 
 PinsTms9980::PinsTms9980() : _clock(ckin_half_min_ns, ckin_min_hz) {
-    _devs = new tms9900::DevsTms9900();
-    _mems = new MemsTms9980(_devs);
+    const auto devs = new tms9900::DevsTms9900();
+    _devs = devs;
+    _mems = new MemsTms9980(devs);
     _regs = new RegsTms9980(this, _mems);
 }
 

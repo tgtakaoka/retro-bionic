@@ -12,7 +12,7 @@ namespace tms99105 {
 */
 
 struct MemsTms99105 final : tms9900::MemsTms9900 {
-    MemsTms99105(Devs *devs);
+    MemsTms99105(tms9900::DevsTms9900 *devs);
 
     uint32_t maxData() const override { return UINT32_C(0x1FFFF); }
 

@@ -5,7 +5,7 @@
 namespace debugger {
 namespace tms99105 {
 
-MemsTms99105::MemsTms99105(Devs *devs) : MemsTms9900(devs) {}
+MemsTms99105::MemsTms99105(tms9900::DevsTms9900 *devs) : MemsTms9900(devs) {}
 
 uint16_t MemsTms99105::read_macro(uint32_t byte_addr) const {
     return read_word((byte_addr + MACRO_OFFSET) / 2);

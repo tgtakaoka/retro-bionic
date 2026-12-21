@@ -4,7 +4,7 @@
 namespace debugger {
 namespace tms9995 {
 
-MemsTms9995::MemsTms9995(PinsTms9995 *pins, Devs *devs)
+MemsTms9995::MemsTms9995(PinsTms9995 *pins, tms9900::DevsTms9900 *devs)
     : MemsTms9980(devs), _pins(pins) {}
 
 uint16_t MemsTms9995::get_data(uint32_t addr) const {

@@ -54,14 +54,12 @@ constexpr auto phi_hi_ns = 23;
 constexpr auto clk_lo_ns = 0;
 constexpr auto phi3_addr = 0;
 constexpr auto phi4_cntl = 23;
-constexpr auto phi1_read = 0;
-constexpr auto phi1_inject = 23;
+constexpr auto phi1_read = 23;
 constexpr auto phi2_read = 0;
 constexpr auto phi3_read = 0;
 constexpr auto phi1_write = 23;
 constexpr auto phi2_write = 0;
-constexpr auto phi3_write = 0;
-constexpr auto phi3_capture = 23;
+constexpr auto phi3_write = 23;
 
 const uint8_t PINS_LOW[] = {
         PIN_RESET,
@@ -217,8 +215,9 @@ auto memen_asserted() {
 }  // namespace
 
 PinsTms9900::PinsTms9900() {
-    _devs = new DevsTms9900();
-    _mems = new MemsTms9900(_devs);
+    const auto devs = new DevsTms9900();
+    _devs = devs;
+    _mems = new MemsTms9900(devs);
     _regs = new RegsTms9900(this, _mems);
 }
 
@@ -274,13 +273,11 @@ Signals *PinsTms9900::completeCycle(Signals *_s) {
     if (s->memory()) {
         if (s->read()) {
             if (s->readMemory()) {
+                // MemsTms9900 isn't final: name it, for a direct call.
                 auto m = mems<MemsTms9900>();
-                s->data = m->read(s->addr);
-                if (phi1_read)
-                    delayNanoseconds(phi1_read);
-            } else {
-                delayNanoseconds(phi1_inject);
+                s->data = m->MemsTms9900::read(s->addr);
             }
+            delayNanoseconds(phi1_read);
             // phi2
             phi2_hi();
             // assert_debug();
@@ -310,12 +307,9 @@ Signals *PinsTms9900::completeCycle(Signals *_s) {
             phi3_hi();
             if (store) {
                 auto m = mems<MemsTms9900>();
-                m->write(s->addr, s->data);
-                if (phi3_write)
-                    delayNanoseconds(phi3_write);
-            } else {
-                delayNanoseconds(phi3_capture);
+                m->MemsTms9900::write(s->addr, s->data);
             }
+            delayNanoseconds(phi3_write);
         }
     } else {
         delayNanoseconds(phi_hi_ns);
