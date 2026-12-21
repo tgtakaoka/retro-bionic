@@ -366,7 +366,7 @@ Signals *PinsZ280::completeCycle(Signals *s) {
                 } else {
                     // Drive both halves; the CPU samples the one
                     // matching the address parity.
-                    const uint16_t v = _mems->read_byte(s->addr);
+                    const uint16_t v = mems<MemsZ280>()->read_byte(s->addr);
                     s->data = v | (v << 8);
                 }
             }
@@ -399,7 +399,7 @@ Signals *PinsZ280::completeCycle(Signals *s) {
                 } else {
                     // Driven on both halves; pick by address parity.
                     const uint8_t v = (s->addr & 1) ? lo(s->data) : hi(s->data);
-                    _mems->write_byte(s->addr, v);
+                    mems<MemsZ280>()->write_byte(s->addr, v);
                 }
             }
         } else if (s->ioReq() && _devs->isSelected(ioaddr) &&
