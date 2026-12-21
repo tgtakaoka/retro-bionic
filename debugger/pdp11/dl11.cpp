@@ -70,7 +70,7 @@ void Dl11::loopUart() {
     }
     const auto since = ARM_DWT_CYCCNT - _rxTime;
     const auto unread = _rxDone && _rxIe && since < HOLD_CYCLES;
-    if (Console.available() > 0 && since >= CHAR_CYCLES && !unread) {
+    if (since >= CHAR_CYCLES && !unread && Console.peek() >= 0) {
         _rxTime = ARM_DWT_CYCCNT;
         _rxData = Console.read() & _dataMask;
         _rxDone = true;
@@ -90,7 +90,7 @@ void Dl11::loopUart() {
 }
 
 void Dl11::loopLine() {
-    if (!_rxDone && _line->available() > 0) {
+    if (!_rxDone && _line->peek() >= 0) {
         _rxData = _line->read() & _dataMask;
         _rxDone = true;
         if (_rxIe)

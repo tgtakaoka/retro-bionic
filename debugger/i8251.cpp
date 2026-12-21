@@ -34,7 +34,7 @@ void I8251::loopUart() {
         // A line's next character waits on the USB until the last is
         // read, so the host waits instead of overrunning it.
         Stream &in = _line ? *_line : Console;
-        if (in.available() > 0 && rtsEnabled() && !(_line && rxReady())) {
+        if (in.peek() >= 0 && rtsEnabled() && !(_line && rxReady())) {
             _rxData = in.read();
             if (rxReady())
                 _status |= ST_OE_bm;
