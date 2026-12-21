@@ -1,11 +1,13 @@
 /*	$NetBSD$	*/
 
 /*
- * MC6850 ACIAs: unit 0 is the console.
+ * MC6850 ACIAs: unit 0 is the console, unit 1 the line to the network.
  */
 
 #include <sys/cdefs.h>
 __KERNEL_RCSID(0, "$NetBSD$");
+
+#include "sl.h"
 
 #include <sys/param.h>
 #include <sys/systm.h>
@@ -67,6 +69,11 @@ const struct cdevsw acia_cdevsw = {
 };
 
 cons_decl(acia);
+
+#if NSL > 0
+extern int slinput(int, struct tty *);
+extern int slrun(const u_char *, int, struct tty *);
+#endif
 
 /* Shared with acia_serve, which runs with CPU interrupts disabled. */
 static struct acia_port {
@@ -186,6 +193,15 @@ acia_intr(void *arg)
 		tp = aciatty(u);
 		while ((n = ap->rxin - ap->rxout) != 0) {
 			c = ap->rxout & (RXSIZE - 1);
+#if NSL > 0
+			/* SLIP takes a run of them at once. */
+			if (tp != NULL && (tp->t_state & TS_ISOPEN) &&
+			    tp->t_linesw->l_rint == slinput &&
+			    (n = slrun(&ap->rx[c], min(n, RXSIZE - c), tp))) {
+				ap->rxout += n;
+				continue;
+			}
+#endif
 			c = ap->rx[c];
 			ap->rxout++;
 			if (tp != NULL && (tp->t_state & TS_ISOPEN))
