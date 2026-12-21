@@ -99,7 +99,7 @@
  # New machine-independant driver majors are assigned in
 --- sys/arch/pc532/conf/std.pc532
 +++ sys/arch/pc532/conf/std.pc532
-@@ -6,26 +6,8 @@
+@@ -6,26 +6,9 @@
  
  mainbus0 	at root
  clock0 		at mainbus0		# system timer
@@ -124,6 +124,7 @@
 -scn6		at mainbus? flags 0x0 # addr 0x28000030
 -scn7		at mainbus? flags 0x0 # addr 0x28000038
 +acia0		at mainbus0		# console
++acia1		at mainbus0		# the network's line
 +bd*		at mainbus0		# block disks
  
  options 	EXEC_AOUT	# a.out executables
@@ -329,7 +330,7 @@
 +#define	ACIA_STATUS	0xfffc00	/* MC6850, the console */
 +#define	ACIA_DATA	0xfffc01
 +#define	ACIA_INTR	0xfffc02	/* its interrupt's name */
-+#define	ACIA_SIZE	4		/* from one to the next */
++#define	ACIA_SIZE	4		/* the network's line comes next */
 +#define	ACIA_NAME(u)	((u) == 0 ? 1 : 2 + (u))
 +
 +#define	TICK_CONTROL	0xfffc10	/* tick timer */
@@ -3537,6 +3538,56 @@
  	epp->ep_tsize = execp->a_text;
  	epp->ep_daddr = epp->ep_taddr + execp->a_text;
  	epp->ep_dsize = execp->a_data + execp->a_bss;
+--- sys/net/if_sl.c
++++ sys/net/if_sl.c
+@@ -560,6 +560,37 @@
+ }
+ 
+ /*
++ * A run of ordinary characters at once, as slinput() has them one by one.
++ * Returns how many it took: the next is slinput()'s.
++ */
++int
++slrun(const u_char *cp, int n, struct tty *tp)
++{
++	struct sl_softc *sc = (struct sl_softc *)tp->t_sc;
++	const u_char *p = cp;
++	u_char *mp, c;
++
++	if (sc == NULL || sc->sc_escape || (sc->sc_flags & SC_ERROR) ||
++	    (sc->sc_if.if_flags & IFF_DEBUG))
++		return (0);
++	mp = sc->sc_mp;
++	if (n > sc->sc_ep - mp)
++		n = sc->sc_ep - mp;
++	for (; n > 0; n--) {
++		c = *p;
++		if (c == FRAME_ESCAPE || c == FRAME_END)
++			break;
++		*mp++ = c;
++		p++;
++	}
++	n = p - cp;
++	sc->sc_mp = mp;
++	sc->sc_if.if_ibytes += n;
++	tk_nin += n;
++	return (n);
++}
++
++/*
+  * tty interface receiver interrupt.
+  */
+ void
+--- sys/net/if_slvar.h
++++ sys/net/if_slvar.h
+@@ -82,6 +82,7 @@
+ void	slattach __P((void));
+ void	slclose __P((struct tty *));
+ void	slinput __P((int, struct tty *));
++int	slrun __P((const u_char *, int, struct tty *));
+ int	slioctl __P((struct ifnet *, u_long, caddr_t));
+ int	slopen __P((dev_t, struct tty *));
+ int	sloutput __P((struct ifnet *,
 --- sys/sys/exec_aout.h
 +++ sys/sys/exec_aout.h
 @@ -147,7 +147,7 @@

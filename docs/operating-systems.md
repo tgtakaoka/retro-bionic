@@ -37,7 +37,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
 <tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
 <tr><td><a href="#networking-over-slip">2.11BSD on the network</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70; sl0 on the second DL11</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_net.cast">SLIP</a></td></tr>
-<tr><td><a href="#netbsd-20-on-the-ns32016">NetBSD 2.0</a>, ported to the board</td><td>NS32016</td><td><code>ns32016/netbsd20.hex</code></td><td>bd0, the 64 MB root, and bd1, 32 MB for paging, block disk at FFFC20; tick at FFFC10; <code>I MMU</code></td><td></td></tr>
+<tr><td><a href="#netbsd-20-on-the-ns32016">NetBSD 2.0</a>, ported to the board</td><td>NS32016</td><td><code>ns32016/netbsd20.hex</code></td><td>bd0, the 64 MB root, and bd1, 32 MB for paging, block disk at FFFC20; tick at FFFC10; sl0 on ACIA2 at FFFC04; <code>I MMU</code></td><td></td></tr>
 </tbody>
 </table>
 
@@ -295,8 +295,16 @@ that return a float or a double: they return it in another register.
 
 `netbsd20.hex`, from [`samples/ns32016/netbsd20.asm`](../samples/ns32016/netbsd20.asm), is
 the bootstrap: it loads `/netbsd` off bd0 with its symbols. `root` has no password and logs
-in on the console, the ACIA at FFFC00, as does `guest`, password `netbsd`.
-The disk has NetBSD's C compiler, its
+in on the console. The console is the ACIA at FFFC00, and a second one, at FFFC04 on the
+Teensy's third USB serial, is the network's SLIP line: at boot `/etc/rc.net` brings `sl0`
+up as 10.211.0.8 and sets the clock from `pool.ntp.org`. On the host,
+
+```sh
+scripts/bionic-net.py --name of-course-it-runs.netbsd,ns32016 --address 10.211.0.8 -f 2326:ns32016:23
+```
+
+joins it to the network as [2.11BSD's](#networking-over-slip), and `telnet 127.0.0.1 2326`
+logs in as `guest`, password `netbsd`. The disk has NetBSD's C compiler, its
 defaults set for the board: in guest's home, `cc -o imandel imandel.c` and then
 `./imandel` draws the set, and `fmandel.c` does it in floating point. `/root` has
 `imandel` and `dmandel` built already, and `pt`, which tests the port's paging and traps.
