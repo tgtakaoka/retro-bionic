@@ -64,8 +64,14 @@
 #define PIN_NMI 9     /* P7.11 P51 */
 #define PIN_RDY 32    /* P7.12 P52 */
 #define PIN_RST 28    /* P8.18 P53 */
-#define PIN_HLDA 31   /* P8.22 P54 */
-#define PIN_HOLD 30   /* P8.23 P55 */
+// The FPU's own #RST, unconnected on the BionicNS32016. Older boards have
+// the CPU's #HLDA here, an output: cut it first.
+#define PIN_FRST 31   /* P8.22 P54 */
+#define PORT_RST 8    /* GPIO8 */
+#define RST_gp 18     /* P8.18, P8.22 */
+#define RST_gm 0x11   /* P8.18, P8.22 */
+// #AT as #RST rises, high for no address translation; then the CPU's #SPC.
+#define PIN_AT 30     /* P8.23 P55 */
 
 #include "pins.h"
 #include "pwm_clock.h"

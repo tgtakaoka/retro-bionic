@@ -91,6 +91,7 @@ constexpr uint32_t DS_bm = CNTL_DS << CNTL_gp;
 
 const uint8_t PINS_LOW[] = {
         PIN_RST,
+        PIN_FRST,
         PIN_RDY,
         PIN_ASEL,
 };
@@ -98,7 +99,7 @@ const uint8_t PINS_LOW[] = {
 const uint8_t PINS_HIGH[] = {
         PIN_INT,
         PIN_NMI,
-        PIN_HOLD,
+        PIN_AT,
 };
 
 const uint8_t PINS_INPUT[] = {
@@ -108,7 +109,6 @@ const uint8_t PINS_INPUT[] = {
         PIN_HBE,
         PIN_PFS,
         PIN_US,
-        PIN_HLDA,
         PIN_ST0,
         PIN_ST1,
         PIN_ST2,
@@ -228,10 +228,10 @@ inline uint16_t PinsNs32016::begun() const {
     return TMR4_CNTR0 - _begunSkip;
 }
 
-// The clock starts with #RST low and runs from then on. #RST must rise
-// while PHI1 is high, which is CLK's low half, and 15 ns before PHI1
-// falls; the CPU then fetches from 0 with PSR 0, in supervisor mode with
-// interrupts off.
+// The clock starts with both #RST low and runs from then on. They must rise
+// while PHI1 is high, which is CLK's low half, and before PHI1 falls: 15 ns
+// for the CPU, 10 ns for the FPU. One write raises both. The CPU then
+// fetches from 0 with PSR 0, in supervisor mode with interrupts off.
 void PinsNs32016::resetPins() {
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
@@ -246,8 +246,10 @@ void PinsNs32016::resetPins() {
     noInterrupts();
     _period = _clock.period();
     waitCount(_period / 2 - 1);
-    digitalWriteFast(PIN_RST, HIGH);
+    PSET(RST) = PORT_gm(RST);
     auto s = prepareCycle(strobe_timeout);
+    // The CPU's from here on, to strobe the FPU with.
+    pinMode(PIN_AT, INPUT_PULLUP);
     interrupts();
     if (s == nullptr || !s->fetch() || s->addr != 0) {
         cli.print("?reset: fetch ");
