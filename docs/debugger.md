@@ -174,8 +174,9 @@ alone; a reset clears only the device's own registers and pending interrupts.
   A-D, those that exist; `O B work.dsk` mounts a single drive and `O B` unmounts it; `I -DISK` turns the
   disk off and `I DISK` on. Each mount prints the drive's line as `O` lists it, such as
   `A    hd8       i8080/cpm80a.dsk`, and each drive dropped prints `B unmounted`.
-- **Tick timer** (6809 and 68000 families) — `debugger/tick.cpp`: `TICK`, a periodic
-  interrupt for an OS's clock, at DF08 on the 6809 boards and FFFFE8 on the 68000 boards:
+- **Tick timer** (6809 and 68000 families, NS32016) — `debugger/tick.cpp`: `TICK`, a periodic
+  interrupt for an OS's clock, at DF08 on the 6809 boards, FFFFE8 on the 68000 boards and
+  FFFC10 on the NS32016 boards:
   STATUS (+0) bit 7 is set while a tick waits and reading it acknowledges the tick, a write
   runs the timer with bit 0 and acknowledges too, INTR (+1) is the interrupt name a tick
   raises, the vector number on the 68000, 0 for none, and RATE (+2) the ticks per second,

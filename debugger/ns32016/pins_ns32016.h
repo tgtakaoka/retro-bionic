@@ -120,6 +120,10 @@ struct PinsNs32016 final : Pins {
 private:
     const bool _fpu;
     PwmClock<PIN_CLK> _clock;
+    // From a trap the debugger takes until the program goes on: no interrupts.
+    bool _inTrap = false;
+    // The devices that ask for #INT, by name.
+    uint32_t _ints = 0;
     uint32_t _clockInput;
     // The cycle the CPU is held in, RDY low.
     Signals _parked;
