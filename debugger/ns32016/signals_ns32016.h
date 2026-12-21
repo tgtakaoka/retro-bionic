@@ -30,6 +30,10 @@ struct Signals final : SignalsBase<Signals> {
     void getAddr(uint32_t gpio6);
     // Status, A16-A23, #DDIN, #HBE and U/#S, all valid through the cycle.
     void getControl();
+    // The same from port reads taken in T1, with ASEL low and then high:
+    // A16-A23 float from Tmmu on with address translation.
+    void getControl(
+            uint32_t gpio6, uint32_t gpio7, uint32_t high7, uint32_t gpio9);
     void getData();
     void outData() const;
     void print() const;

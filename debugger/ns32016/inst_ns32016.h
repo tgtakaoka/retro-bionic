@@ -28,6 +28,7 @@ struct InstNs32016 {
     }
 
     static constexpr uint16_t PSR_T = 0x0002;
+    static constexpr uint16_t PSR_U = 0x0100;
     static constexpr uint16_t PSR_S = 0x0200;
     static constexpr uint16_t PSR_P = 0x0400;
     // What a trap clears: P, S, U and T.

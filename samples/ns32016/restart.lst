@@ -1,0 +1,1132 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                    ;;; Page faults under every kind of instruction. Needs the MMU: I MMU,
+          0 :                    ;;; then R. Each body runs once with its pages there and then with none: the
+          0 :                    ;;; abort handler brings in a page at a time and returns to the instruction.
+          0 :                    ;;; Registers, flags and memory must come out the same. The code lies across
+          0 :                    ;;; a page boundary, split at each of its first |splits| bytes. First in user
+          0 :                    ;;; mode, then in supervisor mode on SP1.
+          0 :                            include "ns32016.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; NS32016
+(1)       0 :                            cpu     ns32032
+(1)       0 :
+(1)       0 :                    ;;; Processor Status Register
+(1)       0 : =1                 PSR_C:  equ     0x0001          ; Carry
+(1)       0 : =2                 PSR_T:  equ     0x0002          ; Trace
+(1)       0 : =4                 PSR_L:  equ     0x0004          ; Lower
+(1)       0 : =20                PSR_F:  equ     0x0020          ; general condition Flag
+(1)       0 : =40                PSR_Z:  equ     0x0040          ; Zero
+(1)       0 : =80                PSR_N:  equ     0x0080          ; Negative
+(1)       0 : =100               PSR_U:  equ     0x0100          ; User mode
+(1)       0 : =200               PSR_S:  equ     0x0200          ; Stack select: SP1
+(1)       0 : =400               PSR_P:  equ     0x0400          ; trace Pending
+(1)       0 : =800               PSR_I:  equ     0x0800          ; Interrupt enable
+(1)       0 :
+(1)       0 :                    ;;; Dispatch table vectors: INTBASE+4*vector holds a procedure
+(1)       0 :                    ;;; descriptor, the module descriptor's address in the low word and the
+(1)       0 :                    ;;; offset from the module's program base in the high word.
+(1)       0 : =0                 VEC_NVI:        equ     0       ; non-vectored INT
+(1)       0 : =1                 VEC_NMI:        equ     1
+(1)       0 : =2                 VEC_ABT:        equ     2
+(1)       0 : =3                 VEC_SLAVE:      equ     3       ; FPU exception
+(1)       0 : =4                 VEC_ILL:        equ     4       ; illegal operation
+(1)       0 : =5                 VEC_SVC:        equ     5
+(1)       0 : =6                 VEC_DVZ:        equ     6       ; divide by zero
+(1)       0 : =7                 VEC_FLG:        equ     7
+(1)       0 : =8                 VEC_BPT:        equ     8       ; the debugger's: halt to system
+(1)       0 : =9                 VEC_TRC:        equ     9       ; the debugger's: step
+(1)       0 : =A                 VEC_UND:        equ     10      ; undefined, an FPU instruction without CFG.F
+(1)       0 :
+(1)       0 :                    ;;; The board's MC6850 ACIA: control/status at the even byte, data at the
+(1)       0 :                    ;;; odd one.
+(1)       0 : =FFFC00            ACIA:   equ     0xFFFC00
+          0 :                            include "../mc6800/mc6850.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; MC6850
+(1)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(1)       0 :
+(1)       0 :                    ;;; Control register (write)
+(1)       0 : =FFFC00            ACIA_control:   equ     ACIA+0
+(1)       0 :                            ;; Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm:         equ     %11    ; Group mask
+(1)       0 : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(1)       0 : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(1)       0 : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(1)       0 : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(1)       0 :                            ;; Word Select Bits
+(1)       0 : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(1)       0 : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            ;; Transmit Control Bits
+(1)       0 : =60                TCB_gm:         equ     %01100000 ; Group mask
+(1)       0 : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                                                      ; Transmit Break Level
+(1)       0 : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(1)       0 :
+(1)       0 :                    ;;; Status register (read)
+(1)       0 : =FFFC00            ACIA_status:    equ     ACIA+0
+(1)       0 : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(1)       0 : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(1)       0 : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(1)       0 : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(1)       0 : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(1)       0 : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(1)       0 :
+(1)       0 :                    ;;; Data register
+(1)       0 : =FFFC01            ACIA_data:      equ     ACIA+1          ; Data register
+          0 :
+          0 : =FFFC40            MMU:    equ     0xFFFC40        ; NS32532 page tables
+          0 : =FFFC40            PTB0:   equ     MMU+0
+          0 : =FFFC44            PTB1:   equ     MMU+4
+          0 : =FFFC48            IVAR0:  equ     MMU+8
+          0 : =FFFC50            TEAR:   equ     MMU+16
+          0 : =FFFC54            MCR:    equ     MMU+20
+          0 : =FFFC58            MSR:    equ     MMU+24
+          0 :
+          0 : =1                 PG_V:   equ     0x001
+          0 : =3                 PG_KW:  equ     0x003           ; valid, supervisor read and write
+          0 : =7                 PG_UW:  equ     0x007           ; valid, user read and write
+          0 :
+          0 : =4000              stack:  equ     0x4000          ; SP0
+          0 : =8000              pd:     equ     0x8000          ; page directory, 4 MB an entry
+          0 : =9000              pt0:    equ     0x9000
+          0 : =A000              pt1:    equ     0xA000
+          0 : =B000              pt2:    equ     0xB000
+          0 : =C000              pt3:    equ     0xC000
+          0 :
+          0 :                    ;;; The second page of each pair; the body's memory is |reach| bytes on
+          0 :                    ;;; either side of it. The frames are neither in order nor adjacent.
+          0 : =5A4000            SRC:    equ     0x5A4000
+          0 : =A5D000            DST:    equ     0xA5D000
+          0 : =6F8000            STK:    equ     0x6F8000
+          0 : =936000            COD:    equ     0x936000
+          0 : =40                reach:  equ     64
+          0 : =23000             SRC0F:  equ     0x23000
+          0 : =20000             SRC1F:  equ     0x20000
+          0 : =26000             DST0F:  equ     0x26000
+          0 : =29000             DST1F:  equ     0x29000
+          0 : =2F000             STK0F:  equ     0x2F000
+          0 : =2C000             STK1F:  equ     0x2C000
+          0 : =32000             COD0F:  equ     0x32000
+          0 : =35000             COD1F:  equ     0x35000
+          0 :
+          0 : =10                splits: equ     16
+          0 : =C                 results:        equ     12      ; R0-R7, FP, SP1, where it ended, PSR
+          0 : =28                max_faults:     equ     40
+          0 :
+          0 :                            org     0
+          0 : EA 81 00                   br      init
+          3 :
+         10 :                            org     0x10
+         10 : 00 00 00 00        module: .double 0               ; static base
+         14 : 00 00 00 00                .double 0               ; link base
+         18 : 00 00 00 00                .double 0               ; program base
+         1C : 00 00 00 00                .double 0
+         20 :
+         20 :                            org     0x20
+         20 :                    dispatch:
+         20 : 10 00 61 04                .word   module, isr_other ; NVI
+         24 : 10 00 61 04                .word   module, isr_other ; NMI
+         28 : 10 00 E6 03                .word   module, isr_abt   ; ABT
+         2C : 10 00 61 04                .word   module, isr_other ; SLAVE
+         30 : 10 00 61 04                .word   module, isr_other ; ILL
+         34 : 10 00 6F 03                .word   module, isr_svc   ; SVC
+         38 : 10 00 61 04                .word   module, isr_other ; DVZ
+         3C : 10 00 61 04                .word   module, isr_other ; FLG
+         40 : 10 00 AF 01                .word   module, halt_to_system ; BPT
+         44 : 10 00 61 04                .word   module, isr_other ; TRC
+         48 : 10 00 61 04                .word   module, isr_other ; UND
+         4C :
+         80 :                            org     0x80
+         80 :                    module_u:
+         80 : E0 CF A5 00                .double DST-32          ; the body's SB
+         84 : 00 00 00 00                .double 0
+         88 : 00 00 00 00                .double 0
+         8C : 00 00 00 00                .double 0
+         90 :
+        100 :                            org     0x100
+        100 :                    init:
+        100 : EF A4 00 00 40 00          lprd    sp, stack
+        106 : 6F A7 00 00 00 20          lprd    intbase, dispatch
+        10C : ED A7 00 10                lprw    mod, module
+        110 : 0E 0B 00                   setcfg  []
+        113 : 54 A5 03 BC 00             movb    CDS_RESET_gc, @ACIA_control ; Master reset
+        118 : 54 A5 14 BC 00             movb    WSB_8N1_gc, @ACIA_control   ; 8 bits + No Parity + 1 Stop Bits
+        11D :
+        11D : 57 A5 00 00 00 00          movd    0, @MCR
+        123 : BC 54
+        125 : 02 84 86                   bsr     make_tables
+        128 : 57 A5 00 00 80 00          movd    pd, @PTB0
+        12E : BC 40
+        130 : 57 A5 00 00 80 00          movd    pd, @PTB1
+        136 : BC 44
+        138 : 57 A5 00 00 00 03          movd    3, @MCR         ; translate user and supervisor
+        13E : BC 54
+        140 : 67 A8 8B CE                addr    @text_start, r1
+        144 : 02 85 40                   bsr     puts
+        147 :
+        147 : 5F A8 C0 00 50 30          movqd   0, @bad
+        14D : 5F A8 C0 00 50 34          movqd   0, @all_faults
+        153 : 5F A8 C0 00 50 38          movqd   0, @sb_user
+        159 : 55 A5 03 00 C0 00          movw    PSR_U|PSR_S, @mode
+        15F : 50 2C
+        161 : 67 A8 8B F3                addr    @text_user, r1
+        165 : 02 85 1F                   bsr     puts
+        168 : 02 80 50                   bsr     run_tests
+        16B : 55 A5 02 00 C0 00          movw    PSR_S, @mode
+        171 : 50 2C
+        173 : 67 A8 8B FF                addr    @text_super, r1
+        177 : 02 85 0D                   bsr     puts
+        17A : 02 3E                      bsr     run_tests
+        17C :
+        17C : 67 A8 8C 2A                addr    @text_faults, r1
+        180 : 02 85 04                   bsr     puts
+        183 : 57 A8 C0 00 50 34          movd    @all_faults, r1
+        189 : 02 84 C9                   bsr     print_dec
+        18C : 67 A8 8C 32                addr    @text_sb, r1
+        190 : 02 84 F4                   bsr     puts
+        193 : 57 A8 C0 00 50 38          movd    @sb_user, r1
+        199 : 02 84 B9                   bsr     print_dec
+        19C : 67 A8 8C 3F                addr    @text_bad, r1
+        1A0 : 02 84 E4                   bsr     puts
+        1A3 : 57 A8 C0 00 50 30          movd    @bad, r1
+        1A9 : 02 84 A9                   bsr     print_dec
+        1AC : 02 84 E7                   bsr     newline
+        1AF :                    halt_to_system:
+        1AF : 57 A5 00 00 00 00          movd    0, @MCR
+        1B5 : BC 54
+        1B7 : F2                         bpt
+        1B8 :
+        1B8 :                    ;;; Every test of the table
+        1B8 :                    run_tests:
+        1B8 : 67 AD 87 F0 C0 00          addr    @tests, @test
+        1BE : 50 00
+        1C0 : 67 AD 8A 74 C0 00          addr    @pages, @map_at
+        1C6 : 50 3C
+        1C8 :                    run_test:
+        1C8 : 97 A9 C0 00 50 00          movd    @test, r6
+        1CE : 57 75 00 C0 00 50          movd    0(r6), @body
+        1D4 : 04
+        1D5 : 1F A8 C0 00 50 04          cmpqd   0, @body
+        1DB : 0A 80 C8                   beq     run_tests_done
+        1DE : 57 75 04 C0 00 50          movd    4(r6), @body_end
+        1E4 : 08
+        1E5 : 5F A8 C0 00 50 0C          movqd   0, @faults
+        1EB : 5F A8 C0 00 50 10          movqd   0, @wrong
+        1F1 :
+        1F1 : DF A8 C0 00 50 1C          movqd   1, @present     ; the run to compare with
+        1F7 : 5F A8 C0 00 50 20          movqd   0, @split
+        1FD : 02 80 A8                   bsr     run_body
+        200 : 02 82 DA                   bsr     save_result
+        203 :
+        203 : 5F A8 C0 00 50 1C          movqd   0, @present
+        209 : DF A8 C0 00 50 20          movqd   1, @split
+        20F :                    run_split:
+        20F : 02 80 96                   bsr     run_body
+        212 : 02 82 FD                   bsr     compare_result
+        215 : 8F A8 C0 00 50 20          addqd   1, @split
+        21B : 07 AD C0 00 50 20          cmpd    @split, splits
+        221 : 00 00 00 10
+        225 : 7A 6A                      ble     run_split
+        227 :
+        227 : 57 A8 C0 00 50 00          movd    @test, r1
+        22D : 57 48 0C                   movd    12(r1), r1
+        230 : 02 84 54                   bsr     puts
+        233 : 67 A8 8C 11                addr    @text_space, r1
+        237 : 02 84 4D                   bsr     puts
+        23A : 57 A8 C0 00 50 0C          movd    @faults, r1
+        240 : 02 84 12                   bsr     print_dec
+        243 : 43 AD C0 00 50 0C          addd    @faults, @all_faults
+        249 : C0 00 50 34
+        24D : 1F A8 C0 00 50 0C          cmpqd   0, @faults
+        253 : 0A 0A                      beq     run_test_bad    ; no page was ever missing
+        255 : 1F A8 C0 00 50 10          cmpqd   0, @wrong
+        25B : 0A 38                      beq     run_test_ok
+        25D :                    run_test_bad:
+        25D : 8F A8 C0 00 50 30          addqd   1, @bad
+        263 : 67 A8 8C 13                addr    @text_wrong, r1
+        267 : 02 84 1D                   bsr     puts
+        26A : 57 A8 C0 00 50 10          movd    @wrong, r1
+        270 : 02 83 E2                   bsr     print_dec
+        273 : 67 A8 8C 1B                addr    @text_at, r1
+        277 : 02 84 0D                   bsr     puts
+        27A : 57 A8 C0 00 50 14          movd    @wrong_split, r1
+        280 : 02 83 D2                   bsr     print_dec
+        283 : 67 A8 8C 23                addr    @text_what, r1
+        287 : 02 83 FD                   bsr     puts
+        28A : 57 A8 C0 00 50 18          movd    @wrong_what, r1
+        290 : 02 83 C2                   bsr     print_dec
+        293 :                    run_test_ok:
+        293 : 02 84 00                   bsr     newline
+        296 : 43 A5 00 00 00 10          addd    16, @test
+        29C : C0 00 50 00
+        2A0 : EA BF 28                   br      run_test
+        2A3 :                    run_tests_done:
+        2A3 : 12 00                      ret     0
+        2A5 :
+        2A5 :                    ;;; Run @body at COD-@split, or COD+32 if @split is 0, in @mode with the
+        2A5 :                    ;;; pages valid or not; the outcome in |result|
+        2A5 :                    run_body:
+        2A5 : 02 81 FD                   bsr     fill_memory
+        2A8 :                    ;;; copy the body into its frames a byte at a time
+        2A8 : 57 A8 C0 00 50 04          movd    @body, r1
+        2AE : 97 A0 00 93 60 20          movd    COD+32, r2
+        2B4 : 1F A8 C0 00 50 20          cmpqd   0, @split
+        2BA : 0A 0E                      beq     run_body_place
+        2BC : 97 A0 00 93 60 00          movd    COD, r2
+        2C2 : A3 A8 C0 00 50 20          subd    @split, r2
+        2C8 :                    run_body_place:
+        2C8 : 57 15 C0 00 50 24          movd    r2, @start
+        2CE :                    run_body_copy:
+        2CE : D7 10                      movd    r2, r3          ; its frame: by hand, the page may be absent
+        2D0 : EB A0 00 00 0F FF          andd    0xFFF, r3
+        2D6 : 07 15 00 93 60 00          cmpd    r2, COD
+        2DC : DA 0A                      bge     run_body_high
+        2DE : C3 A0 00 03 20 00          addd    COD0F, r3
+        2E4 : EA 08                      br      run_body_byte
+        2E6 :                    run_body_high:
+        2E6 : C3 A0 00 03 50 00          addd    COD1F, r3
+        2EC :                    run_body_byte:
+        2EC : D4 4A 00 00                movb    0(r1), 0(r3)
+        2F0 : 8F 08                      addqd   1, r1
+        2F2 : 8F 10                      addqd   1, r2
+        2F4 : 47 0D C0 00 50 08          cmpd    r1, @body_end
+        2FA : CA 54                      blt     run_body_copy
+        2FC :
+        2FC : 17 A0 00 00 00 07          movd    PG_UW, r0
+        302 : 1F A8 C0 00 50 1C          cmpqd   0, @present
+        308 : 1A 08                      bne     run_body_map
+        30A : 17 A0 00 00 00 06          movd    PG_UW-PG_V, r0
+        310 :                    run_body_map:
+        310 : 02 82 61                   bsr     map_pages
+        313 : 5F A8 C0 00 50 28          movqd   0, @count
+        319 :
+        319 : 7D A3 02 00                bispsrw PSR_S
+        31D : EF A4 00 6F 80 08          lprd    sp, STK+8
+        323 : 7D A1 02 00                bicpsrw PSR_S
+        327 : D5 AD C0 00 50 2C          movw    @mode, tos      ; the frame RETT takes
+        32D : D5 A5 00 80                movw    module_u, tos
+        331 : D7 AD C0 00 50 24          movd    @start, tos
+        337 : 6F A4 00 5A 3F F0          lprd    fp, SRC-16
+        33D : 17 A0 00 00 00 05          movd    5, r0
+        343 : 57 A0 00 5A 3F FA          movd    SRC-6, r1
+        349 : 97 A0 00 A5 CF FA          movd    DST-6, r2
+        34F : D7 A0 12 34 56 78          movd    0x12345678, r3
+        355 : 17 A1 00 00 00 03          movd    3, r4
+        35B : 57 A1 00 5A 3F FC          movd    SRC-4, r5
+        361 : 97 A1 00 A5 CF FC          movd    DST-4, r6
+        367 : D7 A1 89 AB CD EF          movd    0x89ABCDEF, r7
+        36D : 42 00                      rett    0
+        36F :
+        36F :                    ;;; The body is done: its registers, flags and the rest
+        36F :                    isr_svc:
+        36F : 57 05 C0 00 50 40          movd    r0, @result+0
+        375 : 57 0D C0 00 50 44          movd    r1, @result+4
+        37B : 57 15 C0 00 50 48          movd    r2, @result+8
+        381 : 57 1D C0 00 50 4C          movd    r3, @result+12
+        387 : 57 25 C0 00 50 50          movd    r4, @result+16
+        38D : 57 2D C0 00 50 54          movd    r5, @result+20
+        393 : 57 35 C0 00 50 58          movd    r6, @result+24
+        399 : 57 3D C0 00 50 5C          movd    r7, @result+28
+        39F : 2F AC C0 00 50 60          sprd    fp, @result+32
+        3A5 : 7D A3 02 00                bispsrw PSR_S
+        3A9 : AF 04                      sprd    sp, r0
+        3AB : 7D A1 02 00                bicpsrw PSR_S
+        3AF : 57 05 C0 00 50 64          movd    r0, @result+36
+        3B5 : 17 C8 00                   movd    0(sp), r0
+        3B8 : 23 A8 C0 00 50 24          subd    @start, r0      ; where it ended
+        3BE : 57 05 C0 00 50 68          movd    r0, @result+40
+        3C4 : CE 19 C8 06                movzwd  6(sp), r0       ; PSR
+        3C8 : 57 05 C0 00 50 6C          movd    r0, @result+44
+        3CE : 7C A5 F8                   adjspb  -8              ; drop the frame
+        3D1 : 43 AD C0 00 50 28          addd    @count, @faults
+        3D7 : C0 00 50 0C
+        3DB : 17 A0 00 00 00 07          movd    PG_UW, r0       ; all pages back, to look at them
+        3E1 : 02 81 90                   bsr     map_pages
+        3E4 : 12 00                      ret     0
+        3E6 :
+        3E6 :                    ;;; Translation fault or protection violation: bring the page in, and on
+        3E6 :                    isr_abt:
+        3E6 : 62 07                      save    [r0,r1,r2]
+        3E8 : 8F A8 C0 00 50 28          addqd   1, @count
+        3EE : 07 AD C0 00 50 28          cmpd    @count, max_faults
+        3F4 : 00 00 00 28
+        3F8 : 6A 80 63                   bgt     abt_fatal
+        3FB : 17 A8 BC 50                movd    @TEAR, r0
+        3FF : 57 00                      movd    r0, r1
+        401 : 4E 57 A0 F4                lshd    -12, r1
+        405 : 1F 08                      cmpqd   0, r1
+        407 : 0A 2F                      beq     abt_low
+        409 : A7 A8 8A 74                addr    @pages, r2
+        40D :                    abt_find:
+        40D : 1F 50 00                   cmpqd   0, 0(r2)
+        410 : 0A 80 4B                   beq     abt_fatal
+        413 : 87 0A 00                   cmpd    r1, 0(r2)
+        416 : 0A 0A                      beq     abt_found
+        418 : 83 A0 00 00 00 0C          addd    12, r2
+        41E : EA 6F                      br      abt_find
+        420 :                    abt_found:
+        420 : 57 50 04                   movd    4(r2), r1       ; its entry
+        423 : 74 A2 00 00                tbitb   0, 0(r1)
+        427 : 8A 34                      bfs     abt_fatal       ; was there
+        429 : 4E 58 A2 00 00             sbitb   0, 0(r1)
+        42E : 57 05 BC 48                movd    r0, @IVAR0
+        432 : 72 E0                      restore [r0,r1,r2]
+        434 : 42 00                      rett    0
+        436 :                    ;;; Page 0: RETT's read of the module descriptor, if as the user
+        436 :                    abt_low:
+        436 : 74 A5 03 BC 58             tbitb   3, @MSR
+        43B : 9A 20                      bfc     abt_fatal
+        43D : 8F A8 C0 00 50 38          addqd   1, @sb_user
+        443 : 8F AF C0 00 50 28          addqd   -1, @count
+        449 : 57 A5 00 00 00 07          movd    PG_UW, @pt0
+        44F : C0 00 90 00
+        453 : 57 05 BC 48                movd    r0, @IVAR0
+        457 : 72 E0                      restore [r0,r1,r2]
+        459 : 42 00                      rett    0
+        45B :
+        45B :                    abt_fatal:
+        45B : 67 A8 8C 4B                addr    @text_abt, r1
+        45F : EA 08                      br      fatal
+        461 :                    isr_other:
+        461 : 62 07                      save    [r0,r1,r2]
+        463 : 67 A8 8C 56                addr    @text_trap, r1
+        467 :                    ;;; A trap nobody can go on from. SP0 holds r0-r2 and the frame.
+        467 :                    fatal:
+        467 : 02 82 1D                   bsr     puts
+        46A : 57 C8 0C                   movd    12(sp), r1
+        46D : 02 81 AC                   bsr     print_hex
+        470 : 67 A8 8C 60                addr    @text_start_at, r1
+        474 : 02 82 10                   bsr     puts
+        477 : 57 A8 C0 00 50 24          movd    @start, r1
+        47D : 02 81 9C                   bsr     print_hex
+        480 : 67 A8 8C 6A                addr    @text_tear, r1
+        484 : 02 82 00                   bsr     puts
+        487 : 57 A8 BC 50                movd    @TEAR, r1
+        48B : 02 81 8E                   bsr     print_hex
+        48E : 67 A8 8C 71                addr    @text_msr, r1
+        492 : 02 81 F2                   bsr     puts
+        495 : 57 A8 BC 58                movd    @MSR, r1
+        499 : 02 81 80                   bsr     print_hex
+        49C : 02 81 F7                   bsr     newline
+        49F : EA BD 10                   br      halt_to_system
+        4A2 :
+        4A2 :                    ;;; The memory around each boundary back to its pattern
+        4A2 :                    ;;; @clobber R0 R1 R2 R3
+        4A2 :                    fill_memory:
+        4A2 : D7 A0 01 23 45 67          movd    0x01234567, r3
+        4A8 : A7 A8 8A D8                addr    @regions, r2
+        4AC :                    fill_region:
+        4AC : 57 50 00                   movd    0(r2), r1
+        4AF : 1F 08                      cmpqd   0, r1
+        4B1 : 0A 1D                      beq     fill_pointer
+        4B3 : 17 A0 00 00 00 10          movd    reach/4, r0
+        4B9 :                    fill_double:
+        4B9 : 57 1A 00                   movd    r3, 0(r1)
+        4BC : C3 A0 1F 3D 5B 79          addd    0x1F3D5B79, r3
+        4C2 : 0F 0A                      addqd   4, r1
+        4C4 : 8F 07                      addqd   -1, r0
+        4C6 : 1F 00                      cmpqd   0, r0
+        4C8 : 1A 71                      bne     fill_double
+        4CA : 0F 12                      addqd   4, r2
+        4CC : EA 60                      br      fill_region
+        4CE :                    fill_pointer:
+        4CE : 57 A5 00 A5 D0 04          movd    DST+4, @SRC1F+32 ; a pointer, for memory relative
+        4D4 : C0 02 00 20
+        4D8 : 12 00                      ret     0
+        4DA :
+        4DA :                    ;;; The reference: registers and memory
+        4DA :                    ;;; @clobber R0 R1 R2 R3
+        4DA :                    save_result:
+        4DA : 67 A8 C0 00 50 40          addr    @result, r1
+        4E0 : A7 A8 C0 00 50 80          addr    @expect, r2
+        4E6 : 17 A0 00 00 00 0C          movd    results, r0
+        4EC : 0E 03 00                   movsd   []
+        4EF : A7 A8 C0 00 51 00          addr    @expect_memory, r2
+        4F5 : E7 A8 8A D8                addr    @regions, r3
+        4F9 :                    save_region:
+        4F9 : 57 58 00                   movd    0(r3), r1
+        4FC : 1F 08                      cmpqd   0, r1
+        4FE : 0A 0F                      beq     save_done
+        500 : 17 A0 00 00 00 10          movd    reach/4, r0
+        506 : 0E 03 00                   movsd   []
+        509 : 0F 1A                      addqd   4, r3
+        50B : EA 6E                      br      save_region
+        50D :                    save_done:
+        50D : 12 00                      ret     0
+        50F :
+        50F :                    ;;; @clobber R0 R1 R2 R3 R4
+        50F :                    compare_result:
+        50F : DF 20                      movqd   1, r4           ; what differs: 1 to 12 a register
+        511 : 67 A8 C0 00 50 40          addr    @result, r1
+        517 : A7 A8 C0 00 50 80          addr    @expect, r2
+        51D :                    compare_register:
+        51D : 87 4A 00 00                cmpd    0(r1), 0(r2)
+        521 : 1A 38                      bne     compare_wrong
+        523 : 0F 0A                      addqd   4, r1
+        525 : 0F 12                      addqd   4, r2
+        527 : 8F 20                      addqd   1, r4
+        529 : 07 25 00 00 00 0C          cmpd    r4, results
+        52F : 7A 6E                      ble     compare_register
+        531 : 17 A1 00 00 00 64          movd    100, r4         ; 100 on: a region
+        537 : A7 A8 C0 00 51 00          addr    @expect_memory, r2
+        53D : E7 A8 8A D8                addr    @regions, r3
+        541 :                    compare_region:
+        541 : 57 58 00                   movd    0(r3), r1
+        544 : 1F 08                      cmpqd   0, r1
+        546 : 0A 29                      beq     compare_done
+        548 : 17 A0 00 00 00 10          movd    reach/4, r0
+        54E : 0E 07 00                   cmpsd   []
+        551 : 1A 08                      bne     compare_wrong
+        553 : 0F 1A                      addqd   4, r3
+        555 : 8F 20                      addqd   1, r4
+        557 : EA 6A                      br      compare_region
+        559 :                    compare_wrong:
+        559 : 8F A8 C0 00 50 10          addqd   1, @wrong
+        55F : 57 AD C0 00 50 20          movd    @split, @wrong_split
+        565 : C0 00 50 14
+        569 : 57 25 C0 00 50 18          movd    r4, @wrong_what
+        56F :                    compare_done:
+        56F : 12 00                      ret     0
+        571 :
+        571 :                    ;;; The eight pages' entries: their frames and |flags|
+        571 :                    ;;; @param R0 flags
+        571 :                    ;;; @clobber R1 R2 R3
+        571 :                    map_pages:
+        571 : A7 A8 8A 74                addr    @pages, r2
+        575 :                    map_page:
+        575 : 57 50 00                   movd    0(r2), r1
+        578 : 1F 08                      cmpqd   0, r1
+        57A : 0A 27                      beq     map_done
+        57C : 4E 47 A0 0C                ashd    12, r1
+        580 : D7 50 08                   movd    8(r2), r3
+        583 : DB 00                      ord     r0, r3
+        585 : 97 50 04                   movd    4(r2), r2
+        588 : 97 1A 00                   movd    r3, 0(r2)
+        58B : 57 0D BC 48                movd    r1, @IVAR0
+        58F : 43 A5 00 00 00 0C          addd    12, @map_at
+        595 : C0 00 50 3C
+        599 : 97 A8 C0 00 50 3C          movd    @map_at, r2
+        59F : EA 56                      br      map_page
+        5A1 :                    map_done:
+        5A1 : 67 AD 8A 74 C0 00          addr    @pages, @map_at
+        5A7 : 50 3C
+        5A9 : 12 00                      ret     0
+        5AB :
+        5AB :                    ;;; The first 256 KB and the devices' page map to themselves for the
+        5AB :                    ;;; supervisor; the rest is not there
+        5AB :                    make_tables:
+        5AB : 57 A0 00 00 80 00          movd    pd, r1
+        5B1 : 17 A0 00 00 14 00          movd    0x5000/4, r0
+        5B7 :                    make_clear:
+        5B7 : 5F 48 00                   movqd   0, 0(r1)
+        5BA : 0F 0A                      addqd   4, r1
+        5BC : 8F 07                      addqd   -1, r0
+        5BE : 1F 00                      cmpqd   0, r0
+        5C0 : 1A 77                      bne     make_clear
+        5C2 : 57 A5 00 00 90 07          movd    pt0|PG_UW, @pd+0
+        5C8 : C0 00 80 00
+        5CC : 57 A5 00 00 A0 07          movd    pt1|PG_UW, @pd+4
+        5D2 : C0 00 80 04
+        5D6 : 57 A5 00 00 B0 07          movd    pt2|PG_UW, @pd+8
+        5DC : C0 00 80 08
+        5E0 : 57 A5 00 00 C0 07          movd    pt3|PG_UW, @pd+12
+        5E6 : C0 00 80 0C
+        5EA : 57 A0 00 00 90 00          movd    pt0, r1
+        5F0 : 97 A0 00 00 00 03          movd    PG_KW, r2
+        5F6 : 17 A0 00 00 00 40          movd    64, r0
+        5FC :                    make_low:
+        5FC : 57 12 00                   movd    r2, 0(r1)
+        5FF : 83 A0 00 00 10 00          addd    0x1000, r2
+        605 : 0F 0A                      addqd   4, r1
+        607 : 8F 07                      addqd   -1, r0
+        609 : 1F 00                      cmpqd   0, r0
+        60B : 1A 71                      bne     make_low
+        60D : 57 A5 00 FF F0 03          movd    0xFFF000|PG_KW, @pt3+0xFFC
+        613 : C0 00 CF FC
+        617 : 12 00                      ret     0
+        619 :
+        619 :                    print_hex:
+        619 : 62 0D                      save    [r0,r2,r3]
+        61B : D7 08                      movd    r1, r3
+        61D : 97 A0 00 00 00 06          movd    6, r2
+        623 : 4E D7 A0 08                lshd    8, r3
+        627 :                    print_hex_digit:
+        627 : 17 18                      movd    r3, r0
+        629 : 4E 17 A0 E4                lshd    -28, r0
+        62D : 4E D7 A0 04                lshd    4, r3
+        631 : 03 A0 00 00 00 30          addd    '0', r0
+        637 : 07 05 00 00 00 39          cmpd    r0, '9'
+        63D : 7A 08                      ble     print_hex_put
+        63F : 03 A0 00 00 00 07          addd    'A'-'9'-1, r0
+        645 :                    print_hex_put:
+        645 : 02 80 56                   bsr     putchar
+        648 : 8F 17                      addqd   -1, r2
+        64A : 1F 10                      cmpqd   0, r2
+        64C : 1A 5B                      bne     print_hex_digit
+        64E : 72 B0                      restore [r0,r2,r3]
+        650 : 12 00                      ret     0
+        652 :
+        652 :                    ;;; Print unsigned decimal
+        652 :                    ;;; @param R1
+        652 :                    ;;; @clobber R0 R1 R2
+        652 :                    print_dec:
+        652 : 5F 10                      movqd   0, r2
+        654 :                    print_dec_digit:
+        654 : 17 08                      movd    r1, r0
+        656 : CE 73 A0 00 00 00          quod    10, r1
+        65C : 0A
+        65D : D7 0D                      movd    r1, tos
+        65F : CE 63 A0 00 00 00          muld    10, r1
+        665 : 0A
+        666 : 23 08                      subd    r1, r0
+        668 : 03 A0 00 00 00 30          addd    '0', r0
+        66E : 57 B8                      movd    tos, r1
+        670 : D7 05                      movd    r0, tos
+        672 : 8F 10                      addqd   1, r2
+        674 : 1F 08                      cmpqd   0, r1
+        676 : 1A 5E                      bne     print_dec_digit
+        678 :                    print_dec_put:
+        678 : 17 B8                      movd    tos, r0
+        67A : 02 21                      bsr     putchar
+        67C : 8F 17                      addqd   -1, r2
+        67E : 1F 10                      cmpqd   0, r2
+        680 : 1A 78                      bne     print_dec_put
+        682 : 12 00                      ret     0
+        684 :
+        684 :                    ;;; Print NUL terminated string
+        684 :                    ;;; @param R1
+        684 :                    ;;; @clobber R0 R1
+        684 :                    puts:
+        684 : 14 48 00                   movb    0(r1), r0
+        687 : 1C 00                      cmpqb   0, r0
+        689 : 0A 08                      beq     puts_exit
+        68B : 02 10                      bsr     putchar
+        68D : 8F 08                      addqd   1, r1
+        68F : EA 75                      br      puts
+        691 :                    puts_exit:
+        691 : 12 00                      ret     0
+        693 :
+        693 :                    newline:
+        693 : 14 A0 0D                   movb    0x0D, r0
+        696 : 02 05                      bsr     putchar
+        698 : 14 A0 0A                   movb    0x0A, r0
+        69B :                    ;;; Put character
+        69B :                    ;;; @param R0
+        69B :                    putchar:
+        69B : 74 A5 01 BC 00             tbitb   1, @ACIA_status ; TDRE
+        6A0 : 9A 7B                      bfc     putchar
+        6A2 : 54 05 BC 01                movb    r0, @ACIA_data
+        6A6 : 12 00                      ret     0
+        6A8 :
+        6A8 :                    ;;; The bodies. R0 5, R1 SRC-6, R2 DST-6, R3 12345678, R4 3, R5 SRC-4,
+        6A8 :                    ;;; R6 DST-4, R7 89ABCDEF, FP SRC-16, SB DST-32 and SP1 STK+8: an operand
+        6A8 :                    ;;; at 2(r5) or 2(r6) lies across the boundary. SVC ends each.
+        6A8 :                    body_read:
+        6A8 : D7 68 02                   movd    2(r5), r3
+        6AB : E2                         svc
+        6AC :                    body_read_end:
+        6AC :                    body_write:
+        6AC : 97 1B 02                   movd    r3, 2(r6)
+        6AF : E2                         svc
+        6B0 :                    body_write_end:
+        6B0 :                    body_copy:
+        6B0 : 97 6B 02 02                movd    2(r5), 2(r6)
+        6B4 : E2                         svc
+        6B5 :                    body_copy_end:
+        6B5 :                    body_add:
+        6B5 : 83 6B 02 02                addd    2(r5), 2(r6)
+        6B9 : E2                         svc
+        6BA :                    body_add_end:
+        6BA :                    body_subc:
+        6BA : B3 6B 02 02                subcd   2(r5), 2(r6)
+        6BE : E2                         svc
+        6BF :                    body_subc_end:
+        6BF :                    body_mul:
+        6BF : CE A3 6B 02 02             muld    2(r5), 2(r6)
+        6C4 : E2                         svc
+        6C5 :                    body_mul_end:
+        6C5 :                    body_quo:
+        6C5 : CE B3 6B 02 02             quod    2(r5), 2(r6)
+        6CA : E2                         svc
+        6CB :                    body_quo_end:
+        6CB :                    body_rem:
+        6CB : CE B7 6B 02 02             remd    2(r5), 2(r6)
+        6D0 : E2                         svc
+        6D1 :                    body_rem_end:
+        6D1 :                    body_mod:
+        6D1 : CE BB 6B 02 02             modd    2(r5), 2(r6)
+        6D6 : E2                         svc
+        6D7 :                    body_mod_end:
+        6D7 :                    body_mei:
+        6D7 : CE A7 6B 02 02             meid    2(r5), 2(r6)
+        6DC : E2                         svc
+        6DD :                    body_mei_end:
+        6DD :                    body_dei:
+        6DD : 5F 18                      movqd   0, r3
+        6DF : CE AF 68 02                deid    2(r5), r2
+        6E3 : E2                         svc
+        6E4 :                    body_dei_end:
+        6E4 :                    body_movm:
+        6E4 : CE 83 6B 02 02 0C          movmd   2(r5), 2(r6), 4
+        6EA : E2                         svc
+        6EB :                    body_movm_end:
+        6EB :                    body_cmpm:
+        6EB : CE 87 6B 02 02 0C          cmpmd   2(r5), 2(r6), 4
+        6F1 : E2                         svc
+        6F2 :                    body_cmpm_end:
+        6F2 :                    body_movs:
+        6F2 : 0E 03 00                   movsd   []
+        6F5 : E2                         svc
+        6F6 :                    body_movs_end:
+        6F6 :                    body_movsb:
+        6F6 : 17 A0 00 00 00 0D          movd    13, r0
+        6FC : 0E 00 00                   movsb   []
+        6FF : E2                         svc
+        700 :                    body_movsb_end:
+        700 :                    body_movs_back:
+        700 : 57 A0 00 5A 40 0A          movd    SRC+10, r1
+        706 : 97 A0 00 A5 D0 0A          movd    DST+10, r2
+        70C : 0E 03 01                   movsd   [b]
+        70F : E2                         svc
+        710 :                    body_movs_back_end:
+        710 :                    body_cmps:
+        710 : 0E 04 00                   cmpsb   []
+        713 : E2                         svc
+        714 :                    body_cmps_end:
+        714 :                    body_skps:
+        714 : 0E 0D 00                   skpsw   []
+        717 : E2                         svc
+        718 :                    body_skps_end:
+        718 :                    body_save:
+        718 : 62 FF                      save    [r0,r1,r2,r3,r4,r5,r6,r7]
+        71A : 5F 18                      movqd   0, r3
+        71C : 5F 38                      movqd   0, r7
+        71E : 72 FF                      restore [r0,r1,r2,r3,r4,r5,r6,r7]
+        720 : E2                         svc
+        721 :                    body_save_end:
+        721 :                    body_enter:
+        721 : 82 88 10                   enter   [r3,r7], 16
+        724 : 17 1E 78                   movd    r3, -8(fp)
+        727 : 5F 38                      movqd   0, r7
+        729 : 92 11                      exit    [r3,r7]
+        72B : E2                         svc
+        72C :                    body_enter_end:
+        72C :                    body_bsr:
+        72C : 02 06                      bsr     body_bsr_1f
+        72E : 5F C8 7C                   movqd   0, -4(sp)
+        731 : E2                         svc
+        732 :                    body_bsr_1f:
+        732 : 97 1B 02                   movd    r3, 2(r6)
+        735 : 12 00                      ret     0
+        737 :                    body_bsr_end:
+        737 :                    body_push:
+        737 : D7 6D 02                   movd    2(r5), tos
+        73A : D7 6D 02                   movd    2(r5), tos
+        73D : D7 6D 02                   movd    2(r5), tos
+        740 : D7 1D                      movd    r3, tos
+        742 : E2                         svc
+        743 :                    body_push_end:
+        743 :                    body_pop:
+        743 : 97 BB 02                   movd    tos, 2(r6)
+        746 : D7 B9                      movd    tos, r7
+        748 : E2                         svc
+        749 :                    body_pop_end:
+        749 :                    body_tos_rmw:
+        749 : D7 1D                      movd    r3, tos
+        74B : D7 1D                      movd    r3, tos
+        74D : D7 1D                      movd    r3, tos
+        74F : 43 6E 02 00                addd    2(r5), 0(sp)
+        753 : 83 BB 02                   addd    tos, 2(r6)
+        756 : 4E E3 BD                   negd    tos, tos
+        759 : E2                         svc
+        75A :                    body_tos_rmw_end:
+        75A :                    body_mem_rel:
+        75A : D7 80 30 00                movd    0(48(fp)), r3
+        75E : 03 1C 30 7E                addd    r3, -2(48(fp))
+        762 : E2                         svc
+        763 :                    body_mem_rel_end:
+        763 :                    body_sb_rel:
+        763 : D7 D0 1E                   movd    30(sb), r3
+        766 : 8F D0 1E                   addqd   1, 30(sb)
+        769 : E2                         svc
+        76A :                    body_sb_rel_end:
+        76A :                    body_index:
+        76A : D7 F0 6C 76                movd    -10(r5)[r4:d], r3
+        76E : 83 1F 74 76                addd    r3, -10(r6)[r4:d]
+        772 : E2                         svc
+        773 :                    body_index_end:
+        773 :                    body_sbit:
+        773 : 4E 9B 23 03                sbitd   r4, 3(r6)
+        777 : 4E B8 23 04                ibitb   r4, 4(r6)
+        77B : 4E 89 23 03                cbitw   r4, 3(r6)
+        77F : E2                         svc
+        780 :                    body_sbit_end:
+        780 :                    body_ext:
+        780 : 2E E3 68 03 17             extd    r4, 3(r5), r3, 23
+        785 : E2                         svc
+        786 :                    body_ext_end:
+        786 :                    body_ins:
+        786 : AE A3 1B 02 17             insd    r4, r3, 2(r6), 23
+        78B : E2                         svc
+        78C :                    body_ins_end:
+        78C :                    body_exts:
+        78C : CE CF 68 03 B3             extsd   3(r5), r3, 5, 20
+        791 : CE 8B 1B 03 B3             inssd   r3, 3(r6), 5, 20
+        796 : E2                         svc
+        797 :                    body_exts_end:
+        797 :                    body_extend:
+        797 : CE D9 68 03                movzwd  3(r5), r3
+        79B : CE 9D 6B 03 02             movxwd  3(r5), 2(r6)
+        7A0 : E2                         svc
+        7A1 :                    body_extend_end:
+        7A1 :                    body_shift:
+        7A1 : 4E 87 A3 03 02             ashd    3, 2(r6)
+        7A6 : 4E 97 A3 FB 02             lshd    -5, 2(r6)
+        7AB : 4E 83 A3 07 02             rotd    7, 2(r6)
+        7B0 : E2                         svc
+        7B1 :                    body_shift_end:
+        7B1 :                    body_unary:
+        7B1 : 4E A3 6B 02 02             negd    2(r5), 2(r6)
+        7B6 : 4E B7 73 02 02             comd    2(r6), 2(r6)
+        7BB : 4E B3 73 02 02             absd    2(r6), 2(r6)
+        7C0 : E2                         svc
+        7C1 :                    body_unary_end:
+        7C1 :                    body_scond:
+        7C1 : 87 6B 02 02                cmpd    2(r5), 2(r6)
+        7C5 : 3F 73 02                   sgtd    2(r6)
+        7C8 : E2                         svc
+        7C9 :                    body_scond_end:
+        7C9 :                    body_acb:
+        7C9 : CF 77 02 04                acbd    -1, 2(r6), body_acb_2f
+        7CD :                    body_acb_2f:
+        7CD : E2                         svc
+        7CE :                    body_acb_end:
+        7CE :                    body_check:
+        7CE : EE 83 6B 00 02             checkd  r0, 0(r5), 2(r6)
+        7D3 : E2                         svc
+        7D4 :                    body_check_end:
+        7D4 :                    body_lpr:
+        7D4 : 2F 74 02                   sprd    fp, 2(r6)
+        7D7 : 6F 6C 02                   lprd    fp, 2(r5)
+        7DA : E2                         svc
+        7DB :                    body_lpr_end:
+        7DB :                    body_byte_swap:
+        7DB : D7 71 02                   movd    2(r6), r7
+        7DE : 97 6B 02 02                movd    2(r5), 2(r6)
+        7E2 : 57 3B 02                   movd    r7, 2(r5)
+        7E5 : E2                         svc
+        7E6 :                    body_byte_swap_end:
+        7E6 :                    body_overlap:
+        7E6 : 57 6B 02 00                movd    2(r5), 0(r5)
+        7EA : 43 6B 00 02                addd    0(r5), 2(r5)
+        7EE : E2                         svc
+        7EF :                    body_overlap_end:
+        7EF :
+        7F0 :                            .align  4
+        7F0 :                    tests:
+        7F0 : A8 06 00 00 AC 06          .double body_read, body_read_end, 0, name_body_read
+        7F6 : 00 00 00 00 00 00
+        7FC : F4 0A 00 00
+        800 : AC 06 00 00 B0 06          .double body_write, body_write_end, 0, name_body_write
+        806 : 00 00 00 00 00 00
+        80C : F9 0A 00 00
+        810 : B0 06 00 00 B5 06          .double body_copy, body_copy_end, 0, name_body_copy
+        816 : 00 00 00 00 00 00
+        81C : FF 0A 00 00
+        820 : B5 06 00 00 BA 06          .double body_add, body_add_end, 0, name_body_add
+        826 : 00 00 00 00 00 00
+        82C : 04 0B 00 00
+        830 : BA 06 00 00 BF 06          .double body_subc, body_subc_end, 0, name_body_subc
+        836 : 00 00 00 00 00 00
+        83C : 08 0B 00 00
+        840 : BF 06 00 00 C5 06          .double body_mul, body_mul_end, 0, name_body_mul
+        846 : 00 00 00 00 00 00
+        84C : 0D 0B 00 00
+        850 : C5 06 00 00 CB 06          .double body_quo, body_quo_end, 0, name_body_quo
+        856 : 00 00 00 00 00 00
+        85C : 11 0B 00 00
+        860 : CB 06 00 00 D1 06          .double body_rem, body_rem_end, 0, name_body_rem
+        866 : 00 00 00 00 00 00
+        86C : 15 0B 00 00
+        870 : D1 06 00 00 D7 06          .double body_mod, body_mod_end, 0, name_body_mod
+        876 : 00 00 00 00 00 00
+        87C : 19 0B 00 00
+        880 : D7 06 00 00 DD 06          .double body_mei, body_mei_end, 0, name_body_mei
+        886 : 00 00 00 00 00 00
+        88C : 1D 0B 00 00
+        890 : DD 06 00 00 E4 06          .double body_dei, body_dei_end, 0, name_body_dei
+        896 : 00 00 00 00 00 00
+        89C : 21 0B 00 00
+        8A0 : E4 06 00 00 EB 06          .double body_movm, body_movm_end, 0, name_body_movm
+        8A6 : 00 00 00 00 00 00
+        8AC : 25 0B 00 00
+        8B0 : EB 06 00 00 F2 06          .double body_cmpm, body_cmpm_end, 0, name_body_cmpm
+        8B6 : 00 00 00 00 00 00
+        8BC : 2A 0B 00 00
+        8C0 : F2 06 00 00 F6 06          .double body_movs, body_movs_end, 0, name_body_movs
+        8C6 : 00 00 00 00 00 00
+        8CC : 2F 0B 00 00
+        8D0 : F6 06 00 00 00 07          .double body_movsb, body_movsb_end, 0, name_body_movsb
+        8D6 : 00 00 00 00 00 00
+        8DC : 34 0B 00 00
+        8E0 : 00 07 00 00 10 07          .double body_movs_back, body_movs_back_end, 0, name_body_movs_back
+        8E6 : 00 00 00 00 00 00
+        8EC : 3A 0B 00 00
+        8F0 : 10 07 00 00 14 07          .double body_cmps, body_cmps_end, 0, name_body_cmps
+        8F6 : 00 00 00 00 00 00
+        8FC : 44 0B 00 00
+        900 : 14 07 00 00 18 07          .double body_skps, body_skps_end, 0, name_body_skps
+        906 : 00 00 00 00 00 00
+        90C : 49 0B 00 00
+        910 : 18 07 00 00 21 07          .double body_save, body_save_end, 0, name_body_save
+        916 : 00 00 00 00 00 00
+        91C : 4E 0B 00 00
+        920 : 21 07 00 00 2C 07          .double body_enter, body_enter_end, 0, name_body_enter
+        926 : 00 00 00 00 00 00
+        92C : 53 0B 00 00
+        930 : 2C 07 00 00 37 07          .double body_bsr, body_bsr_end, 0, name_body_bsr
+        936 : 00 00 00 00 00 00
+        93C : 59 0B 00 00
+        940 : 37 07 00 00 43 07          .double body_push, body_push_end, 0, name_body_push
+        946 : 00 00 00 00 00 00
+        94C : 5D 0B 00 00
+        950 : 43 07 00 00 49 07          .double body_pop, body_pop_end, 0, name_body_pop
+        956 : 00 00 00 00 00 00
+        95C : 62 0B 00 00
+        960 : 49 07 00 00 5A 07          .double body_tos_rmw, body_tos_rmw_end, 0, name_body_tos_rmw
+        966 : 00 00 00 00 00 00
+        96C : 66 0B 00 00
+        970 : 5A 07 00 00 63 07          .double body_mem_rel, body_mem_rel_end, 0, name_body_mem_rel
+        976 : 00 00 00 00 00 00
+        97C : 6E 0B 00 00
+        980 : 63 07 00 00 6A 07          .double body_sb_rel, body_sb_rel_end, 0, name_body_sb_rel
+        986 : 00 00 00 00 00 00
+        98C : 76 0B 00 00
+        990 : 6A 07 00 00 73 07          .double body_index, body_index_end, 0, name_body_index
+        996 : 00 00 00 00 00 00
+        99C : 7D 0B 00 00
+        9A0 : 73 07 00 00 80 07          .double body_sbit, body_sbit_end, 0, name_body_sbit
+        9A6 : 00 00 00 00 00 00
+        9AC : 83 0B 00 00
+        9B0 : 80 07 00 00 86 07          .double body_ext, body_ext_end, 0, name_body_ext
+        9B6 : 00 00 00 00 00 00
+        9BC : 88 0B 00 00
+        9C0 : 86 07 00 00 8C 07          .double body_ins, body_ins_end, 0, name_body_ins
+        9C6 : 00 00 00 00 00 00
+        9CC : 8C 0B 00 00
+        9D0 : 8C 07 00 00 97 07          .double body_exts, body_exts_end, 0, name_body_exts
+        9D6 : 00 00 00 00 00 00
+        9DC : 90 0B 00 00
+        9E0 : 97 07 00 00 A1 07          .double body_extend, body_extend_end, 0, name_body_extend
+        9E6 : 00 00 00 00 00 00
+        9EC : 95 0B 00 00
+        9F0 : A1 07 00 00 B1 07          .double body_shift, body_shift_end, 0, name_body_shift
+        9F6 : 00 00 00 00 00 00
+        9FC : 9C 0B 00 00
+        A00 : B1 07 00 00 C1 07          .double body_unary, body_unary_end, 0, name_body_unary
+        A06 : 00 00 00 00 00 00
+        A0C : A2 0B 00 00
+        A10 : C1 07 00 00 C9 07          .double body_scond, body_scond_end, 0, name_body_scond
+        A16 : 00 00 00 00 00 00
+        A1C : A8 0B 00 00
+        A20 : C9 07 00 00 CE 07          .double body_acb, body_acb_end, 0, name_body_acb
+        A26 : 00 00 00 00 00 00
+        A2C : AE 0B 00 00
+        A30 : CE 07 00 00 D4 07          .double body_check, body_check_end, 0, name_body_check
+        A36 : 00 00 00 00 00 00
+        A3C : B2 0B 00 00
+        A40 : D4 07 00 00 DB 07          .double body_lpr, body_lpr_end, 0, name_body_lpr
+        A46 : 00 00 00 00 00 00
+        A4C : B8 0B 00 00
+        A50 : DB 07 00 00 E6 07          .double body_byte_swap, body_byte_swap_end, 0, name_body_byte_swap
+        A56 : 00 00 00 00 00 00
+        A5C : BC 0B 00 00
+        A60 : E6 07 00 00 EF 07          .double body_overlap, body_overlap_end, 0, name_body_overlap
+        A66 : 00 00 00 00 00 00
+        A6C : C6 0B 00 00
+        A70 : 00 00 00 00                .double 0
+        A74 :
+        A74 :                    ;;; The pages: number, entry and frame
+        A74 :                    pages:
+        A74 : A3 05 00 00 8C A6          .double SRC/0x1000-1, pt1+0x1A3*4, SRC0F
+        A7A : 00 00 00 30 02 00
+        A80 : A4 05 00 00 90 A6          .double SRC/0x1000, pt1+0x1A4*4, SRC1F
+        A86 : 00 00 00 00 02 00
+        A8C : 5C 0A 00 00 70 B9          .double DST/0x1000-1, pt2+0x25C*4, DST0F
+        A92 : 00 00 00 60 02 00
+        A98 : 5D 0A 00 00 74 B9          .double DST/0x1000, pt2+0x25D*4, DST1F
+        A9E : 00 00 00 90 02 00
+        AA4 : F7 06 00 00 DC AB          .double STK/0x1000-1, pt1+0x2F7*4, STK0F
+        AAA : 00 00 00 F0 02 00
+        AB0 : F8 06 00 00 E0 AB          .double STK/0x1000, pt1+0x2F8*4, STK1F
+        AB6 : 00 00 00 C0 02 00
+        ABC : 35 09 00 00 D4 B4          .double COD/0x1000-1, pt2+0x135*4, COD0F
+        AC2 : 00 00 00 20 03 00
+        AC8 : 36 09 00 00 D8 B4          .double COD/0x1000, pt2+0x136*4, COD1F
+        ACE : 00 00 00 50 03 00
+        AD4 : 00 00 00 00                .double 0
+        AD8 :
+        AD8 :                    ;;; The memory to compare, where the supervisor sees it
+        AD8 :                    regions:
+        AD8 : C0 3F 02 00 00 00          .double SRC0F+0x1000-reach, SRC1F, DST0F+0x1000-reach, DST1F
+        ADE : 02 00 C0 6F 02 00
+        AE4 : 00 90 02 00
+        AE8 : C0 FF 02 00 00 C0          .double STK0F+0x1000-reach, STK1F, 0
+        AEE : 02 00 00 00 00 00
+        AF4 :
+        AF4 :                    name_body_read:
+        AF4 : 72 65 61 64 00             .byte   "read", 0
+        AF9 :                    name_body_write:
+        AF9 : 77 72 69 74 65 00          .byte   "write", 0
+        AFF :                    name_body_copy:
+        AFF : 63 6F 70 79 00             .byte   "copy", 0
+        B04 :                    name_body_add:
+        B04 : 61 64 64 00                .byte   "add", 0
+        B08 :                    name_body_subc:
+        B08 : 73 75 62 63 00             .byte   "subc", 0
+        B0D :                    name_body_mul:
+        B0D : 6D 75 6C 00                .byte   "mul", 0
+        B11 :                    name_body_quo:
+        B11 : 71 75 6F 00                .byte   "quo", 0
+        B15 :                    name_body_rem:
+        B15 : 72 65 6D 00                .byte   "rem", 0
+        B19 :                    name_body_mod:
+        B19 : 6D 6F 64 00                .byte   "mod", 0
+        B1D :                    name_body_mei:
+        B1D : 6D 65 69 00                .byte   "mei", 0
+        B21 :                    name_body_dei:
+        B21 : 64 65 69 00                .byte   "dei", 0
+        B25 :                    name_body_movm:
+        B25 : 6D 6F 76 6D 00             .byte   "movm", 0
+        B2A :                    name_body_cmpm:
+        B2A : 63 6D 70 6D 00             .byte   "cmpm", 0
+        B2F :                    name_body_movs:
+        B2F : 6D 6F 76 73 00             .byte   "movs", 0
+        B34 :                    name_body_movsb:
+        B34 : 6D 6F 76 73 62 00          .byte   "movsb", 0
+        B3A :                    name_body_movs_back:
+        B3A : 6D 6F 76 73 20 62          .byte   "movs back", 0
+        B40 : 61 63 6B 00
+        B44 :                    name_body_cmps:
+        B44 : 63 6D 70 73 00             .byte   "cmps", 0
+        B49 :                    name_body_skps:
+        B49 : 73 6B 70 73 00             .byte   "skps", 0
+        B4E :                    name_body_save:
+        B4E : 73 61 76 65 00             .byte   "save", 0
+        B53 :                    name_body_enter:
+        B53 : 65 6E 74 65 72 00          .byte   "enter", 0
+        B59 :                    name_body_bsr:
+        B59 : 62 73 72 00                .byte   "bsr", 0
+        B5D :                    name_body_push:
+        B5D : 70 75 73 68 00             .byte   "push", 0
+        B62 :                    name_body_pop:
+        B62 : 70 6F 70 00                .byte   "pop", 0
+        B66 :                    name_body_tos_rmw:
+        B66 : 74 6F 73 20 72 6D          .byte   "tos rmw", 0
+        B6C : 77 00
+        B6E :                    name_body_mem_rel:
+        B6E : 6D 65 6D 20 72 65          .byte   "mem rel", 0
+        B74 : 6C 00
+        B76 :                    name_body_sb_rel:
+        B76 : 73 62 20 72 65 6C          .byte   "sb rel", 0
+        B7C : 00
+        B7D :                    name_body_index:
+        B7D : 69 6E 64 65 78 00          .byte   "index", 0
+        B83 :                    name_body_sbit:
+        B83 : 73 62 69 74 00             .byte   "sbit", 0
+        B88 :                    name_body_ext:
+        B88 : 65 78 74 00                .byte   "ext", 0
+        B8C :                    name_body_ins:
+        B8C : 69 6E 73 00                .byte   "ins", 0
+        B90 :                    name_body_exts:
+        B90 : 65 78 74 73 00             .byte   "exts", 0
+        B95 :                    name_body_extend:
+        B95 : 65 78 74 65 6E 64          .byte   "extend", 0
+        B9B : 00
+        B9C :                    name_body_shift:
+        B9C : 73 68 69 66 74 00          .byte   "shift", 0
+        BA2 :                    name_body_unary:
+        BA2 : 75 6E 61 72 79 00          .byte   "unary", 0
+        BA8 :                    name_body_scond:
+        BA8 : 73 63 6F 6E 64 00          .byte   "scond", 0
+        BAE :                    name_body_acb:
+        BAE : 61 63 62 00                .byte   "acb", 0
+        BB2 :                    name_body_check:
+        BB2 : 63 68 65 63 6B 00          .byte   "check", 0
+        BB8 :                    name_body_lpr:
+        BB8 : 6C 70 72 00                .byte   "lpr", 0
+        BBC :                    name_body_byte_swap:
+        BBC : 62 79 74 65 20 73          .byte   "byte swap", 0
+        BC2 : 77 61 70 00
+        BC6 :                    name_body_overlap:
+        BC6 : 6F 76 65 72 6C 61          .byte   "overlap", 0
+        BCC : 70 00
+        BCE : 70 61 67 65 20 66  text_start:     .byte   "page faults under each instruction", 0x0D, 0x0A, 0
+        BD4 : 61 75 6C 74 73 20
+        BDA : 75 6E 64 65 72 20
+        BE0 : 65 61 63 68 20 69
+        BE6 : 6E 73 74 72 75 63
+        BEC : 74 69 6F 6E 0D 0A
+        BF2 : 00
+        BF3 : 75 73 65 72 20 6D  text_user:      .byte   "user mode", 0x0D, 0x0A, 0
+        BF9 : 6F 64 65 0D 0A 00
+        BFF : 73 75 70 65 72 76  text_super:     .byte   "supervisor mode", 0x0D, 0x0A, 0
+        C05 : 69 73 6F 72 20 6D
+        C0B : 6F 64 65 0D 0A 00
+        C11 : 20 00              text_space:     .byte   " ", 0
+        C13 : 20 57 52 4F 4E 47  text_wrong:     .byte   " WRONG ", 0
+        C19 : 20 00
+        C1B : 20 73 70 6C 69 74  text_at:        .byte   " split ", 0
+        C21 : 20 00
+        C23 : 20 77 68 61 74 20  text_what:      .byte   " what ", 0
+        C29 : 00
+        C2A : 66 61 75 6C 74 73  text_faults:    .byte   "faults ", 0
+        C30 : 20 00
+        C32 : 20 73 62 20 61 73  text_sb:        .byte   " sb as user ", 0
+        C38 : 20 75 73 65 72 20
+        C3E : 00
+        C3F : 20 62 61 64 20 74  text_bad:       .byte   " bad tests ", 0
+        C45 : 65 73 74 73 20 00
+        C4B : 3F 61 62 6F 72 74  text_abt:       .byte   "?abort at ", 0
+        C51 : 20 61 74 20 00
+        C56 : 3F 74 72 61 70 20  text_trap:      .byte   "?trap at ", 0
+        C5C : 61 74 20 00
+        C60 : 20 62 6F 64 79 20  text_start_at:  .byte   " body at ", 0
+        C66 : 61 74 20 00
+        C6A : 20 74 65 61 72 20  text_tear:      .byte   " tear ", 0
+        C70 : 00
+        C71 : 20 6D 73 72 20 00  text_msr:       .byte   " msr ", 0
+        C77 :
+        C77 : =5000              vars:   equ     0x5000
+        C77 : =5000              test:           equ     vars+0
+        C77 : =5004              body:           equ     vars+4
+        C77 : =5008              body_end:       equ     vars+8
+        C77 : =500C              faults:         equ     vars+12
+        C77 : =5010              wrong:          equ     vars+16
+        C77 : =5014              wrong_split:    equ     vars+20
+        C77 : =5018              wrong_what:     equ     vars+24
+        C77 : =501C              present:        equ     vars+28
+        C77 : =5020              split:          equ     vars+32
+        C77 : =5024              start:          equ     vars+36
+        C77 : =5028              count:          equ     vars+40
+        C77 : =502C              mode:           equ     vars+44
+        C77 : =5030              bad:            equ     vars+48
+        C77 : =5034              all_faults:     equ     vars+52
+        C77 : =5038              sb_user:        equ     vars+56
+        C77 : =503C              map_at:         equ     vars+60
+        C77 : =5040              result:         equ     vars+64
+        C77 : =5080              expect:         equ     vars+128
+        C77 : =5100              expect_memory:  equ     vars+256

@@ -37,6 +37,22 @@ void Signals::getControl() {
     _signals[1] = flags;
 }
 
+void Signals::getControl(
+        uint32_t gpio6, uint32_t gpio7, uint32_t high7, uint32_t gpio9) {
+    addr = busValue(AD, gpio6) | (busValue(AH, gpio7) << 16) |
+           (busValue(AH, high7) << 20);
+    _signals[0] = busValue(ST, gpio7);
+    const auto cntl = busValue(CNTL, gpio9);
+    uint8_t flags = 0;
+    if ((cntl & CNTL_DDIN) == 0)
+        flags |= READ;
+    if ((cntl & CNTL_HBE) == 0)
+        flags |= HBE;
+    if (gpio6 & US_bm)
+        flags |= USER;
+    _signals[1] = flags;
+}
+
 void Signals::copyControl(const Signals *s) {
     addr = s->addr;
     _signals[0] = s->_signals[0];

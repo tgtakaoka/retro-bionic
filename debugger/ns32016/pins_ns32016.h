@@ -70,13 +70,14 @@
 #define PORT_RST 8    /* GPIO8 */
 #define RST_gp 18     /* P8.18, P8.22 */
 #define RST_gm 0x11   /* P8.18, P8.22 */
-// #AT as #RST rises, high for no address translation; then the CPU's #SPC.
+// #AT as #RST rises, low for address translation; then the CPU's #SPC.
 #define PIN_AT 30     /* P8.23 P55 */
 
 #include "pins.h"
 #include "pwm_clock.h"
 #include "signals_ns32016.h"
 #include "devs_ns32016.h"
+#include "mmu_ns32016.h"
 
 namespace debugger {
 namespace ns32016 {
@@ -85,6 +86,10 @@ struct RegsNs32016;
 
 struct PinsNs32016 final : Pins {
     PinsNs32016(bool fpu);
+    // In DTCM: the heap is behind the cache, where a miss can take longer
+    // than a bus cycle has to spare.
+    static void *operator new(size_t size);
+    static void operator delete(void *) {}
     // The NS32081 board: CFG.F set, F0-F7 and FSR saved.
     bool fpu() const { return _fpu; }
 
@@ -121,11 +126,42 @@ struct PinsNs32016 final : Pins {
 private:
     const bool _fpu;
     PwmClock<PIN_CLK> _clock;
+    // Address translation timing, which the CPU takes at reset: #DS is the
+    // #FLT input.
+    bool _xlat = false;
+    bool _running = false;
+    // The program runs with the MMU on: #FLT holds each cycle in Tmmu until
+    // checkCycle().
+    bool _checking = false;
     // From a trap the debugger takes until the program goes on: no interrupts.
     bool _inTrap = false;
+    // #FLT still holds a cycle whose page is there.
+    bool _held = false;
+    // The cycle's #PFS count is still to be read.
+    bool _pfsDue = false;
+    // A write to memory not stored yet.
+    struct {
+        uint32_t addr;
+        uint16_t data;
+        uint8_t lanes;  // 0 for none, 3 for a word
+    } _store = {};
+    Signals *fastCycle(Signals *s, uint32_t timeoutCycles);
+    void storeNow();
+    // Where the cycle's address is in memory.
+    uint32_t _phys = 0;
+    MmuNs32016 _mmu;
     // The devices that ask for #INT, by name.
     uint32_t _ints = 0;
     BlockDisk *disk() const { return static_cast<DevsNs32016 *>(_devs)->blocks(); }
+    MmuSwitch *mmuSwitch() const { return static_cast<DevsNs32016 *>(_devs)->mmu(); }
+    Signals *startCycle();
+    Signals *prepareXlat(uint32_t timeoutCycles);
+    Signals *captureXlat(Signals *s, uint32_t timeoutCycles);
+    void settleXlat() const;
+    void endXlat(uint32_t start) const;
+    void releaseFlt() const;
+    Signals *checkCycle(Signals *s);
+    void setRunning(bool running);
     uint32_t _clockInput;
     // The cycle the CPU is held in, RDY low.
     Signals _parked;
@@ -187,6 +223,7 @@ private:
     bool trapEntry(const Signals *s, Entry &entry) const;
     bool takeTrap(Signals *s, const Entry &entry, Frame &frame);
     void forwardTrap();
+    bool breakEntry(const Entry &entry) const;
     bool nmiAck(const Signals *ack) const;
     bool suspend(Signals *s);
     bool loop();
