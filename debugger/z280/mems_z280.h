@@ -6,7 +6,7 @@
 namespace debugger {
 namespace z280 {
 
-struct MemsZ280 : ExtMemory {
+struct MemsZ280 final : ExtMemory {
     MemsZ280();
 
     // A16-A23 give a 24-bit physical address space.
@@ -19,12 +19,12 @@ struct MemsZ280 : ExtMemory {
     // parity picks; with it on, the whole pair lands in the cache line,
     // so an odd address must not slide the pair up by a byte -- that
     // poisons the byte before every odd jump target.
+    // One 16-bit access of the little-endian array, swapped.
     uint16_t read_zbus(uint32_t addr) const {
-        return uint16(read_byte(addr & ~1), read_byte(addr | 1));
+        return __builtin_bswap16(read_word(addr >> 1));
     }
     void write_zbus(uint32_t addr, uint16_t data) const {
-        write_byte(addr & ~1, hi(data));
-        write_byte(addr | 1, lo(data));
+        write_word(addr >> 1, __builtin_bswap16(data));
     }
 };
 
