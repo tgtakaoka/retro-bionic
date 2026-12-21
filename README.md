@@ -115,7 +115,7 @@ All 64 targets, grouped by vendor and architecture:
 <tr><td>Fairchild</td><td>F8</td><td>F3850</td></tr>
 <tr><td rowspan="3">National</td><td>SC/MP II</td><td>INS8060</td></tr>
 <tr><td>SC/MP III</td><td>INS8070</td></tr>
-<tr><td>NS32000</td><td>NS32016</td></tr>
+<tr><td>NS32000</td><td>NS32016, NS32081</td></tr>
 <tr><td>Signetics</td><td>2650</td><td>SCN2650</td></tr>
 <tr><td>Toshiba</td><td>TLCS-90</td><td>TMP90C802</td></tr>
 <tr><td rowspan="2">Hitachi</td><td>H16</td><td>HD641016</td></tr>
