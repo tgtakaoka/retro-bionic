@@ -2,9 +2,13 @@
 #include "debugger.h"
 #include "mems_mc6805.h"
 #include "pins_mc6805.h"
+#include "seq_mc6805.h"
 
 namespace debugger {
 namespace mc68hc08 {
+
+using mc6805::SeqMc6805;
+
 namespace {
 //                   0123456789012345678901234567890123456789
 const char line[] = "PC=xxxx SP=xxxx HX=xxxx A=xx CC=V__HINZC";
@@ -32,25 +36,23 @@ void RegsMc68HC08::print() const {
 // trailing NOP ends the injection at an opcode fetch either way.
 void RegsMc68HC08::reset() {
     RegsMc6805::reset();
-    static constexpr uint8_t SETUP[] = {
-            0x3F, 0x3C,  // CLR  $3C  ; EBICS: no wait states
-            0x1E, 0x06,  // BSET 7,$06; DDRC MCLKEN: bus clock on PTC2/MCLK
-            0x1C, 0x3B,  // BSET 6,$3B; EBIC IRV: internal cycles visible
-            0x9D,        // NOP
-    };
-    _pins->injectReads(SETUP, sizeof(SETUP), 0);
+    static constexpr auto SETUP =
+            SeqMc6805()
+                    .clr(0x3C)      // EBICS: no wait states
+                    .bset(7, 0x06)  // DDRC MCLKEN: bus clock on PTC2/MCLK
+                    .bset(6, 0x3B)  // EBIC IRV: internal cycles visible
+                    .nop();
+    _pins->injectReads(SETUP.data(), SETUP.size(), 0);
 }
 
-// PSHH pushes H; AIS #1 drops it again.
+// PSHH pushes H; AIS #1 drops it again. The push comes between AIS's
+// opcode and its operand.
 void RegsMc68HC08::saveH() {
-    static constexpr uint8_t PSHH[] = {
-            0x8B,  // PSHH   ; Ps
-            0xA7,  // AIS #1 ; pP
-    };
-    _pins->injectReads(PSHH, sizeof(PSHH), 0);
+    static constexpr auto PSHH = SeqMc6805().pshh().ais(1);
+    static constexpr auto OPERAND = PSHH.size() - 1;
+    _pins->injectReads(PSHH.data(), OPERAND, 0);
     _pins->captureWrites(&_h, sizeof(_h));
-    static constexpr uint8_t ONE[] = {0x01};
-    _pins->injectReads(ONE, sizeof(ONE), 0);
+    _pins->injectReads(PSHH.data() + OPERAND, 1, 0);
 }
 
 void RegsMc68HC08::save() {
@@ -61,19 +63,13 @@ void RegsMc68HC08::save() {
 void RegsMc68HC08::restore() {
     // A write to COPCTL clears the COP counter: every run starts a full
     // COP period. The write is captured, so the reset vector stays.
-    static constexpr uint8_t STA_COPCTL[] = {
-            0xC7, 0xFF, 0xFF,  // STA $FFFF; ppwP
-    };
-    _pins->injectReads(STA_COPCTL, sizeof(STA_COPCTL), 0);
+    static constexpr auto STA_COPCTL = SeqMc6805().sta(0xFFFF);
+    _pins->injectReads(STA_COPCTL.data(), STA_COPCTL.size(), 0);
     uint8_t copctl;
     _pins->captureWrites(&copctl, sizeof(copctl), true);
     // TXS sets SP to HX-1, below the frame RegsMc6805::restore() builds.
-    const uint8_t SP_HX[] = {
-            0x45, hi(_sp - 4), lo(_sp - 4),  // LDHX #_sp-4; ppP
-            0x94,                            // TXS        ; Pp
-            0x45, _h, _x,                    // LDHX #_h_x ; ppP
-    };
-    _pins->injectReads(SP_HX, sizeof(SP_HX), 0);
+    const auto SP_HX = SeqMc6805().ldhx(_sp - 4).txs().ldhx(uint16(_h, _x));
+    _pins->injectReads(SP_HX.data(), SP_HX.size(), 0);
     RegsMc6805::restore();
 }
 

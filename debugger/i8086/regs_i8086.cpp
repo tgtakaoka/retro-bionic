@@ -5,6 +5,7 @@
 #include "inst_i8086.h"
 #include "mems_i8086.h"
 #include "pins_i8086_base.h"
+#include "seq_i8086.h"
 
 namespace debugger {
 namespace i8086 {
@@ -131,35 +132,21 @@ void RegsI8086::print() const {
 }
 
 void RegsI8086::save() {
-    // MOV CS:[disp16], reg for each register, then FLAGS through the
+    // MOV CS:[disp], reg for each register, then FLAGS through the
     // stack, which the overlay keeps; a far jump back to the park ends
     // it and flushes the queue.
-    uint8_t seq[8 * 5 + 4 * 5 + 1 + 5 + 5];
-    auto len = 0u;
-    auto store = [&](uint8_t op, uint8_t reg, uint16_t disp) {
-        seq[len++] = 0x2E;  // CS:
-        seq[len++] = op;
-        seq[len++] = 0x06 | (reg << 3);  // [disp16]
-        seq[len++] = lo(disp);
-        seq[len++] = hi(disp);
-    };
+    auto seq = SeqI8086();
     for (uint8_t i = 0; i < 8; ++i)
-        store(0x89, i, STORE_R + 2 * i);  // MOV [disp], r16
+        seq.movCsReg(STORE_R + 2 * i, i);
     for (uint8_t i = 0; i < 4; ++i)
-        store(0x8C, i, STORE_S + 2 * i);  // MOV [disp], sreg
-    seq[len++] = InstI8086::PUSHF;
-    store(0x8F, 0, STORE_F);  // POP [disp]
-    seq[len++] = InstI8086::JMPF;
-    seq[len++] = lo(_parkIp);
-    seq[len++] = hi(_parkIp);
-    seq[len++] = lo(_parkCs);
-    seq[len++] = hi(_parkCs);
+        seq.movCsSreg(STORE_S + 2 * i, i);
+    seq.pushf().popCs(STORE_F).jmpf(_parkCs, _parkIp);
 
     auto &overlay = _pins->overlay();
     overlay.clear();
     const auto park = InstI8086::physical(_parkCs, _parkIp);
     auto org = park;
-    _pins->execInst(seq, len, org, park);
+    _pins->execInst(seq.data(), seq.size(), org, park);
     auto stored = [&](uint16_t disp) {
         return overlay.wordAt(InstI8086::physical(_parkCs, disp));
     };
@@ -185,38 +172,29 @@ bool RegsI8086::emulation() const {
 }
 
 bool RegsI8086::probeVSeries() {
-    // clang-format off
-    const uint8_t seq[] = {
-        0xB8, 0x01, 0x01,                               // MOV AX, 0101H
-        0xD5, 0x10,                                     // AAD 16
-        0x2E, 0x89, 0x06, lo(STORE_R), hi(STORE_R),     // MOV CS:[0], AX
-        InstI8086::JMPF, lo(_parkIp), hi(_parkIp),      // JMP park
-                lo(_parkCs), hi(_parkCs),
-    };
-    // clang-format on
+    const auto seq = SeqI8086()
+                             .movImm(AX, 0x0101)
+                             .aad(16)
+                             .movCsReg(STORE_R, AX)
+                             .jmpf(_parkCs, _parkIp);
     auto &overlay = _pins->overlay();
     overlay.clear();
     const auto park = InstI8086::physical(_parkCs, _parkIp);
     auto org = park;
-    _pins->execInst(seq, sizeof(seq), org, park);
+    _pins->execInst(seq.data(), seq.size(), org, park);
     // 1*16+1 on Intel's, 1*10+1 on NEC's.
     return lo(overlay.wordAt(InstI8086::physical(_parkCs, STORE_R))) == 0x0B;
 }
 
 void RegsI8086::execAtPark(const uint8_t *inst, uint_fast8_t len) const {
-    uint8_t seq[20];
-    auto n = 0u;
-    for (; n < len; ++n)
-        seq[n] = inst[n];
-    seq[n++] = InstI8086::JMPF;
-    seq[n++] = lo(_parkIp);
-    seq[n++] = hi(_parkIp);
-    seq[n++] = lo(_parkCs);
-    seq[n++] = hi(_parkCs);
+    auto seq = SeqI8086();
+    for (uint_fast8_t i = 0; i < len; ++i)
+        seq.put(inst[i]);
+    seq.jmpf(_parkCs, _parkIp);
     _pins->overlay().clear();
     const auto park = InstI8086::physical(_parkCs, _parkIp);
     auto org = park;
-    _pins->execInst(seq, n, org, park);
+    _pins->execInst(seq.data(), seq.size(), org, park);
 }
 
 // No FWAIT: an empty socket leaves #TEST to whatever pulls it. The NOPs
@@ -224,14 +202,8 @@ void RegsI8086::execAtPark(const uint8_t *inst, uint_fast8_t len) const {
 bool RegsI8086::probeNpx() {
     NpxImage image;
     _pins->setNpxImage(&image, InstI8086::physical(_parkCs, STORE_NPX));
-    // clang-format off
-    static constexpr uint8_t seq[] = {
-            0x2E, 0xD9, 0x3E, lo(STORE_NPX), hi(STORE_NPX),  // FNSTCW CS:[]
-            InstI8086::NOP, InstI8086::NOP, InstI8086::NOP, InstI8086::NOP,
-            InstI8086::NOP, InstI8086::NOP, InstI8086::NOP, InstI8086::NOP,
-    };
-    // clang-format on
-    execAtPark(seq, sizeof(seq));
+    static constexpr auto seq = SeqI8086().fnstcwCs(STORE_NPX).nops(8);
+    execAtPark(seq.data(), seq.size());
     const auto written = _pins->npxWritten();
     _pins->setNpxImage(nullptr, 0);
     return written == 2;
@@ -242,30 +214,19 @@ bool RegsI8086::probeNpx() {
 // cycles stay out of the ring, which holds the stopped program's.
 bool RegsI8086::readNpx(NpxImage &image) const {
     Cycles::Hold hold;
-    static constexpr uint8_t nops[] = {InstI8086::NOP, InstI8086::NOP,
-            InstI8086::NOP, InstI8086::NOP, InstI8086::NOP, InstI8086::NOP,
-            InstI8086::NOP, InstI8086::NOP};
+    static constexpr auto nops = SeqI8086().nops(8);
     for (auto i = 0; i < npx_tries && _pins->npxBusy(); ++i)
-        execAtPark(nops, sizeof(nops));
+        execAtPark(nops.data(), nops.size());
     _pins->setNpxImage(&image, InstI8086::physical(_parkCs, STORE_NPX));
     // FNSAVE initializes the 8087: BUSY falls once the image is out.
-    // clang-format off
-    static constexpr uint8_t save[] = {
-            0x2E, 0xDD, 0x36, lo(STORE_NPX), hi(STORE_NPX),  // FNSAVE CS:[]
-            InstI8086::WAIT,
-    };
-    // clang-format on
-    execAtPark(save, sizeof(save));
+    static constexpr auto save = SeqI8086().fnsaveCs(STORE_NPX).wait();
+    execAtPark(save.data(), save.size());
     const auto written = _pins->npxWritten();
     _pins->setNpxImage(&image, InstI8086::physical(_parkCs, STORE_NPX));
-    // clang-format off
-    static constexpr uint8_t load[] = {
-            0x2E, 0xDD, 0x26, lo(STORE_NPX), hi(STORE_NPX),  // FRSTOR CS:[]
-    };
-    // clang-format on
-    execAtPark(load, sizeof(load));
+    static constexpr auto load = SeqI8086().frstorCs(STORE_NPX);
+    execAtPark(load.data(), load.size());
     for (auto i = 0; i < npx_tries && _pins->npxRead() < NpxImage::SIZE; ++i)
-        execAtPark(nops, sizeof(nops));
+        execAtPark(nops.data(), nops.size());
     const auto read = _pins->npxRead();
     _pins->setNpxImage(nullptr, 0);
     const auto saved = written == NpxImage::SIZE;
@@ -329,32 +290,22 @@ void RegsI8086::restore(bool step) {
         overlay.put(InstI8086::physical(_s[SS], sp + 2 * i), lo(frame[i]));
         overlay.put(InstI8086::physical(_s[SS], sp + 2 * i + 1), hi(frame[i]));
     }
-    uint8_t seq[40];
-    auto len = 0u;
-    auto movImm = [&](uint8_t reg, uint16_t v) {
-        seq[len++] = 0xB8 | reg;  // MOV r16, imm16
-        seq[len++] = lo(v);
-        seq[len++] = hi(v);
-    };
-    auto movSreg = [&](uint8_t sreg) {
-        seq[len++] = 0x8E;  // MOV sreg, AX
-        seq[len++] = 0xC0 | (sreg << 3);
-    };
-    movImm(AX, _s[ES]);
-    movSreg(ES);
-    movImm(AX, _s[DS]);
-    movSreg(DS);
+    auto seq = SeqI8086()
+                       .movImm(AX, _s[ES])
+                       .movSregAx(ES)
+                       .movImm(AX, _s[DS])
+                       .movSregAx(DS);
     for (uint8_t i = CX; i <= DI; ++i) {
         if (i != SP)
-            movImm(i, _r[i]);
+            seq.movImm(i, _r[i]);
     }
-    movImm(AX, _s[SS]);
-    movSreg(SS);
-    movImm(SP, sp);
-    movImm(AX, _r[AX]);
-    seq[len++] = InstI8086::IRET;
+    seq.movImm(AX, _s[SS])
+            .movSregAx(SS)
+            .movImm(SP, sp)
+            .movImm(AX, _r[AX])
+            .iret();
     auto org = InstI8086::physical(_parkCs, _parkIp);
-    _pins->execInst(seq, len, org, PinsI8086Base::EXIT_OVERLAY);
+    _pins->execInst(seq.data(), seq.size(), org, PinsI8086Base::EXIT_OVERLAY);
 }
 
 void RegsI8086::helpRegisters() const {

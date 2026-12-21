@@ -5,6 +5,7 @@
 #include "inst_h16.h"
 #include "mems_h16.h"
 #include "regs_h16.h"
+#include "seq_h16.h"
 #include "signals_h16.h"
 
 namespace debugger {
@@ -310,20 +311,15 @@ void PinsH16::resetPins() {
 // lets user mode in. Area 0 alone covers the address space from reset.
 // Both registers are on chip.
 void PinsH16::setupBus() {
-    // clang-format off
-    static constexpr uint8_t SEQ[] = {
-        0x0D, 0x72, 0x80, 0x00, 0x77, 0x00,  // MOV.W #$8000, @$FFFFF8 ; MCR
-        0xFF, 0xFF, 0xF8,
-        0x1D, 0x00, 0x77, 0x00, 0xFF, 0xFF,  // MOV.W #$0000, @$FFFF2C ; AWCR0
-        0x2C,
-        0x99, 0xFF, 0xED,                    // BRA   org
-    };
-    // clang-format on
-    static_assert(SEQ[sizeof(SEQ) - 2] == 0xFF &&
-                          SEQ[sizeof(SEQ) - 1] == uint8_t(-sizeof(SEQ)),
+    constexpr uint32_t MCR = 0xFFFFF8;
+    constexpr uint32_t AWCR0 = 0xFFFF2C;
+    static constexpr auto SEQ =
+            SeqH16().movGW(0x8000, MCR).movQW(0x0000, AWCR0).braOrg();
+    static_assert(SEQ[SEQ.size() - 2] == 0xFF &&
+                          SEQ[SEQ.size() - 1] == uint8_t(-SEQ.size()),
             "BRA org: the displacement is from the end of the BRA");
     auto org = _regs->nextIp();
-    execInst(SEQ, sizeof(SEQ), org, EXIT_ORG);
+    execInst(SEQ.data(), SEQ.size(), org, EXIT_ORG);
     _regs->setIp(org);
 }
 

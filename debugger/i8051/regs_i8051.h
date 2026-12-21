@@ -59,8 +59,6 @@ private:
     uint8_t raw_read_internal(uint8_t addr) const;
     void raw_write_internal(uint8_t addr, uint8_t data) const;
 
-    static const uint8_t SAVE_A[];
-
     mutable CharBuffer _buffer1;
     mutable CharBuffer _buffer2;
 };

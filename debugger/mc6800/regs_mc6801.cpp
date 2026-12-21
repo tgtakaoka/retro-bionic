@@ -1,9 +1,12 @@
 #include "regs_mc6801.h"
 #include "debugger.h"
 #include "pins_mc6800_base.h"
+#include "seq_mc6800.h"
 
 namespace debugger {
 namespace mc6801 {
+
+using mc6800::SeqMc6800;
 
 /**
  * MC6801 or HD6301: $18 is ABA on the MC6801, leaving A=$00, and XGDX on
@@ -11,15 +14,13 @@ namespace mc6801 {
  */
 
 SoftwareType RegsMc6801::checkSoftwareType() {
-    static constexpr uint8_t DETECT_6301[] = {
-            0xCE, 0xFF, 0xFF,  // LDX #$FFFF ; 1:2:3
-            0xC6, 0xFF,        // LDAB #$FF  ; 1:2
-            0x86, 0x01,        // LDAA #$01  ; 1:2
-            0x18, 0x01,        // ABA        ; 1:N
-                               // XGDX       ; 1:x
-            0xB7, 0x01, 0x00,  // STAA $0100 ; 1:2:3:B
-    };
-    _pins->injectReads(DETECT_6301, sizeof(DETECT_6301));
+    static constexpr auto DETECT_6301 = SeqMc6800()
+                                                .ldx(0xFFFF)
+                                                .ldabImm(0xFF)
+                                                .ldaaImm(0x01)
+                                                .xgdx()  // ABA on the MC6801
+                                                .staa(0x0100);
+    _pins->injectReads(DETECT_6301.data(), DETECT_6301.size());
     uint8_t a;
     _pins->captureWrites(&a, sizeof(a));
     _type = (a == 0) ? SW_MC6801 : SW_HD6301;

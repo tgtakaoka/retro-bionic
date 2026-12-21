@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "inst_tms9900.h"
 #include "pins_tms9900_base.h"
+#include "seq_tms9900.h"
 
 namespace debugger {
 namespace tms9900 {
@@ -53,13 +54,9 @@ void RegsTms9900::reset() {
 
 // RTWP reads WR15, WR14 and WR13; inject the saved context instead.
 void RegsTms9900::restore() {
-    const uint16_t RTWP[] = {
-            0x0380,  // RTWP
-            _st,     // WR15: new ST
-            _pc,     // WR14: new PC
-            _wp,     // WR13: new WP
-    };
-    _pins->injectReads(RTWP, length(RTWP));
+    // WR15: new ST, WR14: new PC, WR13: new WP
+    const auto RTWP = SeqTms9900().rtwp(_st, _pc, _wp);
+    _pins->injectReads(RTWP.data(), RTWP.size());
 }
 
 const uint16_t RegsTms9900::ZERO = 0;

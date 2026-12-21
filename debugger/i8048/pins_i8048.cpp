@@ -3,6 +3,7 @@
 #include "devs_i8048.h"
 #include "mems_i8048.h"
 #include "regs_i8048.h"
+#include "seq_i8048.h"
 #include "signals_i8048.h"
 
 namespace debugger {
@@ -187,18 +188,18 @@ PinsI8048::~PinsI8048() {
 void PinsI8048::checkSoftwareType() {
     // Only the OKI parts have DEC @R0: through R0=1 it clears R1, which
     // MOVX then puts on the bus.
-    static constexpr uint8_t DETECT_MSM[] = {
-            0x23, 0x01,  // MOV A, #1
-            0xA8,        // MOV R0, A
-            0xA9,        // MOV R1, A
-            0xC0,        // DEC @R0
-            0x00,        // NOP
-            0xF9,        // MOV A, R1
-            0x90,        // MOVX @R0, A
-    };
+    static constexpr auto DETECT_MSM = SeqI8048()
+                                               .movA(1)
+                                               .movRA(0)
+                                               .movRA(1)
+                                               .decAtR0()
+                                               .nop()
+                                               .movAR(1)
+                                               .movxAtR0A();
     uint8_t r1;
     _inst.setSoftwareType(SW_MSM80C48);
-    captureWrites(DETECT_MSM, sizeof(DETECT_MSM), nullptr, &r1, sizeof(r1));
+    captureWrites(
+            DETECT_MSM.data(), DETECT_MSM.size(), nullptr, &r1, sizeof(r1));
     _type = r1 ? SW_I8048 : SW_MSM80C48;
     _inst.setSoftwareType(_type);
     _regs->restore();

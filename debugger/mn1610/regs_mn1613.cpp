@@ -3,6 +3,7 @@
 #include "inst_mn1613.h"
 #include "mems_mn1613.h"
 #include "pins_mn1613.h"
+#include "seq_mn1613.h"
 
 namespace debugger {
 namespace mn1613 {
@@ -136,11 +137,8 @@ uint16_t RegsMn1613::getReg(uint_fast8_t rs) const {
 }
 
 void RegsMn1613::setReg(uint_fast8_t rd, uint16_t data) const {
-    const uint16_t MVWI[] = {
-            uint16(0x780F | (rd << 8)),
-            data,
-    };
-    _pins->injectInst(MVWI, length(MVWI));  // MVWI Rd, data
+    const auto MVWI = SeqMn1613().mvwi(rd, data);
+    _pins->injectInst(MVWI.data(), MVWI.size());
 }
 
 uint16_t RegsMn1613::captureReg(uint16_t inst) const {

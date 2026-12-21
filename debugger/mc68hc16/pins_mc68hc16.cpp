@@ -6,6 +6,7 @@
 #include "mems_mc68hc16.h"
 #include "pipe_mc68hc16.h"
 #include "regs_mc68hc16.h"
+#include "seq_mc68hc16.h"
 #include "signals_mc68hc16.h"
 
 namespace debugger {
@@ -349,19 +350,16 @@ void PinsMc68hc16::resetPins() {
 // own SYPCR write is ignored. CSORBT cleared disables CSBOOT, so #DSACK1
 // alone ends a cycle. Both writes are on-chip and never reach the bus.
 void PinsMc68hc16::setupBus() {
-    // clang-format off
-    static constexpr uint8_t SEQ[] = {
-        0xF5, 0x0F,              // LDAB #$0F
-        0x27, 0xFA,              // TBEK            ; registers at $FF000
-        0x17, 0x35, 0xFA, 0x21,  // CLR  $FA21      ; SYPCR
-        0x27, 0x35, 0xFA, 0x4A,  // CLRW $FA4A      ; CSORBT
-        0xB0, 0xEE,              // BRA  org
-    };
-    // clang-format on
-    static_assert(SEQ[sizeof(SEQ) - 1] == uint8_t(-(sizeof(SEQ) + 4)),
+    // The on-chip registers are at FF000H.
+    constexpr uint8_t EK = 0x0F;
+    constexpr uint16_t SYPCR = 0xFA21;
+    constexpr uint16_t CSORBT = 0xFA4A;
+    static constexpr auto SEQ =
+            SeqMc68hc16().ldab(EK).tbek().clr(SYPCR).clrw(CSORBT).braOrg();
+    static_assert(SEQ[SEQ.size() - 1] == uint8_t(-(SEQ.size() + 4)),
             "BRA org: the displacement is from the BRA plus 6");
     auto org = _regs->nextIp();
-    execInst(SEQ, sizeof(SEQ), org, EXIT_ORG);
+    execInst(SEQ.data(), SEQ.size(), org, EXIT_ORG);
     _regs->setIp(org);
 }
 

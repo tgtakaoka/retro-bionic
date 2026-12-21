@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "inst_i8048.h"
 #include "pins_i8048.h"
+#include "seq_i8048.h"
 
 namespace debugger {
 namespace i8048 {
@@ -43,13 +44,10 @@ void RegsI8048::print() const {
 }
 
 void RegsI8048::save() {
-    static const uint8_t SAVE[] = {
-            0x90,  // MOVX @R0, A
-            0xC7,  // MOV A, PSW
-            0x90,  // MOVX @R0, A
-    };
+    static constexpr auto SAVE = SeqI8048().movxAtR0A().movAPsw().movxAtR0A();
     uint8_t buffer[2];
-    _pins->captureWrites(SAVE, sizeof(SAVE), &_pc, buffer, sizeof(buffer));
+    _pins->captureWrites(
+            SAVE.data(), SAVE.size(), &_pc, buffer, sizeof(buffer));
     _a = buffer[0];
     _psw = buffer[1];
     // JMP takes PC bit 11 from the MB flag, and JF1 jumps only when F1 is
@@ -66,24 +64,20 @@ void RegsI8048::save() {
 
 void RegsI8048::restore() {
     restore_r();
-    const uint8_t RESTORE[] = {
-            0x23, _psw,                // MOV A, #_psw
-            0xD7,                      // MOV PSW, A
-            0x23, _a,                  // MOV A, #_a
-            0xA5,                      // CLR F1
-            uint8(_f1 ? 0xB5 : 0x00),  // CPL F1/NOP
-    };
-    _pins->execInst(RESTORE, sizeof(RESTORE));
+    auto RESTORE = SeqI8048().movA(_psw).movPswA().movA(_a).clrF1();
+    if (_f1) {
+        RESTORE.cplF1();
+    } else {
+        RESTORE.nop();
+    }
+    _pins->execInst(RESTORE.data(), RESTORE.size());
     restore_pc(_pc, _mb);
 }
 
 void RegsI8048::save_r() {
     for (auto i = 0; i < 8; ++i) {
-        const uint8_t SAVE[] = {
-                uint8(0xF8 | i),  // MOV A, Ri
-                0x90,             // MOVX @R0, A
-        };
-        _pins->captureWrites(SAVE, sizeof(SAVE), nullptr, &_r[i], 1);
+        const auto SAVE = SeqI8048().movAR(i).movxAtR0A();
+        _pins->captureWrites(SAVE.data(), SAVE.size(), nullptr, &_r[i], 1);
     }
 }
 
@@ -95,14 +89,8 @@ void RegsI8048::restore_r() const {
 void RegsI8048::restore_pc(uint16_t pc, uint8_t mb) const {
     // JMP takes PC bit 11 from the MB flag. The final SEL MB, fetched at
     // pc-1, restores the saved flag; incrementing never alters bit 11.
-    const auto offset = InstI8048::offset(pc - 1);
-    const uint8_t JUMP[] = {
-            InstI8048::SEL_MB(InstI8048::mb(pc)),
-            InstI8048::JMP(offset),
-            lo(offset),
-            InstI8048::SEL_MB(mb),
-    };
-    _pins->execInst(JUMP, sizeof(JUMP));
+    const auto JUMP = SeqI8048().selMb(InstI8048::mb(pc)).jmp(pc - 1).selMb(mb);
+    _pins->execInst(JUMP.data(), JUMP.size());
 }
 
 void RegsI8048::set_psw(uint8_t val) {
@@ -111,11 +99,8 @@ void RegsI8048::set_psw(uint8_t val) {
 }
 
 void RegsI8048::set_r(uint8_t no, uint8_t val) const {
-    const uint8_t SET[2] = {
-            uint8_t(0xB8 + no),
-            val,
-    };
-    _pins->execInst(SET, sizeof(SET));
+    const auto SET = SeqI8048().movR(no, val);
+    _pins->execInst(SET.data(), SET.size());
 }
 
 void RegsI8048::set_rb(uint8_t val) {
@@ -124,8 +109,8 @@ void RegsI8048::set_rb(uint8_t val) {
     } else {
         _psw &= ~bs;
     }
-    const uint8_t SEL_RB = val ? 0xD5 : 0xC5;
-    _pins->execInst(&SEL_RB, sizeof(SEL_RB));
+    const auto SEL_RB = val ? SeqI8048().selRb1() : SeqI8048().selRb0();
+    _pins->execInst(SEL_RB.data(), SEL_RB.size());
     save_r();  // reload R0~R7 from the new bank
 }
 
@@ -133,14 +118,11 @@ void RegsI8048::set_rb(uint8_t val) {
 uint8_t RegsI8048::read_internal(uint8_t addr) const {
     if (addr == r_base())
         return _r[0];
-    const uint8_t READ[] = {
-            0xB8, addr,   // MOV R0, #addr
-            0xF0,         // MOV A, @R0
-            0x90,         // MOVX @R0, A
-            0xB8, _r[0],  // MOV R0, #r0
-    };
+    const auto READ =
+            SeqI8048().movR(0, addr).movAAtR0().movxAtR0A().movR(0, _r[0]);
     uint8_t data;
-    _pins->captureWrites(READ, sizeof(READ), nullptr, &data, sizeof(data));
+    _pins->captureWrites(
+            READ.data(), READ.size(), nullptr, &data, sizeof(data));
     return data;
 }
 
@@ -149,14 +131,8 @@ void RegsI8048::write_internal(uint8_t addr, uint8_t data) const {
         set_r(0, data);
         return;
     }
-    const uint8_t WRITE[] = {
-            0xF8,        // MOV A, R0
-            0xB8, addr,  // MOV R0, #addr
-            0xB0, data,  // MOV @R0, #data
-            0xA8,        // MOV R0, A
-
-    };
-    _pins->execInst(WRITE, sizeof(WRITE));
+    const auto WRITE = SeqI8048().movAR(0).movR(0, addr).movAtR0(data).movRA(0);
+    _pins->execInst(WRITE.data(), WRITE.size());
 }
 
 void RegsI8048::helpRegisters() const {

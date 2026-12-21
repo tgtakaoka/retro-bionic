@@ -4,6 +4,7 @@
 #include "inst_h16.h"
 #include "mems_h16.h"
 #include "pins_h16.h"
+#include "seq_h16.h"
 
 namespace debugger {
 namespace h16 {
@@ -29,6 +30,9 @@ constexpr uint8_t BMR_BPM = 0x40;
 constexpr uint8_t BMR_BMD = 0x10;
 // Where an internal read is stored to, off chip and captured.
 constexpr uint32_t SCRATCH = 0xFFD000;
+// Register lists of STM and LDM.
+constexpr uint16_t R0_R8 = 0x01FF;
+constexpr uint16_t R0_R14 = 0x7FFF;
 
 constexpr uint32_t wrap(uint32_t addr) {
     return addr & ADDR_MASK;
@@ -141,24 +145,21 @@ void RegsH16::print() const {
 // copies into R0-R8 go below those. BRA back to the origin fetches it
 // again once both have run.
 void RegsH16::save() {
-    // clang-format off
-    static constexpr uint8_t SAVE[] = {
-        0x72, 0x6F, 0x7F, 0xFF,  // STM.L R0-R14, @-R15
-        0xFC, 0xC2, 0x40,        // STC   USP, R0
-        0xFC, 0xC0, 0x41,        // STC   EBR, R1
-        0xFC, 0xC1, 0x42,        // STC   RBR, R2
-        0xFC, 0xC3, 0x43,        // STC   IBR, R3
-        0xFC, 0x40, 0x44,        // STC   CBNR, R4
-        0xFC, 0x41, 0x45,        // STC   BSP, R5
-        0xFC, 0x80, 0x46,        // STC   BMR, R6
-        0xFC, 0x81, 0x47,        // STC   GBNR, R7
-        0xFC, 0x01, 0x48,        // STC   VBNR, R8
-        0x72, 0x6F, 0x01, 0xFF,  // STM.L R0-R8, @-R15
-        0x99, 0xFF, 0xDA,        // BRA   org
-    };
-    // clang-format on
-    static_assert(SAVE[sizeof(SAVE) - 2] == 0xFF &&
-                          SAVE[sizeof(SAVE) - 1] == uint8_t(-sizeof(SAVE)),
+    using S = SeqH16;
+    static constexpr auto SAVE = S().stmL(R0_R14)
+                                         .stc(S::USP, 0)
+                                         .stc(S::EBR, 1)
+                                         .stc(S::RBR, 2)
+                                         .stc(S::IBR, 3)
+                                         .stc(S::CBNR, 4)
+                                         .stc(S::BSP, 5)
+                                         .stc(S::BMR, 6)
+                                         .stc(S::GBNR, 7)
+                                         .stc(S::VBNR, 8)
+                                         .stmL(R0_R8)
+                                         .braOrg();
+    static_assert(SAVE[SAVE.size() - 2] == 0xFF &&
+                          SAVE[SAVE.size() - 1] == uint8_t(-SAVE.size()),
             "BRA org: the displacement is from the end of the BRA");
     constexpr uint_fast8_t GENERAL = 15 * 4;
     constexpr uint_fast8_t CONTROL = 9 * 4;
@@ -169,7 +170,7 @@ void RegsH16::save() {
     auto org = _vector ? InstH16::ORG_PARK : _parkedAddr;
     uint8_t buf[GENERAL + CONTROL];
     uint32_t addrs[sizeof(buf)];
-    const auto n = _pins->captureWrites(SAVE, sizeof(SAVE), buf, addrs,
+    const auto n = _pins->captureWrites(SAVE.data(), SAVE.size(), buf, addrs,
             sizeof(buf), org, PinsH16::EXIT_ORG);
     if (n < sizeof(buf) || _pins->cutShort()) {
         cli.println("?save: registers not stored");
@@ -240,18 +241,11 @@ void RegsH16::restore(bool trace) {
     // A trace stacks the SR with T still set (User's Manual 4.6.1).
     stageWord(frame, trace ? (_sr | InstH16::SR_T) : (_sr & ~InstH16::SR_T));
     stageLong(frame + 2, _pc);
-    // clang-format off
-    const uint8_t RESTORE[] = {
-        0x0E, 0x73, uint8_t(base >> 24), uint8_t(base >> 16),
-        uint8_t(base >> 8), uint8_t(base), 0x4F,  // MOV.L #base, R15
-        0xFB, 0xC2, 0x5F,                         // LDC   @R15+, USP
-        0xFB, 0xC0, 0x5F,                         // LDC   @R15+, EBR
-        0x76, 0x5F, 0x7F, 0xFF,                   // LDM.L @R15+, R0-R14
-        0xF1,                                     // RTE
-    };
-    // clang-format on
+    using S = SeqH16;
+    const auto RESTORE =
+            S().movLR15(base).ldcPop(S::USP).ldcPop(S::EBR).ldmL(R0_R14).rte();
     auto org = _vector ? InstH16::ORG_PARK : _parkedAddr;
-    _pins->execInst(RESTORE, sizeof(RESTORE), org, _pc);
+    _pins->execInst(RESTORE.data(), RESTORE.size(), org, _pc);
     _vector = false;
     _parkedAddr = org;  // the fetch of the PC, as the bus showed it
 }
@@ -270,41 +264,24 @@ bool RegsH16::isInternal(uint32_t addr) const {
 // A memory-to-memory MOV on the parked CPU, its registers untouched; a
 // read stores to |SCRATCH|, off chip, and the write is captured.
 uint8_t RegsH16::internalRead(uint32_t addr) {
-    // clang-format off
-    const uint8_t MOV[] = {
-        0x0C, 0x77, 0x00, uint8_t(addr >> 16), uint8_t(addr >> 8),
-        uint8_t(addr),                         // MOV:G.B @addr,
-        0x77, 0x00, uint8_t(SCRATCH >> 16), uint8_t(SCRATCH >> 8),
-        uint8_t(SCRATCH),                      //   @SCRATCH
-        0x99, 0xFF, 0xF2,                      // BRA org
-    };
-    // clang-format on
-    static_assert(sizeof(MOV) == 14, "BRA org: minus the length");
+    const auto MOV = SeqH16().movGB(addr, SCRATCH).braOrg();
     if (!parkAtFetch())
         return 0;
     uint8_t data = 0;
     uint32_t at;
     auto org = _parkedAddr;
     const auto n = _pins->captureWrites(
-            MOV, sizeof(MOV), &data, &at, 1, org, PinsH16::EXIT_ORG);
+            MOV.data(), MOV.size(), &data, &at, 1, org, PinsH16::EXIT_ORG);
     _parkedAddr = org;
     return n ? data : 0;
 }
 
 void RegsH16::internalWrite(uint32_t addr, uint8_t data) {
-    // clang-format off
-    const uint8_t MOV[] = {
-        0x1C, data,                            // MOV:Q.B #data,
-        0x77, 0x00, uint8_t(addr >> 16), uint8_t(addr >> 8),
-        uint8_t(addr),                         //   @addr
-        0x99, 0xFF, 0xF6,                      // BRA org
-    };
-    // clang-format on
-    static_assert(sizeof(MOV) == 10, "BRA org: minus the length");
+    const auto MOV = SeqH16().movQB(data, addr).braOrg();
     if (!parkAtFetch())
         return;
     auto org = _parkedAddr;
-    _pins->execInst(MOV, sizeof(MOV), org, PinsH16::EXIT_ORG);
+    _pins->execInst(MOV.data(), MOV.size(), org, PinsH16::EXIT_ORG);
     _parkedAddr = org;
 }
 
@@ -331,39 +308,15 @@ bool RegsH16::readRingBank(uint_fast8_t bank, uint32_t regs[16]) const {
     constexpr uint_fast8_t PER = 4;
     const uint32_t base = (_rbr & 0xFFFC00) + (7 - bank) * 64;
     for (uint_fast8_t r = 0; r < 16; r += PER) {
-        uint8_t seq[4 + PER * 11 + 4 + 3];
-        uint_fast8_t n = 0;
-        const auto ldcBmr = [&](uint8_t v) {  // LDC #v, BMR
-            seq[n++] = 0xFB;
-            seq[n++] = 0x80;
-            seq[n++] = 0x71;
-            seq[n++] = v;
-        };
-        ldcBmr(_bmr | BMR_BPM);
-        for (uint_fast8_t i = 0; i < PER; ++i) {
-            const auto a = base + 4 * (r + i);  // MOV.L @a, @SCRATCH
-            seq[n++] = 0x0E;
-            seq[n++] = 0x77;
-            seq[n++] = 0x00;
-            seq[n++] = a >> 16;
-            seq[n++] = a >> 8;
-            seq[n++] = a;
-            seq[n++] = 0x77;
-            seq[n++] = 0x00;
-            seq[n++] = uint8_t(SCRATCH >> 16);
-            seq[n++] = uint8_t(SCRATCH >> 8);
-            seq[n++] = uint8_t(SCRATCH);
-        }
-        ldcBmr(_bmr);
-        const uint16_t back = -(n + 3);  // BRA org: from the end of the BRA
-        seq[n++] = 0x99;
-        seq[n++] = back >> 8;
-        seq[n++] = back;
+        auto seq = SeqH16().ldc(_bmr | BMR_BPM, SeqH16::BMR);
+        for (uint_fast8_t i = 0; i < PER; ++i)
+            seq.movGL(base + 4 * (r + i), SCRATCH);
+        seq.ldc(_bmr, SeqH16::BMR).braOrg();
         uint8_t buf[PER * 4];
         uint32_t addrs[PER * 4];
         auto org = self->_parkedAddr;
-        const auto got = _pins->captureWrites(
-                seq, n, buf, addrs, sizeof(buf), org, PinsH16::EXIT_ORG);
+        const auto got = _pins->captureWrites(seq.data(), seq.size(), buf,
+                addrs, sizeof(buf), org, PinsH16::EXIT_ORG);
         self->_parkedAddr = org;
         if (got < sizeof(buf) || _pins->cutShort())
             return false;
@@ -431,31 +384,17 @@ void RegsH16::stepBank(uint_fast8_t count, bool increment) {
         _mems->write_byte(wrap(a + 2), _r[i] >> 8);
         _mems->write_byte(wrap(a + 3), _r[i]);
     }
-    uint8_t seq[32];
-    uint_fast8_t n = 0;
-    const auto movR15 = [&](uint32_t v) {  // MOV.L #v, R15
-        seq[n++] = 0x0E;
-        seq[n++] = 0x73;
-        seq[n++] = v >> 24;
-        seq[n++] = v >> 16;
-        seq[n++] = v >> 8;
-        seq[n++] = v;
-        seq[n++] = 0x4F;
-    };
-    movR15(general);
-    seq[n++] = 0x76;  // LDM.L @R15+, R0-R14
-    seq[n++] = 0x5F;
-    seq[n++] = 0x7F;
-    seq[n++] = 0xFF;
-    movR15(_ssp);
-    for (uint_fast8_t i = 0; i < count; ++i)
-        seq[n++] = increment ? InstH16::ICBN : InstH16::DCBN;
-    seq[n++] = 0x99;  // BRA org: the displacement is from its end
-    seq[n++] = 0xFF;
-    seq[n] = uint8_t(-(n + 1));
-    ++n;
+    auto seq = SeqH16().movLR15(general).ldmL(R0_R14).movLR15(_ssp);
+    for (uint_fast8_t i = 0; i < count; ++i) {
+        if (increment) {
+            seq.icbn();
+        } else {
+            seq.dcbn();
+        }
+    }
+    seq.braOrg();
     auto org = _vector ? InstH16::ORG_PARK : _parkedAddr;
-    _pins->execStored(seq, n, org, PinsH16::EXIT_ORG);
+    _pins->execStored(seq.data(), seq.size(), org, PinsH16::EXIT_ORG);
     _vector = false;
     _parkedAddr = org;
     if (_pins->cutShort()) {

@@ -1,6 +1,7 @@
 #include "regs_mc6809.h"
 #include "debugger.h"
 #include "pins_mc6809_base.h"
+#include "seq_mc6809.h"
 #include "signals_mc6809.h"
 
 namespace debugger {
@@ -30,13 +31,9 @@ RegsMc6809::RegsMc6809(PinsMc6809Base *pins)
  */
 
 SoftwareType RegsMc6809::checkSoftwareType() {
-    static constexpr uint8_t DETECT_6309[] = {
-            0x5F, 0x10,        // CLRB            ; 1:N
-            0x10, 0x43, 0xF7,  // COMD  on HD6309 ; 1:2:N
-                               // NOP   on MC6809 ; 1:x:x
-            0xF7, 0x80, 0x00,  // STB  $8000      ; 1:2:3:B
-    };
-    _pins->injectReads(DETECT_6309, sizeof(DETECT_6309));
+    static constexpr auto DETECT_6309 =
+            SeqMc6809().clrb(0x10).comd(0xF7).stb(0x8000);
+    _pins->injectReads(DETECT_6309.data(), DETECT_6309.size());
     uint8_t b;
     _pins->captureWrites(&b, sizeof(b));
     _type = (b == 0) ? SW_MC6809 : SW_HD6309;
@@ -90,34 +87,19 @@ void RegsMc6809::restore() {
         loadVW();
     }
     loadStack(_s - (_md ? 14 : 12));
-    // 0 1 2 3 4 5 6 7 8 9 0 1 2 3 4 5 6
-    // 1:N:R:r:r:r:r:r:r:r:r:r:r:r:X     MC6809
-    // 1:N:R:r:r:r:r:r:r:r:r:r:r:r:r:r:X HD6309 native
-    uint8_t RTI[16];
-    RTI[0] = 0x3B;  // RTI
-    auto cycle = 2;
     // RTI pulls the whole frame only when the CC it pulls has E set.
-    RTI[cycle++] = _cc | 0x80;
-    RTI[cycle++] = _a;
-    RTI[cycle++] = _b;
-    if (_md) {
-        RTI[cycle++] = _e;
-        RTI[cycle++] = _f;
-    }
-    RTI[cycle++] = _dp;
-    be16(&RTI[cycle + 0], _x);
-    be16(&RTI[cycle + 2], _y);
-    be16(&RTI[cycle + 4], _u);
+    auto RTI = SeqMc6809().rti().pull(_cc | 0x80).pull(_a).pull(_b);
+    if (_md)
+        RTI.pull(_e).pull(_f);
+    RTI.pull(_dp).pull16(_x).pull16(_y).pull16(_u);
     // With E clear, RTI returns two bytes early, to an injected ANDCC that
     // takes E back out of the CC the program runs with.
     const auto clearE = (_cc & 0x80) == 0;
-    be16(&RTI[cycle + 6], clearE ? _pc - 2 : _pc);
-    _pins->injectReads(RTI, cycle + 8, cycle + 9);
+    RTI.pull16(clearE ? _pc - 2 : _pc);
+    _pins->injectReads(RTI.data(), RTI.size(), RTI.size() + 1);
     if (clearE) {
-        static constexpr uint8_t ANDCC[] = {
-                0x1C, 0x7F,  // ANDCC #$7F; 1:2:N
-        };
-        _pins->injectReads(ANDCC, sizeof(ANDCC), 3);
+        static constexpr auto ANDCC = SeqMc6809().andcc(0x7F);
+        _pins->injectReads(ANDCC.data(), ANDCC.size(), 3);
     }
 }
 
@@ -159,25 +141,18 @@ void RegsMc6809::saveContext(uint8_t *context, uint8_t n, uint16_t sp) {
 }
 
 void RegsMc6809::loadStack(uint16_t sp) const {
-    const uint8_t LDS[4] = {
-            0x10, 0xCE, hi(sp), lo(sp),  // LDS #sp
-    };
-    _pins->injectReads(LDS, sizeof(LDS));
+    const auto LDS = SeqMc6809().lds(sp);
+    _pins->injectReads(LDS.data(), LDS.size());
 }
 
 void RegsMc6809::loadMode(bool native) const {
-    uint8_t LDMD[3] = {
-            0x11, 0x3D, uint8(native ? 1 : 0),  // LDMD #native
-    };
-    _pins->injectReads(LDMD, sizeof(LDMD), 5);
+    const auto LDMD = SeqMc6809().ldmd(native ? 1 : 0);
+    _pins->injectReads(LDMD.data(), LDMD.size(), 5);
 }
 
 uint16_t RegsMc6809::saveW() const {
-    static constexpr uint8_t STW[] = {
-            0x10, 0xB7,  // STW $8000 ; 1:2:3:4:x:B:b (HD6309)
-            0x80, 0x00,  //           ; 1:2:3:4:B:b   (HD6309 native)
-    };
-    _pins->injectReads(STW, sizeof(STW));
+    static constexpr auto STW = SeqMc6809().stw(0x8000);
+    _pins->injectReads(STW.data(), STW.size());
     uint8_t buffer[2];
     _pins->captureWrites(buffer, sizeof(buffer));
     return be16(buffer);
@@ -185,28 +160,20 @@ uint16_t RegsMc6809::saveW() const {
 
 void RegsMc6809::saveVW() {
     _w(saveW());
-    static constexpr uint8_t TFR[] = {
-            0x1F, 0x76,  // TFR V,W ; 1:2:x:x:x:x (HD6309)
-                         //         ; 1:2:x:x     (HD6309 native)
-    };
-    _pins->injectReads(TFR, sizeof(TFR), _md ? 4 : 6);
+    static constexpr auto TFR = SeqMc6809().tfrVW();
+    _pins->injectReads(TFR.data(), TFR.size(), _md ? 4 : 6);
     _v = saveW();
 }
 
 void RegsMc6809::loadW(uint16_t val) const {
-    const uint8_t LDW[4] = {
-            0x10, 0x86, hi(val), lo(val),  // LDW #val ; 1:2:3:4
-    };
-    _pins->injectReads(LDW, sizeof(LDW));
+    const auto LDW = SeqMc6809().ldw(val);
+    _pins->injectReads(LDW.data(), LDW.size());
 }
 
 void RegsMc6809::loadVW() const {
     loadW(_v);
-    static constexpr uint8_t TFR[] = {
-            0x1F, 0x67,  // TFR W,V ; 1:2:x:x:x:x (HD6309)
-                         //         ; 1:2:x:x     (HD6309 native)
-    };
-    _pins->injectReads(TFR, sizeof(TFR), _md ? 4 : 6);
+    static constexpr auto TFR = SeqMc6809().tfrWV();
+    _pins->injectReads(TFR.data(), TFR.size(), _md ? 4 : 6);
     loadW(_w());
 }
 

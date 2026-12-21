@@ -10,6 +10,7 @@ struct InstPdp11 {
     static constexpr uint16_t HALT = 0000000;
     // A breakpoint, or a program's exit to the debugger.
     static constexpr uint16_t BPT = 0000003;
+    static constexpr uint16_t RTI = 0000002;
     static constexpr uint16_t RTT = 0000006;
     static constexpr uint16_t JMP_ABS = 0000137;      // JMP @#addr
     static constexpr uint16_t MFPS_ABS = 0106737;     // MFPS @#addr
@@ -19,6 +20,10 @@ struct InstPdp11 {
     static constexpr uint16_t movAbs(uint8_t reg) {
         return MOV_ABS | (reg << 6);
     }
+    static constexpr uint16_t MOV_ABS_ABS = 0013737;   // MOV @#addr, @#addr
+    static constexpr uint16_t MOV_ABS_PUSH = 0013746;  // MOV @#addr, -(SP)
+    static constexpr uint16_t BIC_IMM_SP = 0042716;    // BIC #imm, (SP)
+    static constexpr uint16_t BIS_IMM_SP = 0052716;    // BIS #imm, (SP)
     static constexpr uint8_t SP = 6;
 
     // FP11, in double precision after SETD.

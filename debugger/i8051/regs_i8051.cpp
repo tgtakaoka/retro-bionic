@@ -1,6 +1,7 @@
 #include "regs_i8051.h"
 #include "debugger.h"
 #include "pins_i8051.h"
+#include "seq_i8051.h"
 
 namespace debugger {
 namespace i8051 {
@@ -10,6 +11,8 @@ namespace {
 //                    012345678901234567890123456789012345678901234567890
 const char line1[] = "PC=xxxx SP=xx PSW=CA###V#P DPTR=xxxx B=xx A=xx RS=x";
 const char line2[] = "R0=xx R1=xx R2=xx R3=xx R4=xx R5=xx R6=xx R7=xx";
+
+constexpr auto SAVE_A = SeqI8051().movxAtR0A();
 }  // namespace
 
 RegsI8051::RegsI8051(PinsI8051 *pins)
@@ -48,14 +51,10 @@ void RegsI8051::print() const {
     _pins->idle();
 }
 
-const uint8_t RegsI8051::SAVE_A[] = {
-        0xF2,  // MOVX @R0, A
-};
-
 void RegsI8051::save() {
     // An interrupt's LCALL at the first fetch would feed it to its handler
     _pins->park();
-    _pins->captureWrites(SAVE_A, sizeof(SAVE_A), &_pc, &_a, sizeof(_a));
+    _pins->captureWrites(SAVE_A.data(), SAVE_A.size(), &_pc, &_a, sizeof(_a));
     // PSW first: its parity flag follows A, which every later read
     // overwrites.
     _psw = raw_read_internal(PSW);
@@ -95,24 +94,19 @@ void RegsI8051::restore() {
     write_internal(ACC, _a);
     // A write to IE holds off interrupts for one more instruction
     raw_write_internal(IE, _ie);
-    // Two machine cycles fetch four bytes; the last is discarded.
-    const uint8_t LJMP[] = {
-            0x02, hi(_pc), lo(_pc), 0,  // LJMP _pc
-    };
-    _pins->execInst(LJMP, sizeof(LJMP));
+    const auto LJMP = SeqI8051().ljmp(_pc);
+    _pins->execInst(LJMP.data(), LJMP.size());
 }
 
 uint8_t RegsI8051::raw_read_internal(uint8_t addr) const {
     uint8_t data;
     if (addr == ACC) {
         _pins->captureWrites(
-                SAVE_A, sizeof(SAVE_A), nullptr, &data, sizeof(data));
+                SAVE_A.data(), SAVE_A.size(), nullptr, &data, sizeof(data));
     } else {
-        const uint8_t READ[] = {
-                0xE5, addr,  // MOV A, addr
-                0xF2,        // MOVX @R0, A
-        };
-        _pins->captureWrites(READ, sizeof(READ), nullptr, &data, sizeof(data));
+        const auto READ = SeqI8051().movAFrom(addr).movxAtR0A();
+        _pins->captureWrites(
+                READ.data(), READ.size(), nullptr, &data, sizeof(data));
     }
     return data;
 }
@@ -135,16 +129,11 @@ void RegsI8051::write_internal(uint8_t addr, uint8_t data) const {
 
 void RegsI8051::raw_write_internal(uint8_t addr, uint8_t data) const {
     if (addr == ACC) {
-        const uint8_t WRITE_A[] = {
-                0x74, data,  // MOV A, #data
-        };
-        _pins->execInst(WRITE_A, sizeof(WRITE_A));
+        const auto WRITE_A = SeqI8051().movA(data);
+        _pins->execInst(WRITE_A.data(), WRITE_A.size());
     } else {
-        // Padded to the four bytes its two machine cycles fetch.
-        const uint8_t WRITE[] = {
-                0x75, addr, data, data,  // MOV addr, #data
-        };
-        _pins->execInst(WRITE, sizeof(WRITE));
+        const auto WRITE = SeqI8051().mov(addr, data);
+        _pins->execInst(WRITE.data(), WRITE.size());
     }
 }
 

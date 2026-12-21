@@ -2,6 +2,7 @@
 #include "debugger.h"
 #include "inst_cdp1802.h"
 #include "pins_cdp1802.h"
+#include "seq_cdp1802.h"
 #include "signals_cdp1802.h"
 
 namespace debugger {
@@ -97,19 +98,15 @@ void RegsCdp1802::print() const {
 }
 
 void RegsCdp1802::save() {
-    static constexpr uint8_t SAV[] = {0x78};  // SAV: M(R(X))=T
-    _pins->captureWrites(SAV, sizeof(SAV), nullptr, &_t, sizeof(_t));
+    static constexpr auto SAV = SeqCdp1802().sav();
+    _pins->captureWrites(SAV.data(), SAV.size(), nullptr, &_t, sizeof(_t));
 
     // STR Rn writes D to M(Rn), putting Rn on the address bus. MARK takes
     // R2's slot: it writes X,P to M(R2), then sets X=P and decrements R2.
-    // STR R0, STR R1, MARK, STR R3, ...
-    static constexpr uint8_t STR[] = {
-            0x50, 0x51, 0x79, 0x53, 0x54, 0x55, 0x56, 0x57,  //
-            0x58, 0x59, 0x5A, 0x5B, 0x5C, 0x5D, 0x5E, 0x5F,  //
-    };
     for (auto i = 0; i < 16; i++) {
         uint8_t tmp;
-        _pins->captureWrites(&STR[i], 1, &_r[i], &tmp, sizeof(tmp));
+        const auto STR = i == 2 ? SeqCdp1802().mark() : SeqCdp1802().str(i);
+        _pins->captureWrites(STR.data(), STR.size(), &_r[i], &tmp, sizeof(tmp));
         if (i == 0)
             _d = tmp;
         if (i == 2) {  // MARK
@@ -120,7 +117,7 @@ void RegsCdp1802::save() {
     }
     _dirty[2] = true;                // because of MARK
     _dirty[_p] = true;               // because this is a program counter
-    _r[_p] -= sizeof(SAV) + _p + 1;  // undo fetches of SAV, STR R0~Rp
+    _r[_p] -= SAV.size() + _p + 1;   // undo fetches of SAV, STR R0~Rp
 
     _df = _pins->skip(InstCdp1802::LSDF);  // LSDF: skip if DF=1
     _q = _pins->skip(InstCdp1802::LSQ);    // LSQ: skip if Q=1
@@ -131,56 +128,35 @@ void RegsCdp1802::restore() {
     const uint8_t p = lo4(_t);
     const uint8_t x = hi4(_t);
     _dirty[p] = true;  // SEX and MARK are fetched through R(p)
-    const uint8_t LDT[] = {
-            uint8(InstCdp1802::SEP | p),  // SEP Rn
-            uint8(InstCdp1802::SEX | x),  // SEX Rn
-            0x79,                         // MARK: T=X,P
-    };
+    const auto LDT = SeqCdp1802().sep(p).sex(x).mark();
     uint8_t tmp;
-    _pins->captureWrites(LDT, sizeof(LDT), nullptr, &tmp, sizeof(tmp));
+    _pins->captureWrites(LDT.data(), LDT.size(), nullptr, &tmp, sizeof(tmp));
 
-    const auto q = _q ? InstCdp1802::SEQ : InstCdp1802::REQ;
-    const uint8_t LDQ_DF[] = {
-            q,                         // REQ:0x7A, SEQ:0x7B
-            0xF8, uint8(_df ? 1 : 0),  // LDI df
-            0x76,                      // SHRC: DF=D bit 0
-    };
-    _pins->execInst(LDQ_DF, sizeof(LDQ_DF));
+    auto LDQ_DF = _q ? SeqCdp1802().seq() : SeqCdp1802().req();
+    LDQ_DF.ldi(_df ? 1 : 0).shrc();
+    _pins->execInst(LDQ_DF.data(), LDQ_DF.size());
 
-    static const uint8_t SEP15_SEX14[] = {
-            uint8(InstCdp1802::SEP | 15),  // SEP R15
-            uint8(InstCdp1802::SEX | 14),  // SEX R14
-    };
-    _pins->execInst(SEP15_SEX14, sizeof(SEP15_SEX14));
+    static constexpr auto SEP15_SEX14 = SeqCdp1802().sep(15).sex(14);
+    _pins->execInst(SEP15_SEX14.data(), SEP15_SEX14.size());
     _dirty[14] = _dirty[15] = true;
 
-    const uint8_t LDD[] = {InstCdp1802::LDI, _d};
+    const auto LDD = SeqCdp1802().ldi(_d);
     for (auto n = 0; n < 16; n++) {
         if (_dirty[n]) {
             auto rn = _r[n];
             if (n == 14)
                 rn -= 1;  // RET increments R(X)
             if (n == 15)
-                rn -= sizeof(LDD) + 1;  // LDD and RET fetch through R15
-            const uint8_t LDR[] = {
-                    InstCdp1802::LDI,
-                    hi(rn),
-                    uint8(InstCdp1802::PHI | n),
-                    InstCdp1802::LDI,
-                    lo(rn),
-                    uint8(InstCdp1802::PLO | n),
-            };
-            _pins->execInst(LDR, sizeof(LDR));
+                rn -= LDD.size() + 1;  // LDD and RET fetch through R15
+            const auto LDR = SeqCdp1802().ldi(hi(rn)).phi(n).ldi(lo(rn)).plo(n);
+            _pins->execInst(LDR.data(), LDR.size());
         }
     }
-    _pins->execInst(LDD, sizeof(LDD));  // R15+=2
+    _pins->execInst(LDD.data(), LDD.size());  // R15+=2
 
-    const auto ie = _ie ? InstCdp1802::RET : InstCdp1802::DIS;
-    const uint8_t RET[] = {
-            ie,             // RET: 0x70 (IE=1) or DIS: 0x71 (IE=0)
-            uint8(_x, _p),  // X,P, read from M(R(X))
-    };
-    _pins->execInst(RET, sizeof(RET));  // R15++, R14++
+    const auto xp = uint8(_x, _p);
+    const auto RET = _ie ? SeqCdp1802().ret(xp) : SeqCdp1802().dis(xp);
+    _pins->execInst(RET.data(), RET.size());  // R15++, R14++
 }
 
 void RegsCdp1802::helpRegisters() const {

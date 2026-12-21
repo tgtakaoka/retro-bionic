@@ -6,6 +6,7 @@
 #include "inst_ns32016.h"
 #include "mems_ns32016.h"
 #include "regs_ns32016.h"
+#include "seq_ns32016.h"
 #include "watchdog.h"
 
 namespace debugger {
@@ -921,15 +922,10 @@ bool PinsNs32016::takeTrap(Signals *s, const Entry &entry, Frame &frame) {
 // Parked at a trap's handler: on into the program's own, as the trap
 // would have gone. MOD and SB are already the handler's.
 void PinsNs32016::forwardTrap() {
-    uint8_t jump[6] = {0x7F, 0xAA};  // JUMP @handler
-    const uint32_t d = 0xC0000000 | _handler;
-    jump[2] = d >> 24;
-    jump[3] = d >> 16;
-    jump[4] = d >> 8;
-    jump[5] = d;
+    const auto jump = SeqNs32016<8>().jump(_handler);
     uint32_t org = InstNs32016::PARK_PC;
     Cycles::Hold hold;
-    execInst(jump, sizeof(jump), org, _handler);
+    execInst(jump.data(), jump.size(), org, _handler);
     _begunSkip += _parked.begun() - _begunEnd;
     _parked.setBegun(_begunEnd);
 }

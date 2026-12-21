@@ -3,6 +3,7 @@
 #include "inst_mos6502.h"
 #include "mems_mos6502.h"
 #include "pins_mos6502.h"
+#include "seq_mos6502.h"
 
 namespace debugger {
 namespace mos6502 {
@@ -70,9 +71,6 @@ void RegsMos6502::print() const {
     cli.println(_buffer);
 }
 
-// A cycle whose read the CPU discards: a dummy read or a stack cycle.
-static constexpr uint8_t noop = 0xFF;
-
 void RegsMos6502::save() {
     if (_pins->frame().len) {
         saveNmi();
@@ -84,22 +82,13 @@ void RegsMos6502::save() {
         return;
     }
 
-    static constexpr uint8_t PUSH_ALL[] = {
-            // 6502:  JSR PCL --- PCH
-            // 65816: JSR PCL PCH ---
-            0x20, 0x00, 0x02, 0x02,  // JSR $0200
-            0x08, noop,              // PHP
-            0x48, noop,              // PHA
-            0x8A, noop,              // TXA
-            0x48, noop,              // PHA
-            0x98, noop,              // TYA
-            0x48, noop,              // PHA
-    };
+    static constexpr auto PUSH_ALL =
+            SeqMos6502().jsr(0x0200).php().pha().txa().pha().tya().pha();
     uint8_t buffer[6];
 
     uint16_t sp;
     _pins->captureWrites(
-            PUSH_ALL, sizeof(PUSH_ALL), &sp, buffer, sizeof(buffer));
+            PUSH_ALL.data(), PUSH_ALL.size(), &sp, buffer, sizeof(buffer));
 
     _pc = be16(buffer) - 2;  // pc on stack points the last byte of JSR.
     _s = lo(sp) | 0x0100;
@@ -111,20 +100,19 @@ void RegsMos6502::save() {
 }
 
 void RegsMos6502::save65816() {
-    static const uint8_t PUSH_ALL[] = {
-            0x22, 0x00, 0x02, noop, 0x00,  // JSL $000200; PBR=0, PC=1
-            0x08, noop,                    // PHP; P=3
-            0xC2, 0x30, noop,              // REP #$30; M=0, X=0
-            0x48, noop,                    // PHA; C=4
-            0x8B, noop,                    // PHB; DBR=6
-            0xDA, noop,                    // PHX; X=7
-            0x5A, noop,                    // PHY; Y=9
-            0x0B, noop,                    // PHD; D=11
-    };
+    static constexpr auto PUSH_ALL = SeqMos6502()
+                                             .jsl(0x00, 0x0200)  // PBR=0, PC=1
+                                             .php()              // P=3
+                                             .rep(0x30)          // M=0, X=0
+                                             .pha()              // C=4
+                                             .phb()              // DBR=6
+                                             .phx()              // X=7
+                                             .phy()              // Y=9
+                                             .phd();             // D=11
     uint8_t buffer[13];
 
     _pins->captureWrites(
-            PUSH_ALL, sizeof(PUSH_ALL), &_s, buffer, sizeof(buffer));
+            PUSH_ALL.data(), PUSH_ALL.size(), &_s, buffer, sizeof(buffer));
 
     _pbr = buffer[0];
     _pc = be16(buffer + 1) - 3;  // pc on stack points the last byte of JSL.
@@ -143,17 +131,16 @@ void RegsMos6502::save65816() {
 void RegsMos6502::saveNmi() {
     const auto &frame = _pins->frame();
     if (frame.len == 4) {
-        static constexpr uint8_t PUSH_ALL[] = {
-                0xC2, 0x30, noop,  // REP #$30; M=0, X=0
-                0x48, noop,        // PHA; C=0
-                0x8B, noop,        // PHB; DBR=2
-                0xDA, noop,        // PHX; X=3
-                0x5A, noop,        // PHY; Y=5
-                0x0B, noop,        // PHD; D=7
-        };
+        static constexpr auto PUSH_ALL = SeqMos6502()
+                                                 .rep(0x30)  // M=0, X=0
+                                                 .pha()      // C=0
+                                                 .phb()      // DBR=2
+                                                 .phx()      // X=3
+                                                 .phy()      // Y=5
+                                                 .phd();     // D=7
         uint8_t buffer[9];
-        _pins->captureWrites(
-                PUSH_ALL, sizeof(PUSH_ALL), nullptr, buffer, sizeof(buffer));
+        _pins->captureWrites(PUSH_ALL.data(), PUSH_ALL.size(), nullptr, buffer,
+                sizeof(buffer));
         _s = frame.sp;
         _pbr = frame.data[0];
         _pc = be16(frame.data + 1);
@@ -167,16 +154,10 @@ void RegsMos6502::saveNmi() {
         _d = be16(buffer + 7);
         return;
     }
-    static constexpr uint8_t PUSH_ALL[] = {
-            0x48, noop,  // PHA
-            0x8A, noop,  // TXA
-            0x48, noop,  // PHA
-            0x98, noop,  // TYA
-            0x48, noop,  // PHA
-    };
+    static constexpr auto PUSH_ALL = SeqMos6502().pha().txa().pha().tya().pha();
     uint8_t buffer[3];
     _pins->captureWrites(
-            PUSH_ALL, sizeof(PUSH_ALL), nullptr, buffer, sizeof(buffer));
+            PUSH_ALL.data(), PUSH_ALL.size(), nullptr, buffer, sizeof(buffer));
     _s = lo(frame.sp) | 0x0100;
     _pc = be16(frame.data);
     _e = 1;
@@ -188,15 +169,9 @@ void RegsMos6502::saveNmi() {
 }
 
 void RegsMos6502::setE(uint8_t value) {
-    static constexpr uint8_t SET[] = {
-            InstMos6502::SEC, noop,  // SEC
-            0xFB, noop,              // XCE
-    };
-    static constexpr uint8_t CLR[] = {
-            InstMos6502::CLC, noop,  // CLC
-            0xFB, noop,              // XCE
-    };
-    _pins->execInst(value ? SET : CLR, sizeof(SET));
+    static constexpr auto SET = SeqMos6502().sec().xce();
+    static constexpr auto CLR = SeqMos6502().clc().xce();
+    _pins->execInst(value ? SET.data() : CLR.data(), SET.size());
 }
 
 void RegsMos6502::restore() {
@@ -209,43 +184,27 @@ void RegsMos6502::restore() {
         setE(_e);
 
     const auto sp = _s - 3;  // offset RTI
-    // clang-format off
-    const uint8_t PULL_ALL[] = {
-            0xA2, uint8(sp),  // LDX #sp
-            0x9A, noop,       // TXS
-            0xA0, uint8(_y),  // LDY #_y
-            0xA2, uint8(_x),  // LDX #_x
-            0xA9, uint8(_a),  // LDA #_a
-            0x40,             // RTI
-            noop,             // fetch next op code
-            noop,             // discarded stack fetch
-            _p, lo(_pc), hi(_pc),
-    };
-    // clang-format on
-    _pins->execInst(PULL_ALL, sizeof(PULL_ALL));
+    const auto PULL_ALL =
+            SeqMos6502().ldx(sp).txs().ldy(_y).ldx(_x).lda(_a).rti(_p, _pc);
+    _pins->execInst(PULL_ALL.data(), PULL_ALL.size());
 }
 
 void RegsMos6502::restore65816() {
     const auto sp = _s - 5;  // offset PLB(dbr) and RTI(p,pc,pbr)
-    const uint8_t PULL_ALL[] = {
-            0xC2, 0x30, noop,        // REP #$30; M=0, X=0
-            0xA9, lo(_d), hi(_d),    // LDA #_d
-            0x5B, noop,              // TCD
-            0xA0, lo(_y), hi(_y),    // LDY #y
-            0xA2, lo(_x), hi(_x),    // LDX #x
-            0xA9, lo(sp), hi(sp),    // LDA #sp
-            0x1B, noop,              // TCS
-            0xA9, _a, _b,            // LDA #_b|_a
-            0xAB, noop, noop, _dbr,  // PLB (_dbr)
-            0x40,                    // RTI
-            noop, noop,              // fetch next op and increment stack
-            _p,                      // P
-            lo(_pc), hi(_pc),        // PC
-            _pbr,                    // PBR
-    };
+    const auto PULL_ALL = SeqMos6502()
+                                  .rep(0x30)  // M=0, X=0
+                                  .lda16(_d)
+                                  .tcd()
+                                  .ldy16(_y)
+                                  .ldx16(_x)
+                                  .lda16(sp)
+                                  .tcs()
+                                  .lda16(_c())
+                                  .plb(_dbr)
+                                  .rti(_p, _pc, _pbr);
 
     setE(_e);
-    _pins->execInst(PULL_ALL, sizeof(PULL_ALL));
+    _pins->execInst(PULL_ALL.data(), PULL_ALL.size());
 }
 
 void RegsMos6502::helpRegisters() const {

@@ -2,9 +2,13 @@
 #include "debugger.h"
 #include "macro_tms99110.h"
 #include "pins_tms99105.h"
+#include "seq_tms9900.h"
 
 namespace debugger {
 namespace tms99105 {
+
+using tms9900::SeqTms9900;
+
 namespace {
 // clang-format off
 //                              1         2         3         4         5
@@ -50,13 +54,9 @@ void RegsTms99105::reset() {
 }
 
 void RegsTms99105::restore() {
-    const uint16_t RTWP[] = {
-            0x0380,  // RTWP
-            _pc,     // WR14: new PC
-            _st,     // WR15: new ST
-            _wp,     // WR13: new WP
-    };
-    _pins->injectReads(RTWP, length(RTWP));
+    // WR14: new PC, WR15: new ST, WR13: new WP
+    const auto RTWP = SeqTms9900().rtwp(_pc, _st, _wp);
+    _pins->injectReads(RTWP.data(), RTWP.size());
 }
 
 void RegsTms99105::save() {

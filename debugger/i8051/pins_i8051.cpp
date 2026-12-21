@@ -5,6 +5,7 @@
 #include "inst_i8051.h"
 #include "mems_i8051.h"
 #include "regs_i8051.h"
+#include "seq_i8051.h"
 #include "signals_i8051.h"
 
 namespace debugger {
@@ -554,14 +555,9 @@ void PinsI8051::park() {
 }
 
 void PinsI8051::idle() {
-    static constexpr uint8_t JMP_HERE[] = {
-            InstI8051::SJMP,
-            0,
-            InstI8051::SJMP_HERE,
-            0,
-    };
+    static constexpr auto JMP_HERE = SeqI8051().sjmpHere();
     withEngine([&](auto e) {
-        inject<decltype(e)::value>(JMP_HERE, sizeof(JMP_HERE));
+        inject<decltype(e)::value>(JMP_HERE.data(), JMP_HERE.size());
     });
 }
 
@@ -643,13 +639,9 @@ bool PinsI8051::rawStep() {
     const auto cycles = InstI8051::busCycles(inst);
     if (cycles == 0) {
         // The break opcode (A5): feed SJMP $ in its place and stop.
+        static constexpr auto JMP_HERE = SeqI8051().sjmpHere();
         completeCycle<E>(s->inject(InstI8051::SJMP));
-        static constexpr uint8_t JMP_HERE[] = {
-                0,
-                InstI8051::SJMP_HERE,
-                0,
-        };
-        inject<E>(JMP_HERE, sizeof(JMP_HERE));
+        inject<E>(JMP_HERE.data() + 1, JMP_HERE.size() - 1);
         return false;
     }
     completeCycle<E>(s);

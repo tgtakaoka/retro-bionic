@@ -3,6 +3,7 @@
 #include "mems_h8500.h"
 #include "pins_h8500_engine.h"
 #include "regs_h8500.h"
+#include "seq_h8500.h"
 
 namespace debugger {
 namespace h8500 {
@@ -52,30 +53,17 @@ bool PinsH8500::setClockInput(uint32_t hz) {
 // holds interrupts off for the next instruction, though all are masked
 // from reset anyway.
 bool PinsH8500::setupBus() {
-    uint8_t seq[32];
-    uint_fast8_t n = 0;
-    const auto put = [&](std::initializer_list<uint8_t> bytes) {
-        for (const auto b : bytes)
-            seq[n++] = b;
-    };
-    put({0x04, 0x00, 0x8D});  // LDC.B   #0, DP
-    if (_chip.rfshcr) {
-        // MOV:G.B #0, @rfshcr:16 -- no refresh cycles, no TP state
-        put({0x15, uint8_t(_chip.rfshcr >> 8), uint8_t(_chip.rfshcr), 0x06,
-                0x00});
-    }
-    // MOV:G.B #H'F8, @wcr:16
-    put({0x15, uint8_t(_chip.wcr >> 8), uint8_t(_chip.wcr), 0x06, 0xF8});
-    // BSET.B  #bit, @irq0e:16
-    put({0x15, uint8_t(_chip.irq0eReg >> 8), uint8_t(_chip.irq0eReg),
-            uint8_t(0xC0 | _chip.irq0eBit)});
-    put({0x04, uint8_t(InstH8500::STACK_PARK >> 16), 0x8F});  // LDC.B #page, TP
-    // MOV:I.W #sp, R7
-    put({0x5F, uint8_t(InstH8500::STACK_PARK >> 8),
-            uint8_t(InstH8500::STACK_PARK)});
-    put({0x20, uint8_t(-(n + 2))});  // BRA org, from the end of the BRA
+    using S = SeqH8500;
+    auto seq = S().ldcB(0, S::DP);
+    if (_chip.rfshcr)
+        seq.movGB(0, _chip.rfshcr);  // no refresh cycles, no TP state
+    seq.movGB(0xF8, _chip.wcr)
+            .bsetB(_chip.irq0eBit, _chip.irq0eReg)
+            .ldcB(InstH8500::STACK_PARK >> 16, S::TP)
+            .movIW(uint16_t(InstH8500::STACK_PARK), 7)
+            .braOrg();
     auto org = _regs->nextIp();
-    execInst(seq, n, org, EXIT_ORG);
+    execInst(seq.data(), seq.size(), org, EXIT_ORG);
     _regs->setIp(org);
     return !_cutShort;
 }

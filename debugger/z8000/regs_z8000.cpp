@@ -3,6 +3,7 @@
 #include "debugger.h"
 #include "inst_z8000.h"
 #include "pins_z8000.h"
+#include "seq_z8000.h"
 
 namespace debugger {
 namespace z8000 {
@@ -28,10 +29,6 @@ constexpr uint32_t segmentOf(uint16_t word) {
 }
 constexpr uint16_t segmentWord(uint32_t addr) {
     return ((addr >> 16) & 0x7F) << 8;
-}
-// A long segmented address's first word, as an operand: bit 15 marks it.
-constexpr uint16_t longSegment(uint32_t addr) {
-    return 0x8000 | segmentWord(addr);
 }
 
 void segOff(CharBuffer &buffer, uint_fast8_t pos, uint32_t addr) {
@@ -127,40 +124,28 @@ void RegsZ8000::print() const {
 void RegsZ8000::save() {
     // A JR $+2 ends each sequence so the CPU refetches the exit after the
     // stores.
-    // clang-format off
-    static constexpr uint8_t SAVE_ALL[] = {
-        0x5C, 0x09, 0x00, 0x0F, hi(STORE), lo(STORE),  // LDM STORE, R0, #16
-        0xE8, 0x00,                                    // JR $+2
-    };
-    static constexpr uint8_t SAVE_CONTROL[] = {
-        0x7D, 0x07,                                    // LDCTL R0, NSP
-        0x7D, 0x15,                                    // LDCTL R1, PSAP
-        0x5C, 0x09, 0x00, 0x01, hi(STORE), lo(STORE),  // LDM STORE, R0, #2
-        0xE8, 0x00,                                    // JR $+2
-    };
-    // clang-format on
+    static constexpr auto SAVE_ALL = SeqZ8000().ldmTo(STORE, 16).jrNext();
+    static constexpr auto SAVE_CONTROL = SeqZ8000()
+                                                 .ldctlFrom(0, SeqZ8000::NSP)
+                                                 .ldctlFrom(1, SeqZ8000::PSAP)
+                                                 .ldmTo(STORE, 2)
+                                                 .jrNext();
     const auto parked = _parkedAt;
     auto org = parked;
     uint8_t buffer[32];
     if (_pins->segmented()) {
         saveSegmented(buffer, org);
     } else {
-        _pins->captureWrites(SAVE_ALL, sizeof(SAVE_ALL), buffer, 32, org);
+        _pins->captureWrites(SAVE_ALL.data(), SAVE_ALL.size(), buffer, 32, org);
         for (auto i = 0; i < 16; ++i)
             _r[i] = be16(buffer + 2 * i);
         _pins->captureWrites(
-                SAVE_CONTROL, sizeof(SAVE_CONTROL), buffer, 4, org);
+                SAVE_CONTROL.data(), SAVE_CONTROL.size(), buffer, 4, org);
         _nsp = be16(buffer + 0);
         _psap = be16(buffer + 2) & 0xFF00;  // the offset's low byte is 0
         // Back to the park, restoring R0 and R1.
-        // clang-format off
-        const uint8_t BACK[] = {
-            0x21, 0x00, hi(_r[0]), lo(_r[0]),    // LD R0, #r0
-            0x21, 0x01, hi(_r[1]), lo(_r[1]),    // LD R1, #r1
-            0x5E, 0x08, hi(parked), lo(parked),  // JP parked
-        };
-        // clang-format on
-        _pins->execInst(BACK, sizeof(BACK), org, parked);
+        const auto BACK = SeqZ8000().ldR(0, _r[0]).ldR(1, _r[1]).jp(parked);
+        _pins->execInst(BACK.data(), BACK.size(), org, parked);
     }
     _parkedAt = org;
     // The program's SSP is above the frame the debugger's trap pushed.
@@ -173,43 +158,32 @@ void RegsZ8000::save() {
 // The same in segmented mode (the Z8001's): long addresses, and NSP and
 // PSAP take two words.
 void RegsZ8000::saveSegmented(uint8_t *buffer, uint32_t &org) {
-    // clang-format off
-    static constexpr uint8_t SAVE_ALL[] = {
-        0x5C, 0x09, 0x00, 0x0F, 0x80, 0x00, hi(STORE), lo(STORE),
-                                                // LDM <<0>>STORE, R0, #16
-        0xE8, 0x00,                             // JR $+2
-    };
-    static constexpr uint8_t SAVE_CONTROL[] = {
-        0x7D, 0x06,                             // LDCTL R0, NSPSEG
-        0x7D, 0x17,                             // LDCTL R1, NSPOFF
-        0x7D, 0x24,                             // LDCTL R2, PSAPSEG
-        0x7D, 0x35,                             // LDCTL R3, PSAPOFF
-        0x5C, 0x09, 0x00, 0x03, 0x80, 0x00, hi(STORE), lo(STORE),
-                                                // LDM <<0>>STORE, R0, #4
-        0xE8, 0x00,                             // JR $+2
-    };
-    // clang-format on
+    static constexpr auto SAVE_ALL = SeqZ8000().ldmToSeg(STORE, 16).jrNext();
+    static constexpr auto SAVE_CONTROL =
+            SeqZ8000()
+                    .ldctlFrom(0, SeqZ8000::NSPSEG)
+                    .ldctlFrom(1, SeqZ8000::NSP)
+                    .ldctlFrom(2, SeqZ8000::PSAPSEG)
+                    .ldctlFrom(3, SeqZ8000::PSAP)
+                    .ldmToSeg(STORE, 4)
+                    .jrNext();
     const auto parked = _parkedAt;
-    _pins->captureWrites(SAVE_ALL, sizeof(SAVE_ALL), buffer, 32, org);
+    _pins->captureWrites(SAVE_ALL.data(), SAVE_ALL.size(), buffer, 32, org);
     for (auto i = 0; i < 16; ++i)
         _r[i] = be16(buffer + 2 * i);
-    _pins->captureWrites(SAVE_CONTROL, sizeof(SAVE_CONTROL), buffer, 8, org);
+    _pins->captureWrites(
+            SAVE_CONTROL.data(), SAVE_CONTROL.size(), buffer, 8, org);
     _nspseg = be16(buffer + 0);
     _nsp = segmentOf(_nspseg) | be16(buffer + 2);
     // The offset's low byte is 0.
     _psap = segmentOf(be16(buffer + 4)) | (be16(buffer + 6) & 0xFF00);
-    const auto seg = longSegment(parked);
-    // clang-format off
-    const uint8_t BACK[] = {
-        0x21, 0x00, hi(_r[0]), lo(_r[0]),       // LD R0, #r0
-        0x21, 0x01, hi(_r[1]), lo(_r[1]),       // LD R1, #r1
-        0x21, 0x02, hi(_r[2]), lo(_r[2]),       // LD R2, #r2
-        0x21, 0x03, hi(_r[3]), lo(_r[3]),       // LD R3, #r3
-        0x5E, 0x08, hi(seg), lo(seg), hi(parked), lo(parked),
-                                                // JP parked
-    };
-    // clang-format on
-    _pins->execInst(BACK, sizeof(BACK), org, parked);
+    const auto BACK = SeqZ8000()
+                              .ldR(0, _r[0])
+                              .ldR(1, _r[1])
+                              .ldR(2, _r[2])
+                              .ldR(3, _r[3])
+                              .jpSeg(parked);
+    _pins->execInst(BACK.data(), BACK.size(), org, parked);
 }
 
 void RegsZ8000::restore() {
@@ -220,79 +194,56 @@ void RegsZ8000::restore() {
     // Control registers, then LDM for the general registers, then LDPS for
     // the FCW and PC, so the program's mode starts with its first
     // instruction.
-    uint8_t seq[22 + 32 + 4];
     const uint16_t org16 = _parkedAt;
-    const uint16_t block = org16 + 22;
-    const uint16_t ps = block + 32;
-    // clang-format off
-    const uint8_t code[22] = {
-        0x21, 0x00, hi(_nsp), lo(_nsp),             // LD R0, #nsp
-        0x7D, 0x0F,                                 // LDCTL NSP, R0
-        0x21, 0x00, hi(_psap), lo(_psap),           // LD R0, #psap
-        0x7D, 0x0D,                                 // LDCTL PSAP, R0
-        0x5C, 0x01, 0x00, 0x0F, hi(block), lo(block),  // LDM R0, block, #16
-        0x79, 0x00, hi(ps), lo(ps),                 // LDPS ps
+    constexpr auto code = [](uint16_t nsp, uint16_t psap, uint16_t block,
+                                  uint16_t ps) {
+        return SeqZ8000()
+                .ldR(0, nsp)
+                .ldctlR0(SeqZ8000::NSP)
+                .ldR(0, psap)
+                .ldctlR0(SeqZ8000::PSAP)
+                .ldmFrom(block, 16)
+                .ldps(ps);
     };
-    // clang-format on
-    auto len = 0u;
-    for (auto b : code)
-        seq[len++] = b;
-    for (auto i = 0; i < 16; ++i) {
-        seq[len++] = hi(_r[i]);
-        seq[len++] = lo(_r[i]);
-    }
-    seq[len++] = hi(_fcw);
-    seq[len++] = lo(_fcw);
-    seq[len++] = hi(_pc);
-    seq[len++] = lo(_pc);
+    constexpr auto codeLen = code(0, 0, 0, 0).size();
+    const uint16_t block = org16 + codeLen;
+    const uint16_t ps = block + 32;
+    const auto seq =
+            code(_nsp, _psap, block, ps).words(_r, 16).be16(_fcw).be16(_pc);
     auto org = _parkedAt;
-    _pins->execInst(seq, len, org, _pc);
+    _pins->execInst(seq.data(), seq.size(), org, _pc);
     park(_pc, org);
 }
 
 // The same in segmented mode: control registers take two words, and
 // LDPS's block is four (reserved, FCW, PC segment, PC offset).
 void RegsZ8000::restoreSegmented() {
-    uint8_t seq[38 + 32 + 8];
     const uint32_t org = _parkedAt;
-    const uint32_t block = org + 38;
-    const uint32_t ps = block + 32;
-    const auto nspSeg = _nspseg;
-    const uint16_t nspOff = _nsp;
-    const auto psapSeg = segmentWord(_psap);
-    const uint16_t psapOff = _psap;
-    const auto blockSeg = longSegment(block);
-    const auto psSeg = longSegment(ps);
-    // clang-format off
-    const uint8_t code[38] = {
-        0x21, 0x00, hi(nspSeg), lo(nspSeg),     // LD R0, #nspseg
-        0x7D, 0x0E,                             // LDCTL NSPSEG, R0
-        0x21, 0x00, hi(nspOff), lo(nspOff),     // LD R0, #nspoff
-        0x7D, 0x0F,                             // LDCTL NSPOFF, R0
-        0x21, 0x00, hi(psapSeg), lo(psapSeg),   // LD R0, #psapseg
-        0x7D, 0x0C,                             // LDCTL PSAPSEG, R0
-        0x21, 0x00, hi(psapOff), lo(psapOff),   // LD R0, #psapoff
-        0x7D, 0x0D,                             // LDCTL PSAPOFF, R0
-        0x5C, 0x01, 0x00, 0x0F, hi(blockSeg), lo(blockSeg),
-                hi(block), lo(block),           // LDM R0, block, #16
-        0x79, 0x00, hi(psSeg), lo(psSeg), hi(ps), lo(ps),  // LDPS ps
+    constexpr auto code = [](uint16_t nspSeg, uint16_t nspOff, uint32_t psap,
+                                  uint32_t block, uint32_t ps) {
+        return SeqZ8000()
+                .ldR(0, nspSeg)
+                .ldctlR0(SeqZ8000::NSPSEG)
+                .ldR(0, nspOff)
+                .ldctlR0(SeqZ8000::NSP)
+                .ldR(0, segmentWord(psap))
+                .ldctlR0(SeqZ8000::PSAPSEG)
+                .ldR(0, psap)
+                .ldctlR0(SeqZ8000::PSAP)
+                .ldmFromSeg(block, 16)
+                .ldpsSeg(ps);
     };
-    // clang-format on
-    auto len = 0u;
-    for (auto b : code)
-        seq[len++] = b;
-    for (auto i = 0; i < 16; ++i) {
-        seq[len++] = hi(_r[i]);
-        seq[len++] = lo(_r[i]);
-    }
-    const auto pcSeg = segmentWord(_pc);
-    const uint16_t pcOff = _pc;
-    const uint8_t block4[] = {0, 0, hi(_fcw), lo(_fcw), hi(pcSeg), lo(pcSeg),
-            hi(pcOff), lo(pcOff)};
-    for (auto b : block4)
-        seq[len++] = b;
+    constexpr auto codeLen = code(0, 0, 0, 0, 0).size();
+    const uint32_t block = org + codeLen;
+    const uint32_t ps = block + 32;
+    const auto seq = code(_nspseg, _nsp, _psap, block, ps)
+                             .words(_r, 16)
+                             .be16(0)  // reserved
+                             .be16(_fcw)
+                             .be16(segmentWord(_pc))
+                             .be16(_pc);
     auto at = org;
-    _pins->execInst(seq, len, at, _pc);
+    _pins->execInst(seq.data(), seq.size(), at, _pc);
     park(_pc, at);
 }
 

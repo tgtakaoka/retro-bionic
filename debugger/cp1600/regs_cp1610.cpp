@@ -1,8 +1,8 @@
 #include "regs_cp1610.h"
 #include "debugger.h"
-#include "inst_cp1610.h"
 #include "mems_cp1610.h"
 #include "pins_cp1610.h"
+#include "seq_cp1610.h"
 
 namespace debugger {
 namespace cp1600 {
@@ -42,28 +42,18 @@ void RegsCp1610::reset() {
 }
 
 void RegsCp1610::save() {
-    using I = InstCp1610;
-    static constexpr uint16_t SAVE[] = {
-            I::mvo(0),
-            0,           // MVO R0, 0
-            I::gswd(0),  // GSWD R0
-            I::mvo(0),
-            0,  // MVO R0, 0
-            I::mvo(1),
-            0,  // MVO R1, 0
-            I::mvo(2),
-            0,  // MVO R2, 0
-            I::mvo(3),
-            0,  // MVO R3, 0
-            I::mvo(4),
-            0,  // MVO R4, 0
-            I::mvo(5),
-            0,  // MVO R5, 0
-            I::mvo(6),
-            0,  // MVO R6, 0
-    };
+    static constexpr auto SAVE = SeqCp1610()
+                                         .mvo(0, 0)
+                                         .gswd(0)
+                                         .mvo(0, 0)
+                                         .mvo(1, 0)
+                                         .mvo(2, 0)
+                                         .mvo(3, 0)
+                                         .mvo(4, 0)
+                                         .mvo(5, 0)
+                                         .mvo(6, 0);
     uint16_t buf[8];
-    _r[PC] = _pins->injectInsts(SAVE, sizeof(SAVE) / sizeof(SAVE[0]), buf, 8);
+    _r[PC] = _pins->injectInsts(SAVE.data(), SAVE.size(), buf, 8);
     _r[0] = buf[0];
     _sw = buf[1] & 0xF0;
     for (auto i = 1; i <= SP; ++i)
@@ -72,31 +62,22 @@ void RegsCp1610::save() {
 }
 
 void RegsCp1610::restore() {
-    using I = InstCp1610;
-    const auto pc = _r[PC];
-    const uint16_t RESTORE[] = {
-            I::mvii(0),
-            _sw,         // MVII sw, R0
-            I::rswd(0),  // RSWD R0
-            I::mvii(0),
-            _r[0],  // MVII r0, R0
-            I::mvii(1),
-            _r[1],  // MVII r1, R1
-            I::mvii(2),
-            _r[2],  // MVII r2, R2
-            I::mvii(3),
-            _r[3],  // MVII r3, R3
-            I::mvii(4),
-            _r[4],  // MVII r4, R4
-            I::mvii(5),
-            _r[5],  // MVII r5, R5
-            I::mvii(6),
-            _r[SP],  // MVII sp, R6
-            I::J,
-            I::j2(pc, _intff ? 1 : 2),
-            I::j3(pc),  // JE/JD pc
-    };
-    _pins->resumeInsts(RESTORE, sizeof(RESTORE) / sizeof(RESTORE[0]));
+    auto RESTORE = SeqCp1610()
+                           .mvii(_sw, 0)
+                           .rswd(0)
+                           .mvii(_r[0], 0)
+                           .mvii(_r[1], 1)
+                           .mvii(_r[2], 2)
+                           .mvii(_r[3], 3)
+                           .mvii(_r[4], 4)
+                           .mvii(_r[5], 5)
+                           .mvii(_r[SP], 6);
+    if (_intff) {
+        RESTORE.je(_r[PC]);
+    } else {
+        RESTORE.jd(_r[PC]);
+    }
+    _pins->resumeInsts(RESTORE.data(), RESTORE.size());
 }
 
 void RegsCp1610::helpRegisters() const {

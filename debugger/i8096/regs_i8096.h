@@ -56,11 +56,6 @@ private:
     uint16_t read_upper16(uint16_t addr) const;
     void write_upper16(uint16_t addr, uint16_t data) const;
 
-    template <typename T, uint_fast8_t SIZE>
-    inline auto length(const T (&array)[SIZE]) const {
-        return SIZE;
-    }
-
     static constexpr auto ADDR_INT_PENDING = 0x09;
     static constexpr auto ADDR_INT_PENDING1 = 0x12;
     static constexpr auto ADDR_WSR = 0x14;

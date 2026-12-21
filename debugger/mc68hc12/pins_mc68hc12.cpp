@@ -8,6 +8,7 @@
 #include "pins_mc68hc12_cycle.h"
 #include "queue_mc68hc12.h"
 #include "regs_mc68hc12.h"
+#include "seq_mc68hc12.h"
 #include "signals_mc68hc12.h"
 
 namespace debugger {
@@ -169,11 +170,10 @@ void PinsMc68hc12::resetPins() {
 void PinsMc68hc12::startPark() {
     Cycles::reset();
     // The reset vector (VfPPP) points at the park.
-    static constexpr uint8_t BRA_HERE[] = {
-            InstMc68hc12::BRA, InstMc68hc12::BRA_HERE};
+    static constexpr auto BRA_HERE = SeqMc68hc12().braPark();
     static constexpr uint8_t vec[] = {hi(PARK), lo(PARK)};
     const Window win{InstMc68hc12::VEC_RESET, vec, sizeof(vec)};
-    execute(PARK, BRA_HERE, sizeof(BRA_HERE), nullptr, 0, EXIT_PARK, &win,
+    execute(PARK, BRA_HERE.data(), BRA_HERE.size(), nullptr, 0, EXIT_PARK, &win,
             false);
     _init.configSystem(regs<RegsMc68hc12>());
     systemConfigured();
@@ -364,8 +364,7 @@ void PinsMc68hc12::execInst(const uint8_t *inst, uint8_t len, Capture *cap,
 // |s| reads an exception vector: answer the park, capture the context the
 // CPU stacks, and park there. |stacked| gets the stacked bytes.
 void PinsMc68hc12::exception(Signals *s, bool breakTrap, Capture *stacked) {
-    static constexpr uint8_t BRA_HERE[] = {
-            InstMc68hc12::BRA, InstMc68hc12::BRA_HERE};
+    static constexpr auto BRA_HERE = SeqMc68hc12().braPark();
     static constexpr uint8_t vec[] = {hi(PARK), lo(PARK)};
     const Window win{static_cast<uint16_t>(s->addr), vec, sizeof(vec)};
     const auto size = regs<RegsMc68hc12>()->frame();
@@ -377,12 +376,12 @@ void PinsMc68hc12::exception(Signals *s, bool breakTrap, Capture *stacked) {
         sp = _stacked.frame(frame, size);
         if (stacked)
             *stacked = _stacked;
-        execute(PARK, BRA_HERE, sizeof(BRA_HERE), nullptr, 0, EXIT_PARK, &win,
-                false);
+        execute(PARK, BRA_HERE.data(), BRA_HERE.size(), nullptr, 0, EXIT_PARK,
+                &win, false);
     } else {
         Capture cap;
-        execute(PARK, BRA_HERE, sizeof(BRA_HERE), &cap, size, EXIT_PARK, &win,
-                false);
+        execute(PARK, BRA_HERE.data(), BRA_HERE.size(), &cap, size, EXIT_PARK,
+                &win, false);
         sp = cap.frame(frame, size);
         if (stacked)
             *stacked = cap;

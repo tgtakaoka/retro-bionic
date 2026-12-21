@@ -1,9 +1,13 @@
 #include "regs_im6100.h"
 #include "debugger.h"
 #include "pins_im6100.h"
+#include "seq_pdp8.h"
 
 namespace debugger {
 namespace im6100 {
+
+using pdp8::SeqPdp8;
+
 namespace {
 //                             1         2         3         4
 //                   0123456789012345678901234567890123456789012
@@ -28,16 +32,20 @@ void RegsIm6100::print() const {
 }
 
 void RegsIm6100::save() {
-    static const uint16_t SAVE[] = {
-            04322, 07000,  // JMS 7722; dummy read, capture PC
-            03001, 07000,  // DCA 0001; dummy read, capture AC
-            07701,         // ACL     ; MQ->AC
-            03002, 07000,  // DCA 0002; dummy read, capture MQ
-            06004, 07000,  // GTF     ; FLAGS->AC, dummy read, dummy write
-            03003, 07000,  // DCA 0003; dummy read, capture FLAGS
-    };
+    static constexpr auto SAVE = SeqPdp8()
+                                         .jms(07722)
+                                         .dummyRead()
+                                         .dca(1)  // AC
+                                         .dummyRead()
+                                         .acl()
+                                         .dca(2)  // MQ
+                                         .dummyRead()
+                                         .gtf()
+                                         .dummyRead()
+                                         .dca(3)  // FLAGS
+                                         .dummyRead();
     uint16_t buffer[5];
-    _pins->captureWrites(SAVE, length(SAVE), buffer, length(buffer));
+    _pins->captureWrites(SAVE.data(), SAVE.size(), buffer, length(buffer));
     _pc = (buffer[0] - 1) & 07777;  // offset JMS instruction
     _ac = buffer[1];
     _mq = buffer[2];
@@ -52,44 +60,23 @@ void RegsIm6100::save() {
 // program enables interrupts itself.
 void RegsIm6100::restore() {
     _pins->gateInterrupts(_ieff() == 0);
-    const uint16_t FLAGS[] = {
-            07200,          // CLA
-            01002, _mq,     // TAD 0002  ; Load MQ
-            07421,          // MQL       ; AC->MQ
-            01003, _flags,  // TAD 0003  ; Load FLAGS
-            06005, 07000,   // RTF       ; AC->FLAGS, dummy read, dummy write
-    };
+    auto seq =
+            SeqPdp8().cla().tad(2, _mq).mql().tad(3, _flags).rtf().dummyRead();
     // RTF turns interrupts on, one instruction late: an IOF there turns
     // them off again when the program had them off.
-    static constexpr uint16_t IOF[] = {
-            06002, 07000,  // IOF       ; dummy read, dummy write
-    };
-    const uint16_t JUMP[] = {
-            07200,          // CLA
-            01001, _ac,     // TAD 0001  ; Load AC
-            05400, _pc,     // JMP I 0000; Jump to PC
-    };
-    uint16_t seq[length(FLAGS) + length(IOF) + length(JUMP)];
-    uint_fast8_t n = 0;
-    for (auto w : FLAGS)
-        seq[n++] = w;
-    if (_ieff() == 0) {
-        for (auto w : IOF)
-            seq[n++] = w;
-    }
-    for (auto w : JUMP)
-        seq[n++] = w;
-    _pins->injectReads(seq, n);
+    if (_ieff() == 0)
+        seq.iof().dummyRead();
+    seq.cla().tad(1, _ac).jmpI(_pc);
+    _pins->injectReads(seq.data(), seq.size());
 }
 
 void RegsIm6100::breakPoint() {
-    static const uint16_t EXIT_CP[] = {
-            05323,  // JMP 7723  ; Control panel vector
-            06001,  // ION       ; Exit from Panel mode after next instruction
-            05323,  // JMP 7723
-    };
+    // The first JMP is the control panel vector. ION leaves panel mode after
+    // the next instruction.
+    static constexpr auto EXIT_CP = SeqPdp8().jmp(07723).ion().jmp(07723);
     uint16_t buffer[1];
-    _pins->captureWrites(EXIT_CP, length(EXIT_CP), buffer, length(buffer));
+    _pins->captureWrites(
+            EXIT_CP.data(), EXIT_CP.size(), buffer, length(buffer));
     save();
     _pc = buffer[0] - 1;  // offset break point HLT
 }

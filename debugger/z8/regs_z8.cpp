@@ -1,6 +1,7 @@
 #include "regs_z8.h"
 #include "debugger.h"
 #include "pins_z8.h"
+#include "seq_z8.h"
 
 namespace debugger {
 namespace z8 {
@@ -33,12 +34,8 @@ void RegsZ8::save() {
 // The stack is external, so a PUSH's write is captured; INCW SP keeps SP
 // where it was.
 void RegsZ8::save_ie() {
-    const uint8_t SAVE_IE[] = {
-            0xA0, sph(),    // INCW SP
-            0x70, ieReg(),  // PUSH IMR/SYM
-            0x8F,           // DI
-    };
-    _pins->captureWrites(SAVE_IE, sizeof(SAVE_IE), nullptr, &_ie, 1);
+    const auto SAVE_IE = SeqZ8().incw(sph()).push(ieReg()).di();
+    _pins->captureWrites(SAVE_IE.data(), SAVE_IE.size(), nullptr, &_ie, 1);
 }
 
 void RegsZ8::save_all_r() {
@@ -53,28 +50,21 @@ void RegsZ8::restore() {
     }
     if ((_ie & ieBit()) && !fastIret()) {
         // IRET enables interrupts together with the jump.
-        const uint8_t IRET[] = {
-                0xE6, ieReg(), uint8(_ie & ~ieBit()),  // LD IMR/SYM, #_ie-EI
-                // room for the FLAGS and PC that IRET pops, injected below
-                0x80, sph(),                           // DECW SP
-                0x80, sph(),                           // DECW SP
-                0x80, sph(),                           // DECW SP
-                0xBF, 0,  // IRET, which reads the next byte first
-                _flags, hi(_pc), lo(_pc),
-        };
-        _pins->execInst(IRET, sizeof(IRET));
+        const auto IRET = SeqZ8().ldImm(ieReg(), _ie & ~ieBit())
+                                  // room for the FLAGS and PC that IRET pops
+                                  .decw(sph())
+                                  .decw(sph())
+                                  .decw(sph())
+                                  .iret(_flags, _pc);
+        _pins->execInst(IRET.data(), IRET.size());
         return;
     }
     // A fast IRET pops nothing; an interrupt can still come in before the
     // JP when one was enabled in a fast interrupt handler.
-    const uint8_t LD_IE[] = {
-            0xE6, ieReg(), _ie,  // LD IMR/SYM, #_ie
-    };
-    _pins->execInst(LD_IE, sizeof(LD_IE));
-    const uint8_t JP[] = {
-            0x8D, hi(_pc), lo(_pc),  // JP _pc
-    };
-    _pins->execInst(JP, sizeof(JP));
+    const auto LD_IE = SeqZ8().ldImm(ieReg(), _ie);
+    _pins->execInst(LD_IE.data(), LD_IE.size());
+    const auto JP = SeqZ8().jp(_pc);
+    _pins->execInst(JP.data(), JP.size());
 }
 
 constexpr const char *const RegsZ8::REGS8[18] = {

@@ -4,10 +4,13 @@
 #include "digital_bus.h"
 #include "mems_tms9995.h"
 #include "regs_tms9995.h"
+#include "seq_tms9900.h"
 #include "signals_tms9995.h"
 
 namespace debugger {
 namespace tms9995 {
+
+using tms9900::SeqTms9900;
 
 // clang-format off
 /**
@@ -330,47 +333,47 @@ constexpr uint16_t ZERO = 0x0000;   // @>0000
 
 uint8_t PinsTms9995::internal_read(uint16_t addr) {
     // MOVB @addr, @>0000; I:I:s:s:R:d:d:i:i:W
-    const uint16_t MOVB[] = {0xD820, addr};
-    injectReads(MOVB, 2);    // I:I:s:s; MOVB @addr,
-    cycle();                 // R      ; on-chip read
-    injectReads(&ZERO, 1);   // d:d    ; @>0000
-    injectReads(&JMP_6, 1);  // i:i    ; JMP $-6
-    const auto data = capture();  // W ; the byte read
-    cycle();                 // the JMP finishes
+    const auto MOVB = SeqTms9900().movbFrom(addr);
+    injectReads(MOVB.data(), MOVB.size());  // I:I:s:s; MOVB @addr,
+    cycle();                                // R      ; on-chip read
+    injectReads(&ZERO, 1);                  // d:d    ; @>0000
+    injectReads(&JMP_6, 1);                 // i:i    ; JMP $-6
+    const auto data = capture();            // W ; the byte read
+    cycle();                                // the JMP finishes
     return data;
 }
 
 void PinsTms9995::internal_write(uint16_t addr, uint8_t data) {
     // MOVB @>0000, @addr; I:I:s:s:R:d:d:i:i:W
-    const uint16_t MOVB[] = {0xD820, 0x0000};
-    injectReads(MOVB, 2);    // I:I:s:s; MOVB @>0000,
-    inject(data);            // R      ; the byte to write
-    injectReads(&addr, 1);   // d:d    ; @addr
-    injectReads(&JMP_6, 1);  // i:i    ; JMP $-6
-    cycle();                 // W      ; on-chip write
-    cycle();                 // the JMP finishes
+    static constexpr auto MOVB = SeqTms9900().movbFrom(0x0000);
+    injectReads(MOVB.data(), MOVB.size());  // I:I:s:s; MOVB @>0000,
+    inject(data);                           // R      ; the byte to write
+    injectReads(&addr, 1);                  // d:d    ; @addr
+    injectReads(&JMP_6, 1);                 // i:i    ; JMP $-6
+    cycle();                                // W      ; on-chip write
+    cycle();                                // the JMP finishes
 }
 
 uint16_t PinsTms9995::internal_read16(uint16_t addr) {
     // MOV @addr, @>0000; I:I:s:s:R:d:d:i:i:W:w
     uint16_t data;
-    const uint16_t MOV[] = {0xC820, addr};
-    injectReads(MOV, 2);      // I:I:s:s; MOV @addr,
-    cycle();                  // R      ; on-chip read
-    injectReads(&ZERO, 1);    // d:d    ; @>0000
-    injectReads(&JMP_6, 1);   // i:i    ; JMP $-6
-    captureWrites(&data, 1);  // W:w    ; the word read
-    cycle();                  // the JMP finishes
+    const auto MOV = SeqTms9900().movFrom(addr);
+    injectReads(MOV.data(), MOV.size());  // I:I:s:s; MOV @addr,
+    cycle();                              // R      ; on-chip read
+    injectReads(&ZERO, 1);                // d:d    ; @>0000
+    injectReads(&JMP_6, 1);               // i:i    ; JMP $-6
+    captureWrites(&data, 1);              // W:w    ; the word read
+    cycle();                              // the JMP finishes
     return data;
 }
 
 void PinsTms9995::internal_write16(uint16_t addr, uint16_t data) {
     // MOV @>0000, @addr; I:I:s:s:R:r:d:d:i:i:W
-    const uint16_t MOV[] = {0xC820, 0x0000, data, addr};
-    injectReads(MOV, 4);     // I:I:s:s:R:r:d:d; MOV @>0000, @addr
-    injectReads(&JMP_6, 1);  // i:i            ; JMP $-6
-    cycle();                 // W              ; on-chip write
-    cycle();                 // the JMP finishes
+    const auto MOV = SeqTms9900().movFrom(0x0000).srcData(data).dst(addr);
+    injectReads(MOV.data(), MOV.size());  // I:I:s:s:R:r:d:d; MOV @>0000, @addr
+    injectReads(&JMP_6, 1);               // i:i            ; JMP $-6
+    cycle();                              // W              ; on-chip write
+    cycle();                              // the JMP finishes
 }
 
 // Answers the CPU's reads with |data|, words high byte first; an on-chip

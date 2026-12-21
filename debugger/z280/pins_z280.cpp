@@ -4,6 +4,7 @@
 #include "inst_z280.h"
 #include "mems_z280.h"
 #include "regs_z280.h"
+#include "seq_z280.h"
 #include "signals_z280.h"
 
 namespace debugger {
@@ -517,39 +518,29 @@ void PinsZ280::disableRefresh() {
     // the longest interval; rate 0 is a special case, not the slowest.
     // The register is on-chip at FFxxE8, and reset clears the I/O Page, so
     // set the page to FF and put it back or later I/O never reaches the bus.
-    // clang-format off
-    static constexpr uint8_t REFRESH_OFF[] = {
-        0x0E, 0x08,        // LD C, 08H       ; I/O Page register
-        0x21, 0xFF, 0x00,  // LD HL, 00FFH    ; on-chip peripheral page
-        0xED, 0x6E,        // LDCTL (C), HL
-        0x01, 0xE8, 0x00,  // LD BC, 00E8H    ; Refresh Rate register
-        0x3E, 0x3F,        // LD A, 3FH       ; E=0, slowest rate
-        0xED, 0x79,        // OUT (C), A
-        0x0E, 0x08,        // LD C, 08H       ; I/O Page register
-        0x21, 0x00, 0x00,  // LD HL, 0000H    ; back to the reset value
-        0xED, 0x6E,        // LDCTL (C), HL
-        0x18, 0xE9,        // JR 0000H
-    };
-    // clang-format on
+    static constexpr auto REFRESH_OFF =
+            SeqZ280()
+                    .ldctl(SeqZ280::IOP, 0x00FF)  // on-chip peripheral page
+                    .ldBc(0x00E8)                 // Refresh Rate register
+                    .ldA(0x3F)                    // E=0, slowest rate
+                    .outCA()
+                    .ldctl(SeqZ280::IOP, 0x0000)  // back to the reset value
+                    .jrOrg();
     auto org = _regs->nextIp();
-    execInst(REFRESH_OFF, sizeof(REFRESH_OFF), org, EXIT_ORG);
+    execInst(REFRESH_OFF.data(), REFRESH_OFF.size(), org, EXIT_ORG);
 }
 
 void PinsZ280::disableCache() {
     // The on-chip memory comes up as a cache, hiding fetches. I=1 stops
     // new ones, PCACHE drops the rest, and the jump home parks the CPU.
-    // clang-format off
-    static constexpr uint8_t CACHE_OFF[] = {
-        0x0E, 0x12,        // LD C, 12H       ; Cache Control register
-        0x21, 0x60, 0x00,  // LD HL, 0060H    ; I=1 D=1: cache nothing
-        0xED, 0x6E,        // LDCTL (C), HL
-        0xED, 0x65,        // PCACHE          ; drop the lines filled before
-        0x00,              // NOP             ; keep the array even
-        0x18, 0xF4,        // JR 0000H
-    };
-    // clang-format on
+    static constexpr auto CACHE_OFF =
+            SeqZ280()
+                    .ldctl(SeqZ280::CACHE, 0x0060)  // I=1 D=1: cache nothing
+                    .pcache()  // drop the lines filled before
+                    .nop()     // keep the sequence even
+                    .jrOrg();
     auto org = _regs->nextIp();
-    execInst(CACHE_OFF, sizeof(CACHE_OFF), org, EXIT_ORG);
+    execInst(CACHE_OFF.data(), CACHE_OFF.size(), org, EXIT_ORG);
 }
 
 
