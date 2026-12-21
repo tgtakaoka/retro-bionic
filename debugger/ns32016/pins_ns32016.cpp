@@ -664,7 +664,7 @@ void PinsNs32016::serveRead(Signals *s) {
         s->data = 0;
     } else if (disk()->isSelected(addr)) {
         s->data = uint16(disk()->read(addr | 1), disk()->read(addr & ~1));
-    } else if (_devs->isSelected(addr)) {
+    } else if (devs<DevsNs32016>()->isSelected(addr)) {
         const uint16_t v = _devs->read(addr) & 0xFF;
         s->data = v | (v << 8);
     } else if (_xlat && _mmu.isSelected(addr)) {
@@ -694,7 +694,7 @@ void PinsNs32016::storeWrite(Signals *s) {
         if (s->highLane())
             disk()->write(addr | 1, hi(s->data));
         noInterrupts();
-    } else if (_devs->isSelected(addr)) {
+    } else if (devs<DevsNs32016>()->isSelected(addr)) {
         _devs->write(addr, s->lowLane() ? lo(s->data) : hi(s->data));
     } else if (s->wordAccess()) {
         mems->write_bus(addr, s->data);
@@ -1057,10 +1057,19 @@ bool PinsNs32016::step(bool show) {
 // handlers. Returns whether the CPU parked in a debugger trap.
 bool PinsNs32016::loop() {
     _inTrap = false;
+    // Reads since the last write, fetches aside: a trap entry's program
+    // base comes third, and only then is the ring searched for the rest.
+    uint_fast8_t reads = 0;
     auto s = resumeCycle();
     for (uint_fast8_t n = 0;; ++n) {
         Entry entry;
-        if (trapEntry(s, entry)) {
+        const auto third = reads == 2 && !s->fetching();
+        if (s->write()) {
+            reads = 0;
+        } else if (!s->fetching()) {
+            ++reads;
+        }
+        if (third && trapEntry(s, entry)) {
             const auto nmi = entry.ack && _nmiPending && nmiAck(entry.ack);
             if (nmi || breakEntry(entry)) {
                 Frame frame;
@@ -1082,6 +1091,7 @@ bool PinsNs32016::loop() {
                 }
                 forwardTrap();
                 _inTrap = false;
+                reads = 0;
                 s = resumeCycle();
                 setRunning(true);
                 continue;
@@ -1102,7 +1112,8 @@ bool PinsNs32016::loop() {
             serveCycle(s);
             s = nextCycle(idle_timeout);
         }
-        s = checkCycle(s);
+        if (_checking || _store.lanes)
+            s = checkCycle(s);
         for (auto polls = 0; s == nullptr; ++polls) {
             // Only in WAIT can no cycle start while interrupts run: an
             // instruction without bus cycles, or one waiting for the FPU,
