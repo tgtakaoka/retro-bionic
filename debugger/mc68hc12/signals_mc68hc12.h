@@ -51,8 +51,13 @@ struct Signals final : SignalsBase<Signals> {
     // The bytes the cycle moves, from its address, and the one at |addr|:
     // the even byte rides AD8-AD15, the odd one AD0-AD7, whatever the
     // address; #LSTRB equal to A0 is a word.
-    uint_fast8_t bytes() const;
-    uint8_t byteAt(uint16_t addr) const;
+    uint_fast8_t bytes() const {
+        const auto lstrb = (cntl() & S_LSTRB) != 0;
+        return lstrb == ((addr & 1) != 0) ? 2 : 1;
+    }
+    uint8_t byteAt(uint16_t a) const {
+        return (a & 1) ? data & 0xFF : data >> 8;
+    }
 
     // IPIPE1:0, the queue movement sampled at the E rise (it refers to
     // the previous cycle's data), and the execution start sampled at the

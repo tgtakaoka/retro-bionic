@@ -1,6 +1,5 @@
 #include "devs_mc68hc12.h"
 #include <strings.h>
-#include "mc6850.h"
 #include "mc68hc12_init.h"
 #include "mc68hc12_sci_handler.h"
 
@@ -47,14 +46,6 @@ bool DevsMc68hc12::loopDevices() {
 void DevsMc68hc12::setIdle(bool idle) {
 #if defined(ENABLE_SERIAL_HANDLER)
     _sci->setIdle(idle);
-#endif
-}
-
-bool DevsMc68hc12::isSelected(uint32_t addr) const {
-#if defined(ENABLE_SERIAL_HANDLER)
-    return _acia->isSelected(addr) || _sci->isSelected(addr);
-#else
-    return _acia->isSelected(addr);
 #endif
 }
 

@@ -2,6 +2,7 @@
 #define __DEVS_MC68HC12_H__
 
 #include "devs.h"
+#include "mc6850.h"
 #include "serial_handler.h"
 
 #define ACIA_BASE 0xDF00
@@ -19,7 +20,14 @@ struct DevsMc68hc12 final : Devs {
     void reset() override;
     bool loopDevices() override;
     void setIdle(bool idle) override;
-    bool isSelected(uint32_t addr) const override;
+    // Inline for the bus cycles: Mc6850 is final.
+    bool isSelected(uint32_t addr) const override {
+#if defined(ENABLE_SERIAL_HANDLER)
+        return _acia->isSelected(addr) || _sci->isSelected(addr);
+#else
+        return _acia->isSelected(addr);
+#endif
+    }
     uint16_t read(uint32_t addr) const override;
     void write(uint32_t addr, uint16_t data) const override;
 
@@ -29,7 +37,7 @@ struct DevsMc68hc12 final : Devs {
 
 private:
     Mc68hc12Init &_init;
-    Device *_acia;
+    Mc6850 *const _acia;
 #if defined(ENABLE_SERIAL_HANDLER)
     SerialHandler *_sci;
 #endif
