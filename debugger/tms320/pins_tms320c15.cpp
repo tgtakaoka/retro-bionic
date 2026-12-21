@@ -239,7 +239,7 @@ uint16_t PinsTms320C15::captureWrite() {
 bool PinsTms320C15::rawStep() {
     auto s = prepareCycle();
 interrupt:
-    const auto inst = _mems->read(s->addr);
+    const auto inst = mems<MemsTms320C15>()->read_word(s->addr);
     const auto cycles = InstTms3201X::cycles(inst);
     if (cycles == 0) {
         // A break point or unknown opcode: branch to self, left unexecuted.
