@@ -384,9 +384,10 @@ template <typename S>
 void PinsH8500Engine<S>::serveRead(Signals *s) {
     if (!s->readMemory())
         return;
+    const auto devs = this->devs<DevsMc6800>();
     const auto maddr = wrap(s->addr);
-    if (_devs->isSelected(maddr)) {
-        s->data = Signals::lanes(_devs->read(maddr));
+    if (devs->isSelected(maddr)) {
+        s->data = Signals::lanes(devs->read(maddr));
     } else {
         s->data = Signals::readBus(mems<MemsH8500>(), maddr);
     }
@@ -396,17 +397,18 @@ template <typename S>
 void PinsH8500Engine<S>::storeWrite(Signals *s) {
     if (!s->writeMemory())
         return;
+    const auto devs = this->devs<DevsMc6800>();
     const auto mems = this->mems<MemsH8500>();
     const auto maddr = wrap(s->addr);
     if (s->wordWrite()) {
-        if (_devs->isSelected(maddr)) {
-            _devs->write(maddr, hi(s->data));
-            _devs->write(maddr + 1, lo(s->data));
+        if (devs->isSelected(maddr)) {
+            devs->write(maddr, hi(s->data));
+            devs->write(maddr + 1, lo(s->data));
         } else {
             mems->write_bus(maddr & ~1, s->data);
         }
-    } else if (_devs->isSelected(maddr)) {
-        _devs->write(maddr, s->lane());
+    } else if (devs->isSelected(maddr)) {
+        devs->write(maddr, s->lane());
     } else {
         mems->write_byte(maddr, s->lane());
     }
