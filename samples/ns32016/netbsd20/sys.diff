@@ -1,0 +1,3562 @@
+--- sys/arch/pc532/conf/Makefile.pc532
++++ sys/arch/pc532/conf/Makefile.pc532
+@@ -32,8 +32,8 @@
+ ## (2) compile settings
+ ##
+ CWARNFLAGS+=	-Wno-format
+-CFLAGS+=	-msb
+-AFLAGS+=	-x assembler-with-cpp -traditional-cpp
++CFLAGS+=	-msb -m32032 -msoft-float
++AFLAGS+=	-m32032 -x assembler-with-cpp -traditional-cpp
+ 
+ ##
+ ## (3) libkern and compat
+@@ -61,10 +61,10 @@
+ ##
+ CHECK!= ${LD} --version 2>&1; :
+ .if ${CHECK:Minvalid} == ""
+-TEXTADDR?=      E0002020
++TEXTADDR?=      2020
+ .else
+ LINKFORMAT=     -z
+-TEXTADDR?=      E0002000
++TEXTADDR?=      2000
+ .endif
+ 
+ ##
+--- sys/arch/pc532/conf/files.pc532
++++ sys/arch/pc532/conf/files.pc532
+@@ -8,8 +8,6 @@
+ 
+ maxusers 2 16 64
+ 
+-defflag	CPU30MHZ
+-defflag	NS381
+ 
+ device	mainbus {[addr = -1], [irq = -1]}
+ attach	mainbus at root
+@@ -18,35 +16,20 @@
+ # Memory Disk for install floppy
+ file	dev/md_root.c			memory_disk_hooks
+ 
+-device	rtc
+-attach	rtc at mainbus
+ device	clock
+ attach	clock at mainbus
+ file	arch/pc532/pc532/clock.c
+ 
+-device	scn: tty
+-attach	scn at mainbus
+-file	arch/pc532/dev/scn.c		scn needs-flag
+-
+-#device	lpt: ether, ifnet, arp
+-attach	lpt at mainbus
+-file	arch/pc532/dev/lpt.c		lpt needs-flag
++device	acia: tty
++attach	acia at mainbus
++file	arch/pc532/dev/acia.c		acia needs-flag
++
++device	bd: disk
++attach	bd at mainbus
++file	arch/pc532/dev/bd.c		bd needs-flag
+ 
+ include "dev/scsipi/files.scsipi"
+ 
+-device	ncr: scsi, ncr5380sbc
+-attach	ncr at mainbus
+-# gcc-3.3.2 bug fix; see doc/HACKS - gcc-pc532-duffs_device
+-file	arch/pc532/dev/ncr.c		ncr needs-flag compile-with "${CC_NOERROR}"
+-#device	aic: scsi
+-#attach	aic at mainbus
+-#file	arch/pc532/dev/aic.c		aic needs-flag
+-
+-file	arch/pc532/fpu/ieee_dze.c
+-file	arch/pc532/fpu/ieee_handler.c
+-file	arch/pc532/fpu/ieee_invop.c
+-file	arch/pc532/fpu/ieee_ovfl.c
+-file	arch/pc532/fpu/ieee_subnormal.c
+ 
+ file	dev/cons.c
+ file	dev/cninit.c
+--- sys/arch/pc532/conf/majors.pc532
++++ sys/arch/pc532/conf/majors.pc532
+@@ -11,7 +11,7 @@
+ device-major	pts		char 5			pty
+ device-major	ptc		char 6			pty
+ device-major	log		char 7
+-device-major	scn		char 8			scn
++device-major	acia		char 8			acia
+ device-major	md		char 9   block 3	md
+ device-major	st		char 10  block 2	st
+ device-major	filedesc	char 11
+@@ -36,6 +36,7 @@
+ device-major	systrace	char 33			systrace
+ device-major	cgd		char 34  block 14	cgd
+ device-major	ksyms		char 35			ksyms
++device-major	bd		char 36  block 15	bd
+ 
+ # Majors up to 143 are reserved for machine-dependant drivers.
+ # New machine-independant driver majors are assigned in
+--- sys/arch/pc532/conf/std.pc532
++++ sys/arch/pc532/conf/std.pc532
+@@ -6,26 +6,8 @@
+ 
+ mainbus0 	at root
+ clock0 		at mainbus0		# system timer
+-rtc0		at mainbus0		# realtime clock
+-ncr0		at mainbus0		# ncr SCSI driver
+-scsibus0	at ncr? 		# ncr SCSI bus
+-#aic*		at mainbus0		# aic SCSI driver
+-#scsibus1	at aic?			# aic SCSI bus
+-#XXX Wildcards don't work with holes at the moment,
+-#XXX so we do a config for every channel.
+-#XXX The following is better, but still wrong:
+-#scn*		at mainbus0
+-#XXX It should look like:
+-#scn*		at mainbus0
+-#scntty*	at scn? channel?
+-scn0		at mainbus? flags 0x1 # addr 0x28000000
+-scn1		at mainbus? flags 0x0 # addr 0x28000008
+-scn2		at mainbus? flags 0x0 # addr 0x28000010
+-scn3		at mainbus? flags 0x0 # addr 0x28000018
+-scn4		at mainbus? flags 0x0 # addr 0x28000020
+-scn5		at mainbus? flags 0x0 # addr 0x28000028
+-scn6		at mainbus? flags 0x0 # addr 0x28000030
+-scn7		at mainbus? flags 0x0 # addr 0x28000038
++acia0		at mainbus0		# console
++bd*		at mainbus0		# block disks
+ 
+ options 	EXEC_AOUT	# a.out executables
+ options 	EXEC_SCRIPT	# #! scripts
+--- sys/arch/pc532/include/aout_machdep.h
++++ sys/arch/pc532/include/aout_machdep.h
+@@ -40,6 +40,7 @@
+ #define	_PC532_EXEC_H_
+ 
+ #define	AOUT_LDPGSZ	4096
++#define	AOUT_TXTADDR	0x2000		/* VM_MIN_ADDRESS */
+ 
+ /* Relocation format. */
+ struct relocation_info_pc532 {
+--- sys/arch/pc532/include/cpu.h
++++ sys/arch/pc532/include/cpu.h
+@@ -111,14 +111,10 @@
+ #define	DELAY(n)		delay(n)
+ void	delay __P((int));
+ 
+-/* ieee_handler.c */
+-int	ieee_handle_exception __P((struct lwp *));
+-
+ /* locore.s */
+ void	delay __P((int));
+ struct pcb;
+ void	proc_trampoline __P((void));
+-int	ram_size __P((void *));
+ void	restore_fpu_context __P((struct pcb *));
+ void	save_fpu_context __P((struct pcb *));
+ 
+@@ -126,8 +122,11 @@
+ void	dumpconf __P((void));
+ void	softnet __P((void *));
+ 
+-/* mainbus.c */
+-void	icu_init __P((u_char *));
++/* intr.c */
++void	intr_dispatch __P((struct intrframe));
++
++/* acia.c */
++int	acia_serve __P((void));
+ 
+ /* vm_machdep.c */
+ int	kvtop __P((caddr_t));
+--- sys/arch/pc532/include/cpufunc.h
++++ sys/arch/pc532/include/cpufunc.h
+@@ -33,15 +33,25 @@
+ #ifndef _NS532_CPUFUNC_H_
+ #define	_NS532_CPUFUNC_H_
+ 
++#include <machine/icu.h>
++
++#define	MMU_reg_ptb0	MMU_PTB0
++#define	MMU_reg_ptb1	MMU_PTB1
++#define	MMU_reg_ivar0	MMU_IVAR0
++#define	MMU_reg_ivar1	MMU_IVAR1
++#define	MMU_reg_tear	MMU_TEAR
++#define	MMU_reg_mcr	MMU_MCR
++#define	MMU_reg_msr	MMU_MSR
++
+ /*
+  * Load a mmu register.
+  */
+-#define	lmr(reg, src) __asm __volatile("lmr " #reg ",%0" : : "g" (src))
++#define	lmr(reg, src) ((void)(IOD(__CONCAT(MMU_reg_,reg)) = (unsigned int)(src)))
+ 
+ /*
+  * Store a mmu register.
+  */
+-#define	smr(reg, dst) __asm __volatile("smr " #reg ",%0" : "=g" (dst) :)
++#define	smr(reg, dst) ((dst) = IOD(__CONCAT(MMU_reg_,reg)))
+ 
+ /*
+  * Load the FPU status register.
+@@ -107,20 +117,23 @@
+ /*
+  * Invalidate data and/or instruction cache lines.
+  */
+-#define	cinv(mode, adr) __asm __volatile("cinv " #mode ",%0" : : "g" (adr))
++#define	cinv(mode, adr)	/* the NS32016 has no cache */
+ 
+ /*
+- * Load the ptb. This loads ptb0 and ptb1 to
+- * avoid a cpu-bug when using dual address
+- * space instructions.
++ * Load the user's address space. PTB0 is always the kernel's.
+  */
+-#define	load_ptb(src) __asm __volatile("lmr ptb0,%0; lmr ptb1,%0" : : "g" (src))
++#define	load_ptb(src)	lmr(ptb1, src)
+ 
+ /*
+  * Flush tlb. Just to be save this flushes
+  * kernelmode and usermode translations.
+  */
+-#define	tlbflush() __asm __volatile("smr ptb0,r0; lmr ptb0,r0; lmr ptb1,r0" : : : "r0")
++/* In assembler, as gcc drops a volatile object assigned to itself. */
++#define	tlbflush() do { \
++		register int r_; \
++		__asm __volatile("movd @%c1,%0; movd %0,@%c1; movd @%c2,%0; movd %0,@%c2" \
++		    : "=&r" (r_) : "i" (MMU_PTB0), "i" (MMU_PTB1)); \
++	} while(0)
+ #define	tlbflush_entry(p) do { \
+ 		lmr(ivar0, p); \
+ 		lmr(ivar1, p); \
+@@ -131,18 +144,18 @@
+  */
+ #define	breakpoint() __asm __volatile("bpt")
+ 
++#define	CFG_F	0x0002		/* Enable floating-point instruction set */
++
+ /*
+- * Bits in the cfg register.
++ * SETCFG is the only way to the configuration register, so fpu_on remembers
++ * whether floating-point instructions are enabled.
+  */
+-#define	CFG_I	0x0001		/* Enable vectored interrupts */
+-#define	CFG_F	0x0002		/* Enable floating-point instruction set */
+-#define	CFG_M	0x0004		/* Enable memory management instruction set */
+-#define	CFG_ONE	0x00f0		/* Must be one */
+-#define	CFG_DE	0x0100		/* Enable direct exception mode */
+-#define	CFG_DC	0x0200		/* Enable data cache */
+-#define	CFG_LDC	0x0400		/* Lock data cache */
+-#define	CFG_IC	0x0800		/* Enable instruction cache */
+-#define	CFG_LIC	0x1000		/* Lock instruction cache */
+-#define	CFG_PF	0x2000		/* Enable pipelined floating-point execution */
++#ifndef _LOCORE
++extern int _have_fpu, fpu_on;
++#endif
++#define	fpu_enable() do { \
++		__asm __volatile("setcfg [f]"); \
++		fpu_on = 1; \
++	} while(0)
+ 
+ #endif /* !_NS532_CPUFUNC_H_ */
+--- sys/arch/pc532/include/icu.h
++++ sys/arch/pc532/include/icu.h
+@@ -35,101 +35,58 @@
+ 
+ /* icu.h: defines for use with the ns32532 icu. */
+ 
+-#ifndef _NS532_ICU_H_
+-#define	_NS532_ICU_H_
+ 
+-/* We don't use vector interrupts, but make it right anyway */
+-#define	VEC_ICU		0x10
+-
+-/* The address of the ICU! */
+-#define	ICU_ADR		0xfffffe00
+-
+-/* ICU clock speed. */
+-#define	ICU_CLK_HZ	(3686400/4)	/* raw ICU clock speed */
+-
+-/* ICU registers
+- */
+-#define	HVCT	0
+-#define	SVCT	1
+-#define	ELTG	2
+-#define	TPL	4
+-#define	IPND	6
+-#define	ISRV	8
+-#define	IMSK	10
+-#define	CSRC	12
+-#define	FPRT	14
+-#define	MCTL	16
+-#define	OCASN	17
+-#define	CIPTR	18
+-#define	PDAT	19
+-#define	IPS	20
+-#define	PDIR	21
+-#define	CCTL	22
+-#define	CICTL	23
+-#define	LCSV	24
+-#define	HCSV	26
+-#define	LCCV	28
+-#define	HCCV	30
+-
+-/* Byte and Word access to ICU registers
+- */
+-#define	ICUB(n)	*((unsigned char  *)(ICU_ADR + n))
+-#define	ICUW(n)	*((unsigned short *)(ICU_ADR + n))
++#ifndef _MACHINE_ICU_H_
++#define	_MACHINE_ICU_H_
+ 
+ /*
+- * ICU IPND register;
+- * induce h/w interrupt condition atomicly by poking magic value
+- * into IPND (Interrupt pending register).
++ * The devices of a BionicNS32016, all in the last page of physical memory.
++ * They share one interrupt line, so interrupts are masked in software.
+  */
+-#define	IPND_SET	0x80
+-#define	IPND_CLR	0x00
+-#define	setsofticu(ir)	(ICUB(IPND + (((ir) < 8) ? 0 : 1)) = (IPND_SET + (ir)))
+-#define	clrsofticu(ir)	(ICUB(IPND + (((ir) < 8) ? 0 : 1)) = (IPND_CLR + (ir)))
++#define	IO_PAGE		0xfff000
+ 
+-#ifndef _LOCORE
+-/* Interrupt trigger modes
+- */
+-enum {HIGH_LEVEL, LOW_LEVEL, RISING_EDGE, FALLING_EDGE} int_modes;
+-#endif /* !_LOCORE */
++#define	ACIA_STATUS	0xfffc00	/* MC6850, the console */
++#define	ACIA_DATA	0xfffc01
++#define	ACIA_INTR	0xfffc02	/* its interrupt's name */
++#define	ACIA_SIZE	4		/* from one to the next */
++#define	ACIA_NAME(u)	((u) == 0 ? 1 : 2 + (u))
++
++#define	TICK_CONTROL	0xfffc10	/* tick timer */
++#define	TICK_INTR	0xfffc11	/* its interrupt's name, 2 */
++#define	TICK_RATE	0xfffc12
++#define	TICK_MISSED	0xfffc13	/* lost since the last read */
++
++#define	DISK_UNIT	0xfffc20	/* block disk */
++#define	DISK_COMMAND	0xfffc21
++#define	DISK_COUNT	0xfffc22
++#define	DISK_MOUNTED	0xfffc23
++#define	DISK_BLOCK	0xfffc24
++#define	DISK_DMA	0xfffc28
++#define	DISK_SIZE	0xfffc2c
++
++#define	MMU_PTB0	0xfffc40	/* MMU, named as the NS32532's registers */
++#define	MMU_PTB1	0xfffc44
++#define	MMU_IVAR0	0xfffc48
++#define	MMU_IVAR1	0xfffc4c
++#define	MMU_TEAR	0xfffc50
++#define	MMU_MCR		0xfffc54
++#define	MMU_MSR		0xfffc58
++
++#define	MCR_TU		0x01		/* translate user mode */
++#define	MCR_TS		0x02		/* translate supervisor mode */
++#define	MCR_DS		0x04		/* separate user space behind PTB1 */
++
++#define	IOB(a)		(*(volatile unsigned char *)(a))
++#define	IOD(a)		(*(volatile unsigned int *)(a))
+ 
+-/* Hardware interrupt request lines.
++/*
++ * Interrupt assignments: bits of Cur_pl and ipending.
+  */
+-#define	IR_CLK		2		/* highest priority */
+-#define	IR_SCSI0	5		/* Adaptec 6250 */
+-#define	IR_SCSI1	4		/* NCR DP8490 */
+-#define	IR_TTY0		13
+-#define	IR_TTY0RDY	12
+-#define	IR_TTY1		11
+-#define	IR_TTY1RDY	10
+-#define	IR_TTY2		9
+-#define	IR_TTY2RDY	8
+-#define	IR_TTY3		7
+-#define	IR_TTY3RDY	6
+-#define	IR_SOFT		14
++#define	IR_CLK		2
++#define	IR_TTY		4
++#define	IR_SOFT		14		/* masks all software interrupts */
+ 
+ #define	ints_off	bicpsrw	PSL_I ; nop
+ #define	ints_on		bispsrw	PSL_I
+ 
+-/* SCSI controllers */
+-#define	AIC6250		0
+-#define	DP8490		1
+-#define	ICU_SCSI_BIT	0x80
+-
+-#ifndef _LOCORE
+-/*
+- * Select a SCSI controller.
+- */
+-static __inline int
+-scsi_select_ctlr(int ctlr)
+-{
+-	int old;
+-
+-	old = (ICUB(PDAT) & ICU_SCSI_BIT) == 0;
+-	if (ctlr == DP8490)
+-		ICUB(PDAT) &= ~ICU_SCSI_BIT;	/* select = 0 for dp8490 */
+-	else
+-		ICUB(PDAT) |= ICU_SCSI_BIT;	/* select = 1 for AIC6250 */
+-	return(old);
+-}
+-#endif /* !_LOCORE */
+-#endif /* _NS532_ICU_H_ */
++#endif /* _MACHINE_ICU_H_ */
+--- sys/arch/pc532/include/intr.h
++++ sys/arch/pc532/include/intr.h
+@@ -84,7 +84,14 @@
+ };
+ 
+ extern struct iv ivt[];
+-extern unsigned int imask[], Cur_pl, sirpending, astpending;
++extern unsigned int imask[], Cur_pl, ipending, astpending;
++
++/* Interrupts that wait and that level n lets through. */
++#define	INTR_READY(n)	(ipending & ~((n) | \
++			 (((n) & (1 << IR_SOFT)) ? SIR_ALLMASK : 0)))
++
++void	intr_run __P((void));
++void	softintr __P((int));
+ 
+ #if defined(NO_INLINE_SPLX) || defined(DEFINE_SPLX)
+ # define INTR_STATIC
+@@ -98,9 +105,8 @@
+ #endif
+ 
+ void	intr_init __P((void));
+-void	check_sir __P((void *));
+ int	intr_establish __P((int, void (*)(void *), void *, char *,
+-				int, int, int));
++				int, int));
+ 
+ INTR_STATIC INTR_INLINE int splraise __P((unsigned int));
+ INTR_STATIC INTR_INLINE int splx __P((unsigned int));
+@@ -123,9 +129,7 @@
+ 	register unsigned int ocpl;
+ 	di();
+ 	ocpl = Cur_pl;
+-	ncpl |= ocpl;
+-	ICUW(IMSK) = ncpl;
+-	Cur_pl = ncpl;
++	Cur_pl = ncpl | ocpl;
+ 	ei();
+ 	return(ocpl);
+ }
+@@ -144,8 +148,9 @@
+ 	register unsigned int ocpl;
+ 	di();
+ 	ocpl = Cur_pl;
+-	ICUW(IMSK) = ncpl;
+ 	Cur_pl = ncpl;
++	if (INTR_READY(ncpl))
++		intr_run();
+ 	ei();
+ 	return(ocpl);
+ }
+@@ -184,7 +189,6 @@
+ /*
+  * Software interrupt registration
+  */
+-#define	softintr(n)	((sirpending |= (1 << (n))), setsofticu(IR_SOFT))
+ #define	setsoftast()	(astpending = 1)
+ #define	setsoftclock()	softintr(SIR_CLOCK)
+ #define	setsoftnet()	softintr(SIR_NET)
+--- sys/arch/pc532/include/param.h
++++ sys/arch/pc532/include/param.h
+@@ -49,7 +49,7 @@
+ #endif
+ 
+ #define	_MACHINE 	pc532
+-#define	MACHINE		"pc532"
++#define	MACHINE		"ns32016"
+ #define	_MACHINE_ARCH	ns32k
+ #define	MACHINE_ARCH	"ns32k"
+ #define	MID_MACHINE	MID_NS32532
+@@ -74,7 +74,11 @@
+ #define	PGOFSET		(NBPG-1)	/* byte offset into page */
+ #define	NPTEPG		(NBPG/(sizeof (pt_entry_t)))
+ 
+-#define	KERNBASE	0xE0000000	/* start of kernel virtual */
++/*
++ * The NS32016 has 24 address bits. The kernel has a 16 MB space of its own
++ * (PTB0), linked at its physical address; user space is behind PTB1.
++ */
++#define	KERNBASE	0x00000000	/* start of kernel virtual */
+ #define	BTOPKERNBASE	((u_long)KERNBASE >> PGSHIFT)
+ 
+ #define	DEV_BSHIFT	9		/* log2(DEV_BSIZE) */
+@@ -115,7 +119,7 @@
+ #ifdef GATEWAY
+ #define	NMBCLUSTERS	512		/* map size, max cluster allocation */
+ #else
+-#define	NMBCLUSTERS	256		/* map size, max cluster allocation */
++#define	NMBCLUSTERS	128		/* map size, max cluster allocation */
+ #endif
+ #endif
+ 
+@@ -123,8 +127,8 @@
+  * Minimum and maximum sizes of the kernel malloc arena in PAGE_SIZE-sized
+  * logical pages.
+  */
+-#define	NKMEMPAGES_MIN_DEFAULT	((4 * 1024 * 1024) >> PAGE_SHIFT)
+-#define	NKMEMPAGES_MAX_DEFAULT	((4 * 1024 * 1024) >> PAGE_SHIFT)
++#define	NKMEMPAGES_MIN_DEFAULT	((2 * 1024 * 1024) >> PAGE_SHIFT)
++#define	NKMEMPAGES_MAX_DEFAULT	((2 * 1024 * 1024) >> PAGE_SHIFT)
+ 
+ /*
+  * Some macros for units conversion
+--- sys/arch/pc532/include/pmap.h
++++ sys/arch/pc532/include/pmap.h
+@@ -138,48 +138,15 @@
+  */
+ 
+ /*
+- * the following defines identify the slots used as described above.
+- */
+-
+-#define	PDSLOT_PTE	((KERNBASE/NBPD)-1) /* 895: for recursive PDP map */
+-#define	PDSLOT_KERN	(KERNBASE/NBPD)	    /* 896: start of kernel space */
+-#define	PDSLOT_APTE	((unsigned)1022) /* 1022: alternative recursive slot */
+-
+-/*
+- * the following defines give the virtual addresses of various MMU
+- * data structures:
+- * PTE_BASE and APTE_BASE: the base VA of the linear PTE mappings
+- * PTD_BASE and APTD_BASE: the base VA of the recursive mapping of the PTD
+- * PDP_PDE and APDP_PDE: the VA of the PDE that points back to the PDP/APDP
+- */
+-
+-#define	PTE_BASE	((pt_entry_t *)  (PDSLOT_PTE * NBPD) )
+-#define	APTE_BASE	((pt_entry_t *)  (PDSLOT_APTE * NBPD) )
+-#define	PDP_BASE ((pd_entry_t *)(((char *)PTE_BASE) + (PDSLOT_PTE * PAGE_SIZE)))
+-#define	APDP_BASE ((pd_entry_t *)(((char *)APTE_BASE) + (PDSLOT_APTE * PAGE_SIZE)))
+-#define	PDP_PDE		(PDP_BASE + PDSLOT_PTE)
+-#define	APDP_PDE	(PDP_BASE + PDSLOT_APTE)
+-
+-/*
+- * XXXCDC: tmp xlate from old names:
+- * PTDPTDI -> PDSLOT_PTE
+- * KPTDI -> PDSLOT_KERN
+- * APTDPTDI -> PDSLOT_APTE
+- */
+-
+-/*
+- * the follow define determines how many PTPs should be set up for the
+- * kernel by locore.s at boot time.  this should be large enough to
+- * get the VM system running.  once the VM system is running, the
+- * pmap module can add more PTPs to the kernel area on demand.
++ * The above describes a space shared by the user and the kernel. Here each
++ * has its own 16 MB, so a page directory has four entries in use. All PTEs of
++ * a pmap are mapped in the kernel as one array of 4096, pm_ptes, so there are
++ * no recursive mappings.
+  */
+ 
+ #ifndef NKPTP
+-#define	NKPTP		4	/* 16MB to start */
++#define	NKPTP		4	/* page tables for all of the kernel's space */
+ #endif
+-#define	NKPTP_MIN	4	/* smallest value we allow */
+-#define	NKPTP_MAX	(1024 - (KERNBASE/NBPD) - 2)
+-				/* largest value (-2 for APTP and i/o space) */
+ 
+ /*
+  * pdei/ptei: generate index into PDP/PTP from a VA
+@@ -236,6 +203,7 @@
+ #define	pm_lock	pm_obj.vmobjlock
+ 	LIST_ENTRY(pmap) pm_list;	/* list (lck by pm_list lock) */
+ 	pd_entry_t *pm_pdir;		/* VA of PD (lck by object lock) */
++	pt_entry_t *pm_ptes;		/* VA of all PTEs (read-only) */
+ 	u_int32_t pm_pdirpa;		/* PA of PD (read-only after create) */
+ 	struct vm_page *pm_ptphint;	/* pointer to a PTP in our pmap */
+ 	struct pmap_statistics pm_stats;  /* pmap stats (lck by object lock) */
+@@ -314,6 +282,7 @@
+ 
+ extern struct pmap kernel_pmap_store;	/* kernel pmap */
+ extern int nkpde;			/* current # of PDEs for kernel */
++extern pt_entry_t *kernel_ptes;		/* all PTEs of the kernel */
+ 
+ /*
+  * macros
+@@ -353,8 +322,6 @@
+ 
+ vaddr_t reserve_dumppages __P((vaddr_t)); /* XXX: not a pmap fn */
+ 
+-#define	PMAP_GROWKERNEL		/* turn on pmap_growkernel interface */
+-
+ /*
+  * Do idle page zero'ing uncached to avoid polluting the cache.
+  */
+@@ -442,32 +409,16 @@
+ }
+ 
+ /*
+- * various address inlines
+- *
+- *  vtopte: return a pointer to the PTE mapping a VA, works only for
+- *  user and PT addresses
+- *
+- *  kvtopte: return a pointer to the PTE mapping a kernel VA
++ * kvtopte: return a pointer to the PTE mapping a kernel VA
+  */
+ 
+ #include <lib/libkern/libkern.h>
+ 
+ static __inline pt_entry_t *
+-vtopte(vaddr_t va)
+-{
+-
+-	KASSERT(va < (PDSLOT_KERN << PDSHIFT));
+-
+-	return (PTE_BASE + ns532_btop(va));
+-}
+-
+-static __inline pt_entry_t *
+ kvtopte(vaddr_t va)
+ {
+ 
+-	KASSERT(va >= (PDSLOT_KERN << PDSHIFT));
+-
+-	return (PTE_BASE + ns532_btop(va));
++	return (kernel_ptes + ns532_btop(va));
+ }
+ 
+ paddr_t vtophys __P((vaddr_t));
+--- sys/arch/pc532/include/reg.h
++++ sys/arch/pc532/include/reg.h
+@@ -81,7 +81,7 @@
+ 	int	r_sb;
+ 	int	r_fp;
+ 	int	r_pc;
+-	short	r_mod;	/* This is not set in direct exception mode */
++	short	r_mod;	/* Module descriptor; its SB is loaded by RETT */
+ 	short	r_psr;
+ };
+ 
+--- sys/arch/pc532/include/vmparam.h
++++ sys/arch/pc532/include/vmparam.h
+@@ -50,52 +50,57 @@
+ #define	PAGE_MASK	(PAGE_SIZE - 1)
+ 
+ /*
+- * Virtual address space arrangement. On 532, both user and kernel
+- * share the address space, not unlike the vax.
+- * USRSTACK is the top (end) of the user stack. Immediately above the
+- * user stack resides the user structure, which is UPAGES long and contains
+- * the kernel stack.
+- *
+- * Immediately after the user structure is the page table map, and then
+- * kernal address space.
++ * Virtual address space arrangement. The kernel and the user have 16 MB each:
++ * supervisor accesses go through PTB0, user accesses and MOVSU/MOVUS through
++ * PTB1. The last page holds the board's devices in the kernel's space.
+  */
+ #define	USRSTACK	VM_MAXUSER_ADDRESS
+ 
+ /*
++ * A page below 64 KB, as the MOD register has 16 bits. In the kernel's space
++ * it holds the kernel's module descriptor and the temporary stack. In every
++ * user's space it is umod_page, with the user's module descriptor: RETT reads
++ * SB from there as the user. Programs start in the page after it.
++ */
++#define	LOWCORE		0x1000
++#define	KMOD		(LOWCORE + 0x00)
++#define	UMOD		(LOWCORE + 0x10)
++
++/*
+  * INTSTACK is a temporary stack for the idle process and cpu_exit.
+  */
+-#define	INTSTACK	(0xffc00000 + PAGE_SIZE - 4)
++#define	INTSTACK	(LOWCORE + PAGE_SIZE - 4)
+ 
+ /*
+  * Virtual memory related constants, all in bytes
+  */
+-#define	MAXTSIZ		(16*1024*1024)		/* max text size */
++#define	MAXTSIZ		(8*1024*1024)		/* max text size */
+ #ifndef DFLDSIZ
+-#define	DFLDSIZ		(24*1024*1024)		/* initial data size limit */
++#define	DFLDSIZ		(8*1024*1024)		/* initial data size limit */
+ #endif
+ #ifndef MAXDSIZ
+-#define	MAXDSIZ		(128*1024*1024)		/* max data size */
++#define	MAXDSIZ		(8*1024*1024)		/* max data size */
+ #endif
+ #ifndef	DFLSSIZ
+ #define	DFLSSIZ		(1*1024*1024)		/* initial stack size limit */
+ #endif
+ #ifndef	MAXSSIZ
+-#define	MAXSSIZ		(8*1024*1024)		/* max stack size */
++#define	MAXSSIZ		(2*1024*1024)		/* max stack size */
+ #endif
+ 
+ /*
+  * Size of shared memory map
+  */
+ #ifndef SHMMAXPGS
+-#define	SHMMAXPGS	1024
++#define	SHMMAXPGS	128
+ #endif
+ 
+ /*
+  * PTEs for mapping user space into the kernel for phyio operations.
+- * One page is enough to handle 4Mb of simultaneous raw IO operations.
++ * 64 pages handle 256 KB of simultaneous raw IO operations.
+  */
+ #ifndef USRIOSIZE
+-#define	USRIOSIZE	(1 * NPTEPG)	/* 4mb */
++#define	USRIOSIZE	64		/* 256 KB */
+ #endif
+ 
+ /*
+@@ -103,20 +108,15 @@
+  */
+ 
+ /* user/kernel map constants */
+-#define	VM_MIN_ADDRESS		((vaddr_t)0)
+-/* (PDSLOT_PTE << PDSHIFT) */
+-#define	VM_MAXUSER_ADDRESS	((vaddr_t)0xDFC00000)
+-/* (PDSLOT_PTE << PDSHIFT) + (PDSLOT_PTE << PGSHIFT) */
+-#define	VM_MAX_ADDRESS		((vaddr_t)0xDFFDF000)
+-/* PDSLOT_KERN << PDSHIFT */
+-#define	VM_MIN_KERNEL_ADDRESS	((vaddr_t)0xE0000000)
+-/* PDSLOT_APTE << PDSHIFT */
+-#define	VM_MAX_KERNEL_ADDRESS	((vaddr_t)0xFF800000)
++#define	VM_MIN_ADDRESS		((vaddr_t)0x2000)
++#define	VM_MAXUSER_ADDRESS	((vaddr_t)0x00FFF000)
++#define	VM_MAX_ADDRESS		((vaddr_t)0x00FFF000)
++#define	VM_MIN_KERNEL_ADDRESS	((vaddr_t)0x00000000)
++#define	VM_MAX_KERNEL_ADDRESS	((vaddr_t)0x00FFF000)
+ 
+ /* XXX max. amount of KVM to be used by buffers. */
+ #ifndef VM_MAX_KERNEL_BUF
+-#define	VM_MAX_KERNEL_BUF \
+-	((VM_MAX_KERNEL_ADDRESS - VM_MIN_KERNEL_ADDRESS) / 1024 * 7 / 10 * 1024)
++#define	VM_MAX_KERNEL_BUF	(2*1024*1024)
+ #endif
+ 
+ /* virtual sizes (bytes) for various kernel submaps */
+--- sys/arch/pc532/pc532/autoconf.c
++++ sys/arch/pc532/pc532/autoconf.c
+@@ -107,38 +107,6 @@
+ 	struct device *dev;
+ 	void *aux;
+ {
+-	static int found;
+-	static struct device *booted_controller;
+-	struct device *parent = dev->dv_parent;
+-	const char *name = dev->dv_cfdata->cf_name;
+-
+-	if (found)
+-		return;
+-
+-	/*
+-	 * Check for NCR SCSI controller.
+-	 */
+-	if (strcmp(name, "ncr") == 0) {
+-		booted_controller = dev;
+-		return;
+-	}
+-
+-	/* XXX Adaptec SCSI controller one day... */
+-
+-	/*
+-	 * If we found the boot controller, if check disk/cdrom device
+-	 * on that controller matches.
+-	 */
+-	if (booted_controller && (strcmp(name, "sd") == 0 ||
+-	    strcmp(name, "cd") == 0)) {
+-		struct scsipibus_attach_args *sa = aux;
+-
+-		if (parent->dv_parent != booted_controller)
+-			return;
+-		if (B_UNIT(bootdev) != sa->sa_periph->periph_target)
+-			return;
++	if (strcmp(dev->dv_cfdata->cf_name, "bd") == 0 && dev->dv_unit == 0)
+ 		booted_device = dev;
+-		found = 1;
+-		return;
+-	}
+ }
+--- sys/arch/pc532/pc532/clock.c
++++ sys/arch/pc532/pc532/clock.c
+@@ -45,38 +45,38 @@
+ #include <sys/device.h>
+ #include <sys/conf.h>
+ 
+-#include <dev/clock_subr.h>
+-
+ #include <machine/autoconf.h>
+ #include <machine/icu.h>
+ 
+-#define ROM_ORIGIN	0xFFF00000	/* Mapped origin! */
+-static volatile u_char * const rom = (u_char *)ROM_ORIGIN;
+-static int divisor;
+-static int clockinitted;
+-static int rtc_attached;
+-static u_char rtc_magic[8] = {
+-	0xc5, 0x3a, 0xa3, 0x5c, 0xc5, 0x3a, 0xa3, 0x5c
+-};
+-
+-static long	clk_get_secs __P((void));
+-static void	clk_set_secs __P((long));
+-static u_char	bcd2bin __P((u_char));
+-static u_char	bin2bcd __P((u_char));
+-static void	rw_rtc __P((struct clock_ymdhms *, int));
+-static void	write_rtc __P((u_char *));
+-
++/*
++ * The board's tick timer. It has no time of day: the time comes from the root
++ * file system.
++ */
+ static int  clock_match __P((struct device *, struct cfdata *, void *args));
+ static void clock_attach __P((struct device *, struct device *, void *));
++static void clockintr __P((void *));
+ 
+ CFATTACH_DECL(clock, sizeof(struct device),
+     clock_match, clock_attach, NULL, NULL);
+ 
+-static int  rtc_match __P((struct device *, struct cfdata *, void *args));
+-static void rtc_attach __P((struct device *, struct device *, void *));
++/*
++ * A long disk transfer or a busy system loses ticks: the timer counts those
++ * that came while one waited, intr_dispatch those served too late.
++ */
++static void
++clockintr(void *arg)
++{
++	extern volatile int ticks_late;
++	int n;
+ 
+-CFATTACH_DECL(rtc, sizeof(struct device),
+-    rtc_match, rtc_attach, NULL, NULL);
++	di();
++	n = ticks_late + IOB(TICK_MISSED);
++	ticks_late = 0;
++	ei();
++	do
++		hardclock((struct clockframe *)arg);
++	while (n-- > 0);
++}
+ 
+ static int
+ clock_match(parent, cf, aux)
+@@ -84,20 +84,7 @@
+ 	struct cfdata *cf;
+ 	void *aux;
+ {
+-	struct confargs *ca = aux;
+-
+-	/* This driver only supports one unit. */
+-	if (cf->cf_unit != 0)
+-		return(0);
+-
+-	if ((ca->ca_addr != -1 && ca->ca_addr != ICU_ADR) ||
+-	    (ca->ca_irq != -1 && ca->ca_irq != IR_CLK))
+-		return(0);
+-
+-	ca->ca_addr = ICU_ADR;
+-	ca->ca_irq = IR_CLK;
+-
+-	return(1);
++	return(cf->cf_unit == 0);
+ }
+ 
+ static void
+@@ -106,343 +93,56 @@
+ 	struct device *self;
+ 	void *aux;
+ {
+-	static u_char icu_table[] = {
+-		CICTL,	0,		/* Disable clock interrupt for now. */
+-		CIPTR,	IR_CLK << 4,	/* Select clock interrupt vector. */
+-		OCASN,	0,		/* No clock output. */
+-		CCTL,	0x1c,		/* Two clocks, prescale, output zero */
+-					/* detect of L-counter, run both */
+-					/* clocks. */
+-		0xff
+-	};
+-
+-	printf("\n");
+-	icu_init(icu_table);
+-
+-	/* Establish interrupt vector */
+-	intr_establish(IR_CLK, (void (*)(void *))hardclock, NULL,
+-		       self->dv_xname, IPL_CLOCK, IPL_CLOCK, FALLING_EDGE);
+-
+-	/* Write the timer values to the ICU. */
+-	divisor = ICU_CLK_HZ / hz;
+-	ICUW(HCSV) = divisor;
+-	ICUW(HCCV) = divisor;
++	printf(": %d Hz\n", hz);
++	intr_establish(IR_CLK, clockintr, NULL,
++		       self->dv_xname, IPL_CLOCK, IPL_CLOCK);
++	IOB(TICK_RATE) = hz;
+ }
+ 
+ void
+ cpu_initclocks()
+ {
+-	/* Enable the clock interrupt. */
+-	ICUB(CICTL) = 0x30;
++	IOB(TICK_INTR) = 2;
++	IOB(TICK_CONTROL) = 1;
+ }
+ 
+ void
+ setstatclockrate(arg)
+ 	int arg;
+ {
+-	printf("setstatclockrate\n");
+ }
+ 
++/*
++ * The time of the last tick, and never the same time twice.
++ */
+ void
+ microtime(tvp)
+ 	register struct timeval *tvp;
+ {
+-	u_short count, delta, ipend;
++	static struct timeval last;
++	int s = splhigh();
+ 
+-	di();
+-	ICUB(MCTL) |= 0x88;		/* freeze HCCV, IPND */
+-	count = ICUW(HCCV);
+-	ipend = ICUW(IPND);
+ 	*tvp = time;
+-	ICUB(MCTL) &= 0x77;		/* thaw ICU regs */
+-	ei();
+-
+-	/* yields value 0..9999 */
+-	delta = ((divisor - count) * (4096 * 1000000UL / ICU_CLK_HZ)) >> 12;
+-	tvp->tv_usec += delta;
+-
+-	/* check for timer overflow (ie; clock int disabled) */
+-	if (count > 0 && (ipend & (1 << IR_CLK)))
+-		tvp->tv_usec += tick;
+-
+-	if (tvp->tv_usec >= 1000000) {
+-		tvp->tv_usec -= 1000000;
+-		tvp->tv_sec++;
+-	}
+-
+-#ifdef DIAGNOSTIC
+-	if (tvp->tv_usec < 0 || tvp->tv_usec > 1000000)
+-		printf("microtime bad tv_usec: %ld\n", tvp->tv_usec);
+-#endif
+-}
+-
+-/*
+- * Machine-dependent clock routines.
+- *
+- * Inittodr initializes the time of day hardware which provides
+- * date functions.
+- *
+- * Resettodr restores the time of day hardware after a time change.
+- */
+-
+-static int
+-rtc_match(parent, cf, aux)
+-	struct device *parent;
+-	struct cfdata *cf;
+-	void *aux;
+-{
+-	struct confargs *ca = aux;
+-	int rom_val, rom_cnt, i;
+-
+-	/* This driver only supports one unit. */
+-	if (cf->cf_unit != 0)
+-		return(0);
+-
+-	(void) rom[4];	/* Synchronize the comparison reg. */
+-	rom_val = rom[4];
+-	write_rtc(rtc_magic);
+-
+-	for (i = rom_cnt = 0; i < 64; i++)
+-		if (rom[4] == rom_val)
+-			rom_cnt++;
+-
+-	if (rom_cnt == 64)
+-		return(0);
+-
+-	if ((ca->ca_addr != -1 && ca->ca_addr != ROM_ORIGIN) ||
+-	    ca->ca_irq != -1)
+-		return(0);
+-
+-	ca->ca_addr = ROM_ORIGIN;
+-	ca->ca_irq = -1;
+-
+-	return(1);
+-}
+-
+-static void
+-rtc_attach(parent, self, aux)
+-	struct device *parent;
+-	struct device *self;
+-	void *aux;
+-{
+-	printf("\n");
+-	rtc_attached = 1;
+-}
+-
+-/*
+- * Initialize the time of day register, based on the time base
+- * which is, e.g. from a filesystem.
+- */
+-void inittodr(fs_time)
+-	time_t fs_time;
+-{
+-	long diff, clk_time;
+-	long long_ago = (5 * SECYR);
+-	int clk_bad = 0;
+-
+-	clockinitted = 1;
+-
+-	/*
+-	 * Sanity check time from file system.
+-	 * If it is zero,assume filesystem time is just unknown
+-	 * instead of preposterous.  Don't bark.
+-	 */
+-	if (fs_time < long_ago) {
+-		/*
+-		 * If fs_time is zero, assume filesystem time is just
+-		 * unknown instead of preposterous.  Don't bark.
+-		 */
+-		if (fs_time != 0)
+-			printf("WARNING: preposterous time in file system\n");
+-		/* 1991/07/01  12:00:00 */
+-		fs_time = 21*SECYR + 186*SECDAY + SECDAY/2;
+-	}
+-
+-	clk_time = clk_get_secs();
+-
+-	/* Sanity check time from clock. */
+-	if (clk_time < long_ago) {
+-		printf("WARNING: bad date in battery clock");
+-		clk_bad = 1;
+-		clk_time = fs_time;
+-	} else {
+-		/* Does the clock time jive with the file system? */
+-		diff = clk_time - fs_time;
+-		if (diff < 0)
+-			diff = -diff;
+-		if (diff >= (SECDAY*2)) {
+-			printf("WARNING: clock %s %d days",
+-				   (clk_time < fs_time) ? "lost" : "gained",
+-				   (int) (diff / SECDAY));
+-			clk_bad = 1;
+-		}
+-	}
+-	if (clk_bad)
+-		printf(" -- CHECK AND RESET THE DATE!\n");
+-	time.tv_sec = clk_time;
+-}
+-
+-/*
+- * Resettodr restores the time of day hardware after a time change.
+- */
+-void resettodr()
+-{
+-	/*
+-	 * We might have been called by boot() due to a crash early
+-	 * on.  Don't reset the clock chip in this case.
+-	 */
+-	if (clockinitted == 0)
+-		return;
+-	clk_set_secs(time.tv_sec);
+-}
+-
+-/*
+- * Now routines to get and set clock as POSIX time.
+- * Our clock keeps "years since 1/1/1900".
+- */
+-#define	CLOCK_BASE_YEAR 1900
+-
+-/*
+- * Do the actual reading and writing of the rtc.  We have to read
+- * and write the entire contents at a time.
+- *   rw = 0 => read,
+- *   rw = 1 => write.
+- */
+-
+-static u_char
+-bcd2bin(n)
+-	u_char n;
+-{
+-	return(((n >> 4) & 0x0f) * 10 + (n & 0x0f));
+-}
+-
+-static u_char
+-bin2bcd(n)
+-	u_char n;
+-{
+-	return((char)(((n / 10) << 4) & 0xf0) | ((n % 10) & 0x0f));
+-}
+-
+-static void
+-write_rtc(p)
+-	u_char *p;
+-{
+-	u_char *q;
+-	int i;
+-
+-	for (q = p + 8; p < q; p++) {
+-		for (i = 0; i < 8; i++)
+-			(void) rom[(*p >> i) & 0x01];
+-	}
+-}
+-
+-static void
+-rw_rtc(dt, rw)
+-	struct clock_ymdhms *dt;
+-	int rw;
+-{
+-	struct {
+-		u_char rtc_csec;
+-		u_char rtc_sec;
+-		u_char rtc_min;
+-		u_char rtc_hour;
+-		u_char rtc_wday;
+-		u_char rtc_day;
+-		u_char rtc_mon;
+-		u_char rtc_year;
+-	} rtcdt[1];
+-	u_char *p;
+-	int i;
+-
+-	/*
+-	 * Read or write to the real time chip. Address line A0 functions as
+-	 * data input, A2 is used as the /write signal. Accesses to the RTC
+-	 * are always done to one of the addresses (unmapped):
+-	 *
+-	 * 0x10000000  -  write a '0' bit
+-	 * 0x10000001  -  write a '1' bit
+-	 * 0x10000004  -  read a bit
+-	 *
+-	 * Data is output from the RTC using D0. To read or write time
+-	 * information, the chip has to be activated first, to distinguish
+-	 * clock accesses from normal ROM reads. This is done by writing,
+-	 * bit by bit, a magic pattern to the chip. Before that, a dummy read
+-	 * assures that the chip's pattern comparison register pointer is
+-	 * reset. The RTC register file is always read or written wholly,
+-	 * even if we are only interested in a part of it.
+-	 */
+-
+-	/* Activate the real time chip */
+-	(void) rom[4];	/* Synchronize the comparison reg. */
+-	write_rtc(rtc_magic);
+-
+-	if (rw == 0) {
+-		/* Read the time from the RTC. */
+-		for (p = (u_char *)rtcdt; p < (u_char *)(rtcdt + 1); p++) {
+-			for (i = 0; i < 8; i++) {
+-				*p >>= 1;
+-				*p |= ((rom[4] & 0x01) ? 0x80 : 0x00);
+-			}
++	if (tvp->tv_sec == last.tv_sec && tvp->tv_usec <= last.tv_usec &&
++	    last.tv_usec - tvp->tv_usec < tick) {
++		tvp->tv_usec = last.tv_usec + 1;
++		if (tvp->tv_usec >= 1000000) {
++			tvp->tv_usec -= 1000000;
++			tvp->tv_sec++;
+ 		}
+-		dt->dt_sec  = bcd2bin(rtcdt->rtc_sec);
+-		dt->dt_min  = bcd2bin(rtcdt->rtc_min);
+-		dt->dt_hour = bcd2bin(rtcdt->rtc_hour);
+-		dt->dt_day  = bcd2bin(rtcdt->rtc_day);
+-		dt->dt_mon  = bcd2bin(rtcdt->rtc_mon);
+-		dt->dt_year = bcd2bin(rtcdt->rtc_year);
+-		dt->dt_wday = bcd2bin(rtcdt->rtc_wday);
+-	} else {
+-		/* Write the time to the RTC */
+-		rtcdt->rtc_sec  = bin2bcd(dt->dt_sec);
+-		rtcdt->rtc_min  = bin2bcd(dt->dt_min);
+-		rtcdt->rtc_hour = bin2bcd(dt->dt_hour);
+-		rtcdt->rtc_day  = bin2bcd(dt->dt_day);
+-		rtcdt->rtc_mon  = bin2bcd(dt->dt_mon);
+-		rtcdt->rtc_year = bin2bcd(dt->dt_year);
+-		rtcdt->rtc_wday = bin2bcd(dt->dt_wday);
+-		write_rtc((u_char *)rtcdt);
+ 	}
++	last = *tvp;
++	splx(s);
+ }
+ 
+-static long
+-clk_get_secs()
++void
++inittodr(fs_time)
++	time_t fs_time;
+ {
+-	struct clock_ymdhms dt;
+-	long secs;
+-
+-	if (rtc_attached == 0)
+-		return(0);
+-
+-	rw_rtc(&dt, 0);
+-	if ((dt.dt_sec  > 59) ||
+-	    (dt.dt_min  > 59) ||
+-	    (dt.dt_hour > 23) ||
+-	    (dt.dt_day  > 31) ||
+-	    (dt.dt_mon  > 12) ||
+-	    (dt.dt_year > 99))
+-		return(0);
+-
+-	if (dt.dt_year < 70)
+-		dt.dt_year += 100;
+-
+-	dt.dt_year += CLOCK_BASE_YEAR;
+-	secs = clock_ymdhms_to_secs(&dt);
+-	return(secs);
++	time.tv_sec = fs_time;
+ }
+ 
+-static void
+-clk_set_secs(secs)
+-	long secs;
++void
++resettodr()
+ {
+-	struct clock_ymdhms dt;
+-
+-	if (rtc_attached == 0)
+-		return;
+-
+-	clock_secs_to_ymdhms(secs, &dt);
+-	dt.dt_year -= CLOCK_BASE_YEAR;
+-	if (dt.dt_year >= 100)
+-		dt.dt_year -= 100;
+-
+-	rw_rtc(&dt, 1);
+ }
+--- sys/arch/pc532/pc532/compat_13_machdep.c
++++ sys/arch/pc532/pc532/compat_13_machdep.c
+@@ -124,6 +124,7 @@
+ 	regs->r_pc  = context.sc_pc;
+ 	regs->r_psr = context.sc_ps;
+ 	regs->r_sb  = context.sc_sb;
++	regs->r_mod = UMOD;
+ 	regs->r_r7  = context.sc_reg[REG_R7];
+ 	regs->r_r6  = context.sc_reg[REG_R6];
+ 	regs->r_r5  = context.sc_reg[REG_R5];
+--- sys/arch/pc532/pc532/compat_16_machdep.c
++++ sys/arch/pc532/pc532/compat_16_machdep.c
+@@ -80,7 +80,6 @@
+ #include "opt_ddb.h"
+ #include "opt_kgdb.h"
+ #include "opt_compat_netbsd.h"
+-#include "opt_ns381.h"
+ 
+ #include <sys/param.h>
+ #include <sys/systm.h>
+@@ -265,6 +264,7 @@
+ 	regs->r_pc  = context.sc_pc;
+ 	regs->r_psr = context.sc_ps;
+ 	regs->r_sb  = context.sc_sb;
++	regs->r_mod = UMOD;
+ 	regs->r_r7  = context.sc_reg[REG_R7];
+ 	regs->r_r6  = context.sc_reg[REG_R6];
+ 	regs->r_r5  = context.sc_reg[REG_R5];
+--- sys/arch/pc532/pc532/conf.c
++++ sys/arch/pc532/pc532/conf.c
+@@ -37,7 +37,7 @@
+ #include <sys/param.h>
+ #include <sys/conf.h>
+ 
+-#include "scn.h"
++#include "acia.h"
+ 
+ /*
+  * This entire table could be autoconfig()ed but that would mean that
+@@ -47,11 +47,11 @@
+  */
+ #include <dev/cons.h>
+ 
+-cons_decl(scn);
++cons_decl(acia);
+ 
+ struct	consdev constab[] = {
+-#if NSCN > 0
+-	cons_init(scn),
++#if NACIA > 0
++	cons_init(acia),
+ #endif
+ 	{ 0 },
+ };
+--- sys/arch/pc532/pc532/db_trace.c
++++ sys/arch/pc532/pc532/db_trace.c
+@@ -76,18 +76,14 @@
+ 	{ "psr",	(long *)&ddb_regs.tf_regs.r_psr,FCN_NULL },
+ 	{ "tear",	(long *)&ddb_regs.tf_tear,	FCN_NULL },
+ 	{ "msr",	(long *)&ddb_regs.tf_msr,	FCN_NULL },
+-	{ "ipl",	(long *)&db_active_ipl, 	FCN_NULL },
++	{ "ipl",	(long *)(void *)&db_active_ipl, 	FCN_NULL },
+ 
+ 	{ "intbase",	(long *) 0, db_spec_regs },
+-	{ "ptb",	(long *) 0, db_spec_regs },
++	{ "ptb1",	(long *) 0, db_spec_regs },
+ 	{ "ivar",	(long *) 0, db_spec_regs },
+ 	{ "rtear",	(long *) 0, db_spec_regs }, /* Current reg value */
+ 	{ "mcr",	(long *) 0, db_spec_regs },
+ 	{ "rmsr",	(long *) 0, db_spec_regs }, /* Current reg value */
+-	{ "dcr",	(long *) 0, db_spec_regs },
+-	{ "dsr",	(long *) 0, db_spec_regs },
+-	{ "car",	(long *) 0, db_spec_regs },
+-	{ "bpc",	(long *) 0, db_spec_regs },
+ 	{ "cfg",	(long *) 0, db_spec_regs },
+ };
+ const struct db_variable * const db_eregs = db_regs + sizeof(db_regs)/sizeof(db_regs[0]) - 1;
+@@ -284,7 +280,7 @@
+ 		sym = db_search_symbol(callpc, DB_STGY_ANY, &offset);
+ 		db_symbol_values(sym, &name, NULL);
+ 
+-		if (lastframe == 0 && sym == NULL) {
++		if (lastframe == 0 && sym == DB_SYM_NULL) {
+ 			/* Symbol not found, peek at code */
+ 			int	instr = db_get_value(callpc, 1, FALSE);
+ 
+@@ -395,9 +391,9 @@
+ 			sprd(intbase, *valp);
+ 		else
+ 			lprd(intbase, *valp);
+-	} else if (strcmp(vp->name, "ptb") == 0) {
++	} else if (strcmp(vp->name, "ptb1") == 0) {
+ 		if (what == DB_VAR_GET)
+-			smr(ptb0, *valp);
++			smr(ptb1, *valp);
+ 		else
+ 			load_ptb(*valp);
+ 	} else if (strcmp(vp->name, "ivar") == 0) {
+@@ -422,31 +418,9 @@
+ 			smr(msr, *valp);
+ 		else
+ 			lmr(msr, *valp);
+-	} else if (strcmp(vp->name, "dcr") == 0) {
+-		if (what == DB_VAR_GET)
+-			sprd(dcr, *valp);
+-		else
+-			lprd(dcr, *valp);
+-	} else if (strcmp(vp->name, "dsr") == 0) {
+-		if (what == DB_VAR_GET)
+-			sprd(dsr, *valp);
+-		else
+-			lprd(dsr, *valp);
+-	} else if (strcmp(vp->name, "car") == 0) {
+-		if (what == DB_VAR_GET)
+-			sprd(car, *valp);
+-		else
+-			lprd(car, *valp);
+-	} else if (strcmp(vp->name, "bpc") == 0) {
+-		if (what == DB_VAR_GET)
+-			sprd(bpc, *valp);
+-		else
+-			lprd(bpc, *valp);
+ 	} else if (strcmp(vp->name, "cfg") == 0) {
+ 		if (what == DB_VAR_GET)
+-			sprd(cfg, *valp);
+-		else
+-			lprd(cfg, *valp);
++			*valp = fpu_on ? CFG_F : 0;
+ 	}
+ 
+ 	return(0);
+--- sys/arch/pc532/pc532/genassym.cf
++++ sys/arch/pc532/pc532/genassym.cf
+@@ -98,6 +98,12 @@
+ define	REGS_FP 		offsetof(struct reg, r_fp)
+ define	REGS_SB 		offsetof(struct reg, r_sb)
+ define	REGS_PSR		offsetof(struct reg, r_psr)
++define	REGS_MOD		offsetof(struct reg, r_mod)
++
++define	INTSTACK		INTSTACK
++define	KMOD			KMOD
++define	UMOD			UMOD
++define	LOWCORE			LOWCORE
+ 
+ define	IV_VEC			offsetof(struct iv, iv_vec)
+ define	IV_ARG			offsetof(struct iv, iv_arg)
+--- sys/arch/pc532/pc532/intr.c
++++ sys/arch/pc532/pc532/intr.c
+@@ -46,7 +46,8 @@
+ struct iv ivt[INTS];
+ static int next_sir = SOFTINT;
+ unsigned int imask[NIPL] = {0xffffffff, 0xffffffff};
+-unsigned int Cur_pl = 0xffffffff, sirpending, astpending;
++unsigned int Cur_pl = 0xffffffff, ipending, astpending;
++volatile int ticks_late;	/* served while one still waited */
+ 
+ static void badhard __P((void *));
+ static void badsoft __P((void *));
+@@ -57,24 +58,10 @@
+ void
+ intr_init()
+ {
+-	int i, sir;
+-	static u_char icu_table[] = {
+-		ISRV,	0,	/* Reset interrupt in-service register. */
+-		ISRV+1,	0,
+-		CSRC,	0,	/* ICU is not cascaded. */
+-		CSRC+1,	0,
+-		FPRT,	0,	/* Reset first priority register. */
+-		TPL,	0,	/* Initialize all interrupts to FALLING_EDGE. */
+-		TPL+1,	0,
+-		ELTG,	0,
+-		ELTG+1,	0,
+-		MCTL,	2,	/* Set ICU to fixed priority mode. */
+-		IPND,	0x40,
+-		IPND+1,	0x40,	/* Reset interrupt pending register. */
+-		0xff
+-	};
++	int i;
+ 
+-	icu_init(icu_table);
++	/* Only spl0() lets software interrupts through. */
++	imask[IPL_ZERO] &= ~(1 << IR_SOFT);
+ 
+ 	/* Initialize the base software interrupt masks. */
+ 	imask[IPL_SOFTCLOCK] = SIR_CLOCKMASK | imask[IPL_ZERO];
+@@ -91,62 +78,78 @@
+ 		ivt[i].iv_level = IPL_ZERO;
+ 	}
+ 
+-	/*
+-	 * Initialize the software interrupt system.
+-	 * To trigger a software interrupt, the corresponding bit is
+-	 * set in sir_pending. Then an unused ICU interrupt (IR_SOFT)
+-	 * is used to call check_sir as soon as the current priority
+-	 * level drops to spl0. check_sir then calls all handlers that
+-	 * have their bit set in sir_pending.
+-	 */
+-
+-	/* Install check_sir as the handler for IR_SOFT. */
+-	sir = intr_establish(IR_SOFT, check_sir, NULL,
+-				"softint", IPL_ZERO, IPL_ZERO, LOW_LEVEL);
+-	if (sir != IR_SOFT)
+-		panic("Could not allocate IR_SOFT");
+-
+ 	/* Disable IR_SOFT in all priority levels other than IPL_ZERO. */
+ 	for (i = 1; i < NIPL; i++)
+ 		imask[i] |= 1 << IR_SOFT;
+ }
+ 
+ /*
+- * Handle pending software interrupts.
++ * Run the handlers of all waiting interrupts that the current level allows,
++ * hardware interrupts first. Called and left with CPU interrupts disabled.
++ */
++static void
++intr_call(struct intrframe *frame)
++{
++	struct iv *iv;
++	unsigned int ready;
++	int i, pl = Cur_pl;
++
++	while ((ready = INTR_READY(pl)) != 0) {
++		i = ffs(ready) - 1;
++		ipending &= ~(1 << i);
++		iv = &ivt[i];
++		frame->if_vec = i;
++		frame->if_pl = pl;
++		Cur_pl = pl | iv->iv_mask;
++		ei();
++		if (i >= SOFTINT)
++			uvmexp.softs++;
++		iv->iv_evcnt.ev_count++;
++		(*iv->iv_vec)(iv->iv_arg ? iv->iv_arg : (void *)frame);
++		di();
++		Cur_pl = pl;
++	}
++}
++
++/*
++ * The level drops and something waits: the clock sees a kernel frame.
+  */
+ void
+-check_sir(arg)
+-	void *arg;
++intr_run()
+ {
+-	register unsigned int cirpending, mask;
+-	register struct iv *iv;
++	struct intrframe frame;
+ 
+-#ifdef DIAGNOSTIC
+-	if (Cur_pl != (imask[IPL_ZERO] | (1 << IR_SOFT)))
+-		panic("check_sir called with ipl > 0");
+-#endif
++	memset(&frame, 0, sizeof(frame));
++	frame.if_regs.r_pc = (int)intr_run;
++	intr_call(&frame);
++}
+ 
+-	di();
+-	while ((cirpending = sirpending) != 0) {
+-		sirpending &= ~SIR_ALLMASK;
+-		ei();
+-		for (iv = ivt + SOFTINT, mask = 0x10000;
+-		     cirpending & -mask; mask <<= 1, iv++) {
+-			if ((cirpending & mask) != 0) {
+-				register int s;
+-				uvmexp.softs++;
+-				iv->iv_evcnt.ev_count++;
+-				s = splraise(iv->iv_mask);
+-				iv->iv_vec(iv->iv_arg);
+-				splx(s);
+-			}
+-		}
+-		di();
++/*
++ * The interrupt line. The devices share it and hold it until served, so
++ * serve them all now, and run their handlers when the level allows.
++ */
++void
++intr_dispatch(struct intrframe frame)
++{
++	uvmexp.intrs++;
++	if (IOB(TICK_CONTROL) & 0x80) {	/* reading acknowledges */
++		if (ipending & (1 << IR_CLK))
++			ticks_late++;
++		ipending |= 1 << IR_CLK;
+ 	}
+-	/* Avoid unneeded calls to check_sir. */
+-	clrsofticu(IR_SOFT);
++	if (acia_serve())
++		ipending |= 1 << IR_TTY;
++	intr_call(&frame);
++}
++
++void
++softintr(int n)
++{
++	di();
++	ipending |= 1 << n;
++	if (INTR_READY(Cur_pl))
++		intr_run();
+ 	ei();
+-	return;
+ }
+ 
+ /*
+@@ -154,14 +157,13 @@
+  * is allocated.
+  */
+ int
+-intr_establish(intr, vector, arg, use, blevel, rlevel, mode)
++intr_establish(intr, vector, arg, use, blevel, rlevel)
+ 	int intr;
+ 	void (*vector) __P((void *));
+ 	void *arg;
+ 	char *use;
+ 	int blevel;
+ 	int rlevel;
+-	int mode;
+ {
+ 	int i, soft;
+ 
+@@ -177,26 +179,6 @@
+ 	} else {
+ 		if (ivt[intr].iv_vec != badhard)
+ 			panic("Interrupt %d already allocated", intr);
+-		switch (mode) {
+-		case RISING_EDGE:
+-			ICUW(TPL)  |=  (1 << intr);
+-			ICUW(ELTG) &= ~(1 << intr);
+-			break;
+-		case FALLING_EDGE:
+-			ICUW(TPL)  &= ~(1 << intr);
+-			ICUW(ELTG) &= ~(1 << intr);
+-			break;
+-		case HIGH_LEVEL:
+-			ICUW(TPL)  |=  (1 << intr);
+-			ICUW(ELTG) |=  (1 << intr);
+-			break;
+-		case LOW_LEVEL:
+-			ICUW(TPL)  &= ~(1 << intr);
+-			ICUW(ELTG) |=  (1 << intr);
+-			break;
+-		default:
+-			panic("Unknown interrupt mode");
+-		}
+ 	}
+ 	ivt[intr].iv_vec   = vector;
+ 	ivt[intr].iv_arg   = arg;
+--- sys/arch/pc532/pc532/locore.s
++++ sys/arch/pc532/pc532/locore.s
+@@ -42,8 +42,6 @@
+ 
+ #include "opt_ddb.h"
+ #include "opt_kgdb.h"
+-#include "opt_cpu30mhz.h"
+-#include "opt_ns381.h"
+ #include "opt_compat_netbsd.h"
+ 
+ #include "assym.h"
+@@ -72,11 +70,40 @@
+ 
+ 	DATA_D(esym,		0)	/* pointer to end of symbols */
+ 	DATA_D(_have_fpu,	0)	/* Have we an FPU installed? */
++	DATA_D(fpu_on,		0)	/* Is CFG F set? */
+ 
+ ASENTRY(start)
+ 	ints_off			/* make sure interrupts are off. */
+ 	bicpsrw	PSL_US			/* make sure we are using sp0. */
+ 	lprd    sb,0			/* gcc expects this. */
++	lprd	sp,INTSTACK
++	lprd	fp,0
++
++	/*
++	 * Traps go through module descriptors, which hold the SB to load, a
++	 * link table (unused) and the base of the code offsets in inttab.
++	 * RETT loads SB from the descriptor of the MOD it restores, which it
++	 * reads in the space it returns to.
++	 */
++	movqd	0,@KMOD
++	movqd	0,@KMOD+4
++	movd	_ASM_LABEL(trap_base),@KMOD+8
++	lprw	mod,KMOD
++	lprd	intbase,_C_LABEL(inttab)
++
++	/*
++	 * CFG cannot be read, but whoever started us has set its F bit only
++	 * if there is an FPU. Without it an FPU instruction traps; setting it
++	 * with no FPU there would have the CPU wait forever.
++	 */
++	movd	_C_LABEL(inttab)+40(pc),r1
++	movd	no_fpu_vec(pc),_C_LABEL(inttab)+40(pc)
++	sfsr	r0
++	movqd	1,_C_LABEL(_have_fpu)(pc)
++_ASM_LABEL(fpu_known):
++	movd	r1,_C_LABEL(inttab)+40(pc)
++	lprd	sp,INTSTACK		/* drop the trap's frame */
++	setcfg	[]
+ 
+ 	/*
+ 	 * Zero the bss segment.
+@@ -121,28 +148,13 @@
+ /*
+  * Burn N microseconds in a delay loop.
+  */
+-KENTRY(delay, 4)		/* bsr  2 cycles;  80 ns */
+-	cmpqd	0,S_ARG0	/*	2 cycles;  80 ns */
+-	beq	2f		/*	2 cycles;  80 ns */
+-	nop; nop; nop; nop	/*	8 cycles; 320 ns */
+-#ifdef CPU30MHZ
+-	nop; nop
+-#endif
+-	movd	S_ARG0,r0	/* 	2 cycles;  80 ns */
+-	acbd	-1,r0,1f	/*      5 cycles; 200 ns */
+-				/*                ====== */
+-				/*                840 ns */
+-	ret	ARGS		/*	4 cycles; 160 ns */
+-				/*                ====== */
+-				/*		 1000 ns */
+-				/*		  840 ns */
+-1:	nop; nop; nop; nop; nop	/*     10 cycles; 400 ns */
+-	nop; nop; nop; nop; nop	/*     10 cycles; 400 ns */
+-#ifdef CPU30MHZ
+-	nop; nop
+-#endif
+-	acbd	-1,r0,1b	/* 	5 cycles; 200 ns */
+-2:	ret	ARGS		/* 	4 cycles; 160 ns */
++KENTRY(delay, 4)
++	movd	S_ARG0,r0
++	lshd	-1,r0			/* ACBD to itself: 1.8 us at 10 MHz */
++	cmpqd	0,r0
++	beq	2f
++1:	acbd	-1,r0,1b
++2:	ret	ARGS
+ 
+ /****************************************************************************/
+ 
+@@ -191,43 +203,32 @@
+ 	cmpqd	0,r0
+ 	beq	9f			/* anything to do? */
+ 
+-	/*
+-	 * We check that each page of the destination buffer is writable
+-	 * with one movsub per page.
+-	 */
+-	/* Compute number of pages. */
++	/* The CPU drops address bits 24-31, so check the range. */
+ 	movd	r2,r3
+-	andd	PGOFSET,r3
+ 	addd	r0,r3
+-	addqd	-1,r3
+-	lshd	-PGSHIFT,r3
+-
+-	/* Do an user-write-access for first page. */
+-	movsub	0(r1),0(r2)
++	bcs	_ASM_LABEL(copy_fault)
++	cmpd	r3,VM_MAXUSER_ADDRESS
++	bhi	_ASM_LABEL(copy_fault)
+ 
+-	/* More to do? */
++	movd	r0,r3
++	lshd	-4,r3
+ 	cmpqd	0,r3
+ 	beq	2f
+-
+-	/* Bump address to start of next page. */
+-	addd	NBPG,r2
+-	andd	~PGOFSET,r2
+-
+-	/* Do an user-write-acess for all remaining pages. */
+-1:	movsub	0(r1),0(r2)
+-	addd	NBPG,r2
++1:	movsud	0(r1),0(r2)
++	movsud	4(r1),4(r2)
++	movsud	8(r1),8(r2)
++	movsud	12(r1),12(r2)
++	addr	16(r1),r1
++	addr	16(r2),r2
+ 	acbd	-1,r3,1b
+-
+-	/* Reload to argument. */
+-	movd	B_ARG1,r2
+-
+-2:	/* And now do the copy. */
+-	lshd	-2,r0
+-	movsd
+-	movd	B_ARG2,r0
+-	andd	3,r0
+-	movsb				/* This also sets r0 to zero. */
+-9:	movd	r0,PCB_ONFAULT(r4)
++2:	andd	15,r0
++	cmpqd	0,r0
++	beq	9f
++3:	movsub	0(r1),0(r2)
++	addqd	1,r1
++	addqd	1,r2
++	acbd	-1,r0,3b
++9:	movd	r0,PCB_ONFAULT(r4)	/* r0 is zero */
+ 	exit	[r3,r4]
+ 	ret	ARGS
+ 
+@@ -247,25 +248,32 @@
+ 	cmpqd	0,r0
+ 	beq	9f			/* anything to do? */
+ 
+-	/*
+-	 * We check that the end of the destination buffer is not past the end
+-	 * of the user's address space.  If it's not, then we only need to
+-	 * check that each page is readable, and the CPU will do that for us.
+-	 */
++	/* The CPU drops address bits 24-31, so check the range. */
+ 	movd	r1,r3
+ 	addd	r0,r3
++	bcs	_ASM_LABEL(copy_fault)
+ 	cmpd	r3,VM_MAXUSER_ADDRESS
+ 	bhi	_ASM_LABEL(copy_fault)
+-	cmpd	r1,r3
+-	bhs	_ASM_LABEL(copy_fault)	/* check for overflow. */
+ 
+-	/* And now do the copy. */
+-	lshd	-2,r0
+-	movsd
+-1:	movd	B_ARG2,r0
+-	andd	3,r0
+-	movsb				/* This also sets r0 to zero. */
+-9:	movd	r0,PCB_ONFAULT(r4)
++	movd	r0,r3
++	lshd	-4,r3
++	cmpqd	0,r3
++	beq	2f
++1:	movusd	0(r1),0(r2)
++	movusd	4(r1),4(r2)
++	movusd	8(r1),8(r2)
++	movusd	12(r1),12(r2)
++	addr	16(r1),r1
++	addr	16(r2),r2
++	acbd	-1,r3,1b
++2:	andd	15,r0
++	cmpqd	0,r0
++	beq	9f
++3:	movusb	0(r1),0(r2)
++	addqd	1,r1
++	addqd	1,r2
++	acbd	-1,r0,3b
++9:	movd	r0,PCB_ONFAULT(r4)	/* r0 is zero */
+ 	exit	[r3,r4]
+ 	ret	ARGS
+ 
+@@ -295,6 +303,8 @@
+ 	movd	B_ARG2,r2		/* maxlen */
+ 	cmpqd	0,r2
+ 	beq	2f			/* anything to do? */
++	cmpd	r1,VM_MAXUSER_ADDRESS
++	bhs	_ASM_LABEL(copystr_fault)
+ 
+ 1:	movsub	0(r0),0(r1)
+ 	cmpqb	0,0(r0)
+@@ -325,6 +335,8 @@
+ 	movd	B_ARG2,r2		/* maxlen */
+ 	cmpqd	0,r2
+ 	beq	2f			/* anything to do? */
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_ASM_LABEL(copystr_fault)
+ 
+ 1:	movusb	0(r0),0(r1)
+ 	cmpqb	0,0(r1)
+@@ -510,6 +522,8 @@
+ 	 * due to CPU bugs the destination
+ 	 * of movusi can't be a register or tos.
+ 	 */
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_C_LABEL(fufault)
+ 	movusd	0(r0),S_ARG0
+ 	movd	S_ARG0,r0
+ 	movqd	0,PCB_ONFAULT(r2)
+@@ -524,6 +538,8 @@
+ 	movd	_C_LABEL(curpcb)(pc),r2
+ 	addr	_C_LABEL(fubail)(pc),PCB_ONFAULT(r2)
+ 	movd	S_ARG0,r0
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_C_LABEL(fubail)
+ 	movusw	0(r0),S_ARG0
+ 	movqd	0,r0
+ 	movw	S_ARG0,r0
+@@ -538,6 +554,8 @@
+ 	movd	_C_LABEL(curpcb)(pc),r2
+ 	addr	_C_LABEL(fufault)(pc),PCB_ONFAULT(r2)
+ 	movd	S_ARG0,r0
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_C_LABEL(fufault)
+ 	movusb	0(r0),S_ARG0
+ 	movqd	0,r0
+ 	movb	S_ARG0,r0
+@@ -552,6 +570,8 @@
+ 	movd	_C_LABEL(curpcb)(pc),r2
+ 	addr	_C_LABEL(sufault)(pc),PCB_ONFAULT(r2)
+ 	movd	S_ARG0,r0
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_C_LABEL(sufault)
+ 	movsud	S_ARG1,0(r0)
+ 	movqd	0,r0
+ 	movd	r0,PCB_ONFAULT(r2)
+@@ -566,6 +586,8 @@
+ 	movd	_C_LABEL(curpcb)(pc),r2
+ 	addr	_C_LABEL(subail)(pc),PCB_ONFAULT(r2)
+ 	movd	S_ARG0,r0
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_C_LABEL(subail)
+ 	movsuw	S_ARG1,0(r0)
+ 	movqd	0,r0
+ 	movd	r0,PCB_ONFAULT(r2)
+@@ -579,6 +601,8 @@
+ 	movd	_C_LABEL(curpcb)(pc),r2
+ 	addr	_C_LABEL(sufault)(pc),PCB_ONFAULT(r2)
+ 	movd	S_ARG0,r0
++	cmpd	r0,VM_MAXUSER_ADDRESS
++	bhs	_C_LABEL(sufault)
+ 	movsub	S_ARG1,0(r0)
+ 	movqd	0,r0
+ 	movd	r0,PCB_ONFAULT(r2)
+@@ -808,7 +832,7 @@
+ 
+ 3:
+ #ifdef	DIAGNOSTIC
+-	cmpqd	0,P_WCHAN(r2)		/* Waiting for something? */
++	cmpqd	0,L_WCHAN(r2)		/* Waiting for something? */
+ 	bne	_C_LABEL(switch_error)	/* Yes; shouldn't be queued. */
+ 	cmpb	LSRUN,L_STAT(r2)	/* In run state? */
+ 	bne	_C_LABEL(switch_error)	/* No; shouldn't be queued. */
+@@ -868,8 +892,7 @@
+ 	movd	L_ADDR(r2),r1
+ 
+ 	/* Switch address space. */
+-	lmr	ptb0,PCB_PTB(r1)
+-	lmr	ptb1,PCB_PTB(r1)
++	movd	PCB_PTB(r1),@MMU_PTB1
+ 
+ 	/* Restore stack and frame pointer registers. */
+ 	lprd	sp,PCB_KSP(r1)
+@@ -881,9 +904,8 @@
+ 	/*
+ 	 * Disable the FPU.
+ 	 */
+-	sprw	cfg,r3
+-	andw	~CFG_F,r3
+-	lprw	cfg,r3
++	setcfg	[]
++	movqd	0,_C_LABEL(fpu_on)(pc)
+ 
+ 	/* Interrupts are okay again. */
+ 	ints_on
+@@ -950,31 +972,22 @@
+ /*
+  * Check if we have a FPU installed.
+  */
+-#ifdef NS381
+-# define FPU_INSTALLED
+-#else
+-# define FPU_INSTALLED	cmpqd 0,_C_LABEL(_have_fpu)(pc); beq 9f
+-#endif
++#define	FPU_INSTALLED	cmpqd 0,_C_LABEL(_have_fpu)(pc); beq 9f
+ 
+ /*
+  * void save_fpu_context(struct pcb *p);
+- * Save FPU context.
++ * Save FPU context. The NS32081 has F0-F7, or four doubles in even registers.
+  */
+ KENTRY(save_fpu_context, 4)
+ 	FPU_INSTALLED
+ 	movd	S_ARG0,r0
+-	sprw	cfg,r1
+-	orw	CFG_F,r1
+-	lprw	cfg,r1
++	setcfg	[f]
++	movqd	1,_C_LABEL(fpu_on)(pc)
+ 	sfsr	PCB_FSR(r0)
+ 	movl	f0,PCB_F0(r0)
+-	movl	f1,PCB_F1(r0)
+ 	movl	f2,PCB_F2(r0)
+-	movl	f3,PCB_F3(r0)
+ 	movl	f4,PCB_F4(r0)
+-	movl	f5,PCB_F5(r0)
+ 	movl	f6,PCB_F6(r0)
+-	movl	f7,PCB_F7(r0)
+ 9:	ret	ARGS
+ 
+ /*
+@@ -984,18 +997,13 @@
+ KENTRY(restore_fpu_context, 4)
+ 	FPU_INSTALLED
+ 	movd	S_ARG0,r0
+-	sprw	cfg,r1
+-	orw	CFG_F,r1
+-	lprw	cfg,r1
++	setcfg	[f]
++	movqd	1,_C_LABEL(fpu_on)(pc)
+ 	lfsr	PCB_FSR(r0)
+ 	movl	PCB_F0(r0),f0
+-	movl	PCB_F1(r0),f1
+ 	movl	PCB_F2(r0),f2
+-	movl	PCB_F3(r0),f3
+ 	movl	PCB_F4(r0),f4
+-	movl	PCB_F5(r0),f5
+ 	movl	PCB_F6(r0),f6
+-	movl	PCB_F7(r0),f7
+ 9:	ret	ARGS
+ 
+ /****************************************************************************/
+@@ -1016,32 +1024,28 @@
+  */
+ 
+ /*
+- * Enter the kernel. Save r0-r7, usp and sb
++ * Enter the kernel. Save r0-r7, the user's sp and sb
+  */
+ #define	KENTER \
+ 	enter	[r0,r1,r2,r3,r4,r5,r6,r7],8; \
+-	sprd	usp,REGS_USP(sp); \
++	bispsrw	PSL_US; \
++	sprd	sp,r0; \
++	bicpsrw	PSL_US; \
++	movd	r0,REGS_USP(sp); \
+ 	sprd	sb,REGS_SB(sp)
+ 
+ /*
+- * Exit the kernel. Restore sb, sp and r0-r7.
++ * Exit the kernel. Going back to the user, first serve ASTs, then restore the
++ * user's sp, and sb through the user's module descriptor. Interrupts stay off
++ * from the check to the RETT.
+  */
+ #define KEXIT \
+-	lprd	sb,REGS_SB(sp); \
+-	lprd	usp,REGS_USP(sp); \
+-	exit	[r0,r1,r2,r3,r4,r5,r6,r7]; \
+-	rett	0
+-
+-/*
+- * Check for AST.
+- */
+-#define	CHECKAST \
+ 	tbitw	8,REGS_PSR(sp); \
+ 	bfc	9f; \
+ 	7: \
+ 	ints_off; \
+ 	cmpqd	0,_C_LABEL(astpending)(pc); \
+-	beq	9f; \
++	beq	8f; \
+ 	movqd	0,_C_LABEL(astpending)(pc); \
+ 	ints_on; \
+ 	movd	T_AST,tos; \
+@@ -1050,13 +1054,25 @@
+ 	bsr	_C_LABEL(trap); \
+ 	adjspd	-12; \
+ 	br	7b; \
+-	9:
++	8: \
++	movw	UMOD,REGS_MOD(sp); \
++	movd	_C_LABEL(umod_page)(pc),r0; \
++	movd	REGS_SB(sp),UMOD-LOWCORE(r0); \
++	movd	REGS_USP(sp),r0; \
++	bispsrw	PSL_US; \
++	lprd	sp,r0; \
++	bicpsrw	PSL_US; \
++	9: \
++	exit	[r0,r1,r2,r3,r4,r5,r6,r7]; \
++	rett	0
+ 
+ #define	TRAP(label, code) \
+ 	_ALIGN_TEXT; CAT(_ASM_LABEL(label),:); KENTER; \
+ 	movd	code,tos; \
+ 	br	_C_LABEL(handle_trap)
+ 
++	_ALIGN_TEXT
++ASLOCAL(trap_base)
+ TRAP(trap_nmi,	    T_NMI)	/*  1 non-maskable interrupt */
+ TRAP(trap_abt,	    T_ABT)	/*  2 abort */
+ TRAP(trap_slave,    T_SLAVE)	/*  3 coprocessor trap */
+@@ -1065,11 +1081,6 @@
+ TRAP(trap_bpt,	    T_BPT)	/*  8 breakpoint instruction */
+ TRAP(trap_trc,	    T_TRC)	/*  9 trace trap */
+ TRAP(trap_und,	    T_UND)	/* 10 undefined instruction */
+-TRAP(trap_rbe,	    T_RBE)	/* 11 restartable bus error */
+-TRAP(trap_nbe,	    T_NBE)	/* 12 non-restartable bus error */
+-TRAP(trap_ovf,	    T_OVF)	/* 13 integer overflow trap */
+-TRAP(trap_dbg,	    T_DBG)	/* 14 debug trap */
+-TRAP(trap_reserved, T_RESERVED)	/* 15 reserved */
+ 
+ /*
+  * The following handles all synchronous traps and non maskable interrupts.
+@@ -1080,48 +1091,20 @@
+ 	 * Store the mmu status.
+ 	 * This is needed for abort traps.
+ 	 */
+-	smr 	tear,tos
+-	smr	msr,tos
++	movd	@MMU_TEAR,tos
++	movd	@MMU_MSR,tos
+ 	bsr	_C_LABEL(trap)
+ 	adjspd	-12			/* Pop off software part of frame. */
+-	CHECKAST
+ 	KEXIT
+ 
+ /*
+- * We abuse the flag trap to flush the instruction cache.
+- * r0 contains the start address and r1 the len of the
+- * region to flush. The start address of the handler is
+- * cache line aligned.
++ * The flag trap flushes the instruction cache on an NS32532. There is none
++ * here, so step over the FLAG instruction.
+  */
+-	.align	4
++	_ALIGN_TEXT
+ ASENTRY_NOPROFILE(flush_icache)
+-#ifndef CINVSMALL
+-	cinv	ia,r0
+-	addqd	1,tos
+-	rett	0
+-#else
+-	addqd	1,tos			/* Increment return address. */
+-	addd	r0,r1
+-	movd	r1,tos			/* Save address of second line. */
+-	sprw	psr,tos			/* Push psr. */
+-	movqw	0,tos			/* Push mod. */
+-	bsr	1f			/* Invalidate first line. */
+-	/*
+-	 * Restore address of second cachline and
+-	 * fall through to do the invalidation.
+-	 */
+-	movd	tos,r0
+-1:	movd	r0,r1
+-	andd	PGOFSET,r0
+-	lshd	-PGSHIFT,r1
+-GLOBAL(cinvstart)
+-	movd	@_PTmap[r1:d],r1
+-	andd	~PGOFSET,r1
+-	addd	r0,r1
+-	cinv	i,r1
+-GLOBAL(cinvend)
++	addqd	1,0(sp)
+ 	rett	0
+-#endif
+ 
+ /*
+  * The system call trap handler.
+@@ -1130,201 +1113,43 @@
+ 	KENTER
+ 	lprd	sb,0			/* Kernel code expects sb to be 0 */
+ 	bsr	_C_LABEL(syscall)
+-rei:	CHECKAST
+-	KEXIT
++rei:	KEXIT
+ 
+ /*
+  * The handler for all asynchronous interrupts.
+  */
+ ASENTRY_NOPROFILE(interrupt)
+ 	KENTER
+-	lprd    sb,0			/* Kernel code expects sb to be 0 */
+-	movd	_C_LABEL(Cur_pl)(pc),tos
+-	movb	@ICU_ADR+SVCT,r0	/* Fetch vector */
+-	andd	0x0f,r0
+-	movd	r0,tos
+-	/*
+-	 * Disable software interrupts and the current
+-	 * interrupt by setting the corresponding bits
+-	 * in the ICU's IMSK registern and in Cur_pl.
+-	 */
+-	movd	r0,r1
+-	muld	IV_SIZE,r0
+-	movd	_C_LABEL(ivt)+IV_MASK(r0),r2
+-	orw	r2,_C_LABEL(Cur_pl)(pc)
+-	orw	r2,@ICU_ADR+IMSK
+-	movb	@ICU_ADR+HVCT,r2	/* Acknowledge Interrupt */
+-	/*
+-	 * Flush pending writes and then enable CPU interrupts.
+-	 */
+-	ints_off ; ints_on
+-	/*
+-	 * Increment interrupt counters.
+-	 */
+-	addqd	1,_C_LABEL(intrcnt)(pc)[r1:d]
+-	addqd	1,_C_LABEL(uvmexp)+V_INTR(pc)
+-	addqd	1,_C_LABEL(ivt)+(IV_EVCNT+EV_COUNT)(r0)
+-	addcd	0,_C_LABEL(ivt)+(IV_EVCNT+EV_COUNT+4)(r0)
+-
+-	movd	_C_LABEL(ivt)+IV_ARG(r0),r1 /* Get argument */
+-	cmpqd	0,r1
+-	bne	1f
+-	addr	0(sp),r1		/* NULL -> push frame address */
+-1:
+-	movd	r1,tos
+-	movd	_C_LABEL(ivt)+IV_VEC(r0),r0 /* Call the handler */
+-	jsr	0(r0)
+-#if !defined(MRTD)
+-	adjspd	-8			/* Remove arg and vec from stack */
+-#else
+-	adjspd	-4			/* Remove vec from stack */
+-#endif
+-	/*
+-	 * If we are switching back to spl0 and there
+-	 * are pending software interrupts, switch to
+-	 * splsoft and call check_sir now.
+-	 */
+-	movd	tos,r3
+-	cmpd	r3,_C_LABEL(imask)(pc)
+-	bne	1f
+-	cmpqd	0,_C_LABEL(sirpending)(pc)
+-	beq	1f
+-	/*
+-	 * r3 contains imask[IPL_ZERO] and IR_SOFT is
+-	 * not set in imask[IPL_ZERO]. So the following
+-	 * instruction just does a
+-	 * 	r0 = r3 | (1 << IR_SOFT).
+-	 */
+-	addr	1 << IR_SOFT(r3),r0
+-	movd	r0,_C_LABEL(Cur_pl)(pc)
+-	movw	r0,@ICU_ADR+IMSK
+-#if defined(MRTD)
+-	movqd	0,tos
+-#endif
+-	bsr	_C_LABEL(check_sir)
+-
+-1:	CHECKAST
+-	ints_off
+-	movd	r3,_C_LABEL(Cur_pl)(pc)
+-	movw	r3,@ICU_ADR+IMSK	/* Restore Cur_pl */
++	movqd	0,tos			/* if_pl */
++	movqd	0,tos			/* if_vec */
++	bsr	_C_LABEL(intr_dispatch)
++	adjspd	-8
+ 	KEXIT
+ 
+-/*
+- * Finally the interrupt vector table.
+- */
+-	_ALIGN_TEXT
+-GLOBAL(inttab)
+-	ASVECTOR(interrupt)
+-	ASVECTOR(trap_nmi)
+-	ASVECTOR(trap_abt)
+-	ASVECTOR(trap_slave)
+-	ASVECTOR(trap_ill)
+-	ASVECTOR(svc_handler)
+-	ASVECTOR(trap_dvz)
+-	ASVECTOR(flush_icache)
+-	ASVECTOR(trap_bpt)
+-	ASVECTOR(trap_trc)
+-	ASVECTOR(trap_und)
+-	ASVECTOR(trap_rbe)
+-	ASVECTOR(trap_nbe)
+-	ASVECTOR(trap_ovf)
+-	ASVECTOR(trap_dbg)
+-	ASVECTOR(trap_reserved)
+-
+-/****************************************************************************/
++/* What the FPU instruction in start does without an FPU. */
++_ASM_LABEL(no_fpu):
++	br	_ASM_LABEL(fpu_known)
+ 
+ /*
+- * void *ram_size(void *start);
+- * Determine RAM size.
+- *
+- * First attempt: write-and-read-back (WRB) each page from start
+- * until WRB fails or get a parity error.  This didn't work because
+- * address decoding wraps around.
+- *
+- * New algorithm:
+- *
+- *	ret = round-up-page (start);
+- *  loop:
+- *	if (!WRB or parity or wrap) return ret;
+- *	ret += pagesz;	(* check end of RAM at powers of two *)
+- *	goto loop;
+- *
+- * Several things make this tricky.  First, the value read from
+- * an address will be the same value written to the address if
+- * the cache is on -- regardless of whether RAM is located at
+- * the address.  Hence the cache must be disabled.  Second,
+- * reading an unpopulated RAM address is likely to produce a
+- * parity error.  Third, a value written to an unpopulated address
+- * can be held by capacitance on the bus and can be correctly
+- * read back if there is no intervening bus cycle.  Hence,
+- * read and write two patterns.
+- *
+- * Registers:
+- *   r0 - current page, return value
+- *   r1 - old config register
+- *   r2 - temp config register
+- *   r3 - pattern0
+- *   r4 - pattern1
+- *   r5 - old nmi vector
+- *   r6 - save word at @0
+- *   r7 - save word at @4
+- *   sb - pointer to intbase
++ * Finally the interrupt vector table: module descriptor and offset.
+  */
++#define	TRAPVEC(name)	.word	KMOD, _ASM_LABEL(name) - _ASM_LABEL(trap_base)
+ 
+-KENTRY(ram_size, 4)
+-	enter	[r3,r4,r5,r6,r7],0
+-	sprd	sb,tos
+-	sprd	intbase,r0
+-	lprd	sb,r0			/* load intbase into sb */
+-
+-	/*
+-	 * Initialize things.
+-	 */
+-	movd	@0,r6			/* save 8 bytes of first page */
+-	movd	@4,r7
+-	movd	0,@0			/* zero 8 bytes of first page */
+-	movd	0,@4
+-	sprw	cfg,r1			/* turn off data cache */
+-	movw	r1,r2			/* r1 = old config */
+-	andw	~CFG_DC,r2
+-	lprw	cfg,r2
+-	movd	4(sb),r5		/* save old NMI vector */
+-	addr	2f(pc),4(sb)		/* tmp NMI vector */
+-	cinv	ia,r0			/* Vector reads go through the icache? */
+-	movd	8(fp),r0		/* r0 = start */
+-	addr	PGOFSET(r0),r0 		/* round up to page */
+-	andd	~PGOFSET,r0
+-	movd	0xa5a5a5a5,r3
+-	comd	r3,r4
+-
+-0:	movd	r3,0(r0)		/* write 8 bytes */
+-	movd	r4,4(r0)
+-	lprw	cfg,r2			/* flush write buffer */
+-	cmpd	r3,0(r0)		/* read back and compare */
+-	bne	1f
+-	cmpd	r4,4(r0)
+-	bne	1f
+-	cmpqd	0,@0			/* check for address wrap */
+-	bne	1f
+-	cmpqd	0,@4			/* check for address wrap */
+-	bne	1f
+-	addr	NBPG(r0),r0		/* next page */
+-	br	0b
+-
+-1:	movd	r6,@0			/* restore 8 bytes of first page */
+-	movd	r7,@4
+-	lprw	cfg,r1			/* turn data cache back on */
+-	movd	r5,4(sb)		/* restore NMI vector */
+-	cinv	ia,r0			/* Vector reads go through the icache? */
+-	movd	PARCLU_PHYS,r2
+-	movb	0(r2),r2		/* clear parity status */
+-	lprd	sb,tos
+-	exit	[r3,r4,r5,r6,r7]
+-	ret	ARGS
+-
+-2:					/* come here if parity error */
+-	addr	1b(pc),0(sp)		/* modify return addr to exit */
+-	rett	0
++	_ALIGN_TEXT
++GLOBAL(inttab)
++	TRAPVEC(interrupt)
++	TRAPVEC(trap_nmi)
++	TRAPVEC(trap_abt)
++	TRAPVEC(trap_slave)
++	TRAPVEC(trap_ill)
++	TRAPVEC(svc_handler)
++	TRAPVEC(trap_dvz)
++	TRAPVEC(flush_icache)
++	TRAPVEC(trap_bpt)
++	TRAPVEC(trap_trc)
++	TRAPVEC(trap_und)
++no_fpu_vec:
++	TRAPVEC(no_fpu)
+ 
+ /****************************************************************************/
+ 
+--- sys/arch/pc532/pc532/machdep.c
++++ sys/arch/pc532/pc532/machdep.c
+@@ -80,7 +80,6 @@
+ #include "opt_ddb.h"
+ #include "opt_kgdb.h"
+ #include "opt_compat_netbsd.h"
+-#include "opt_ns381.h"
+ 
+ #include <sys/param.h>
+ #include <sys/systm.h>
+@@ -146,7 +145,7 @@
+ /* the following is used externally (sysctl_hw) */
+ char	machine[] = MACHINE;		/* from <machine/param.h> */
+ char	machine_arch[] = MACHINE_ARCH;	/* from <machine/param.h> */
+-char	cpu_model[] = "ns32532";
++char	cpu_model[] = "ns32016";
+ 
+ /* Our exported CPU info; we can have only one. */
+ struct cpu_info cpu_info_store;
+@@ -170,7 +169,6 @@
+ #endif
+ extern	paddr_t avail_start, avail_end;
+ extern	int nkpde;
+-extern	int ieee_handler_disable;
+ 
+ static paddr_t	alloc_pages __P((int));
+ static int	cpu_dump __P((void));
+@@ -208,6 +206,7 @@
+ 
+ 	printf(version);
+ 	format_bytes(pbuf, sizeof(pbuf), ctob(physmem));
++	printf("cpu: NS32016%s\n", _have_fpu ? ", NS32081 FPU" : ", no FPU");
+ 	printf("total memory = %s\n", pbuf);
+ 
+ 	minaddr = 0;
+@@ -216,7 +215,7 @@
+ 	 * limits the number of processes exec'ing at any time.
+ 	 */
+ 	exec_map = uvm_km_suballoc(kernel_map, &minaddr, &maxaddr,
+-				   16*NCARGS, VM_MAP_PAGEABLE, FALSE, NULL);
++				   3*NCARGS, VM_MAP_PAGEABLE, FALSE, NULL);
+ 
+ 	/*
+ 	 * Allocate a submap for physio
+@@ -266,11 +265,6 @@
+ 		       CTLTYPE_INT, "nkpde", NULL,
+ 		       NULL, 0, &nkpde, 0,
+ 		       CTL_MACHDEP, CPU_NKPDE, CTL_EOL);
+-	sysctl_createv(clog, 0, NULL, NULL,
+-		       CTLFLAG_PERMANENT|CTLFLAG_READWRITE,
+-		       CTLTYPE_INT, "ieee_disable", NULL,
+-		       NULL, 0, &ieee_handler_disable, 0,
+-		       CTL_MACHDEP, CPU_IEEE_DISABLE, CTL_EOL);
+ }
+ 
+ void *
+@@ -341,8 +335,8 @@
+ 	frame.sf_ucp = &fp->sf_uc;
+ 	frame.sf_si._info = ksi->ksi_info;
+ 	frame.sf_uc.uc_flags = _UC_SIGMASK
+-	    | (p->p_sigctx.ps_sigstk.ss_flags & SS_ONSTACK)
+-	    ? _UC_SETSTACK : _UC_CLRSTACK;
++	    | ((p->p_sigctx.ps_sigstk.ss_flags & SS_ONSTACK)
++	    ? _UC_SETSTACK : _UC_CLRSTACK);
+ 	frame.sf_uc.uc_sigmask = *mask;
+ 	frame.sf_uc.uc_link = NULL;
+ 	(void)memset(&frame.sf_uc.uc_stack, 0, sizeof(frame.sf_uc.uc_stack));
+@@ -425,8 +419,7 @@
+ 	mcp->__gregs[_REG_PS] = regs->r_psr;
+ 	*flags |= _UC_CPU;
+ 
+-#ifdef NS381
+-	{
++	if (_have_fpu) {
+ 		extern struct lwp *fpu_lwp;
+ 
+ 		/* If we're the FPU owner, dump its state to the PCB first. */
+@@ -439,7 +432,6 @@
+ 		    sizeof (mcp->__fpregs.__fpr_regs));
+ 		*flags |= _UC_FPU;
+ 	}
+-#endif
+ }
+ 
+ int
+@@ -457,13 +449,12 @@
+ 		    != 0)
+ 			return (EINVAL);
+ 		(void)memcpy(regs, mcp->__gregs, sizeof (*regs));
+-		regs->r_mod = 0;
++		regs->r_mod = UMOD;
+ 		regs->r_psr = mcp->__gregs[_REG_PS];
+ 	}
+ 
+-#ifdef NS381
+ 	/* Restore FPU context, if any. */
+-	if (flags & _UC_FPU) {
++	if (_have_fpu && (flags & _UC_FPU)) {
+ 		extern struct lwp *fpu_lwp;
+ 
+ 		l->l_addr->u_pcb.pcb_fsr = mcp->__fpregs.__fpr_psr;
+@@ -474,7 +465,6 @@
+ 		if (fpu_lwp == l)
+ 			restore_fpu_context(&l->l_addr->u_pcb);
+ 	}
+-#endif
+ 	if (flags & _UC_SETSTACK)
+ 		l->l_proc->p_sigctx.ps_sigstk.ss_flags |= SS_ONSTACK;
+ 	if (flags & _UC_CLRSTACK)
+@@ -539,7 +529,7 @@
+ 		if (curpcb) {
+ 			curpcb->pcb_ksp = (long) &dump_sf;
+ 			sprd(fp,  curpcb->pcb_kfp);
+-			smr(ptb0, curpcb->pcb_ptb);
++			smr(ptb1, curpcb->pcb_ptb);
+ 			sprd(fp, fp);
+ 			dump_sf.sf_fp = fp[0];
+ 			dump_sf.sf_pc = fp[1];
+@@ -812,6 +802,7 @@
+ 	memset(r, 0, sizeof(*r));
+ 	r->r_sp  = stack;
+ 	r->r_pc  = pack->ep_entry;
++	r->r_mod = UMOD;
+ 	r->r_psr = PSL_USERSET;
+ 	r->r_r7  = (int)p->p_psstr;
+ 
+@@ -872,24 +863,11 @@
+ /*
+  * init532 is the first (and last) procedure called by locore.s.
+  *
+- * Level one and level two page tables are initialized to create
+- * the following mapping:
+- *	0xdfc00000-0xdfffefff:	Kernel level two page tables
+- *	0xdffff000-0xf7ffffff:	Kernel level one page table
+- *	0xe0000000-0xff7fffff:	Kernel code and data
+- *	0xffc00000-0xffc00fff:	Kernel temporary stack
+- *	0xffc80000-0xffc80fff:	Duarts and Parity control
+- *	0xffd00000-0xffdfffff:	SCSI polled
+- *	0xffe00000-0xffefefff:	SCSI DMA
+- *	0xffeff000-0xffefffff:	SCSI DMA with EOP
+- *	0xfff00000-0xfff3ffff:	EPROM
+- *
+- * 0xfe000000-0xfe400000 is (temporary) mirrored at address 0.
+- *
+- * The intbase register is initialized to point to the interrupt
+- * vector table in locore.s.
+- *
+- * The CPU config register gets set.
++ * The kernel's space is mapped one to one as far as it is used:
++ *	0x000000-0x000fff:	nothing, to catch null pointers
++ *	0x001000-0x001fff:	module descriptor, temporary stack
++ *	0x002000-avail_start:	kernel, page tables, proc0's u-area
++ *	0xfff000-0xffffff:	devices
+  *
+  * avail_start, avail_end, physmem and proc0paddr are set
+  * to the correct values.
+@@ -899,139 +877,56 @@
+ 
+ #define	VA(x)	((vaddr_t)(x))
+ #define PA(x)	((paddr_t)(x))
+-#define kppa(x)	PA(ns532_round_page(x) & 0xffffff)
+-#define kvpa(x) VA(ns532_round_page(x))
++#define kppa(x)	PA(ns532_round_page(x))
++
++pt_entry_t *kernel_ptes;	/* all PTEs of the kernel's space */
++paddr_t umod_page;		/* LOWCORE of every user */
+ 
+ void
+ init532()
+ {
+ 	extern void main __P((void *));
+-	extern int inttab[];
+-#if NKSYMS || defined(DDB) || defined(LKM)
+-	extern char *esym;
+-#endif
+ 	pd_entry_t *pd;
++	int i;
+ 
+-#if VERYLOWDEBUG
+-	umprintf ("Starting init532\n");
+-#endif
+-
+-#ifndef NS381
+-	{
+-		/* Check if we have a FPU installed. */
+-		extern int _have_fpu;
+-		int cfg;
+-		sprd(cfg, cfg);
+-		if (cfg & CFG_F)
+-			_have_fpu = 1;
+-	}
+-#endif
+-
+-	/*
+-	 * Setup the cfg register.
+-	 * We enable instruction cache, data cache
+-	 * the memory management instruction set and
+-	 * direct exception mode.
+-	 */
+-	lprd(cfg, CFG_ONE | CFG_IC | CFG_DC | CFG_DE | CFG_M);
+-
+-	/* Setup memory allocation variables. */
++	avail_start = kppa(end);
+ #if NKSYMS || defined(DDB) || defined(LKM)
+-	if (esym) {
++	if (esym)
+ 		avail_start = kppa(esym);
+-		esym += KERNBASE;
+-	} else
+ #endif
+-		avail_start = kppa(end);
+-
+-	avail_end = ram_size((void *)avail_start);
++	avail_end = IO_PAGE;
+ 	if (maxphysmem != 0 && avail_end > maxphysmem)
+ 		avail_end = maxphysmem;
+-	physmem     = btoc(avail_end);
+-	nkpde = max(min(nkpde, NKPTP_MAX), NKPTP_MIN);
++	physmem = btoc(avail_end);
+ 
+-#if VERYLOWDEBUG
+-	umprintf ("avail_start = 0x%x\navail_end=0x%x\nphysmem=0x%x\n",
+-		  avail_start, avail_end, physmem);
+-#endif
+-
+-	/*
+-	 * Load the address of the kernel's
+-	 * trap/interrupt vector table.
+-	 */
+-	lprd(intbase, inttab);
+-
+-	/* Allocate page table directory */
++	/* All four page tables of the kernel, one after the other. */
+ 	pd = (pd_entry_t *) alloc_pages(1);
++	kernel_ptes = (pt_entry_t *) alloc_pages(NKPTP);
++	for (i = 0; i < NKPTP; i++)
++		pd[i] = ((pd_entry_t) kernel_ptes + i * PAGE_SIZE) | PG_V | PG_KW;
+ 
+-	/* Recursively map in the page directory */
+-	pd[PDSLOT_PTE] = (pd_entry_t)pd | PG_V | PG_KW;
+-
+-	/* Map interrupt stack. */
+-	map(pd, VA(0xffc00000), alloc_pages(1), PG_KW, 0x001000);
++	umod_page = alloc_pages(1);
+ 
+-	/* Map Duarts and Parity. */
+-	map(pd, VA(0xffc80000), PA(0x28000000), PG_KW | PG_N, 0x001000);
+-
+-	/* Map SCSI Polled (Reduced space). */
+-	map(pd, VA(0xffd00000), PA(0x30000000), PG_KW | PG_N, 0x100000);
+-
+-	/* Map SCSI DMA (Reduced space). */
+-	map(pd, VA(0xffe00000), PA(0x38000000), PG_KW | PG_N, 0x0ff000);
+-
+-	/* Map SCSI DMA (With A22 "EOP"). */
+-	map(pd, VA(0xffeff000), PA(0x38400000), PG_KW | PG_N, 0x001000);
+-
+-	/* Map EPROM (for realtime clock). */
+-	map(pd, VA(0xfff00000), PA(0x10000000), PG_KW | PG_N, 0x040000);
+-
+-	/* Map the ICU. */
+-	map(pd, VA(0xfffff000), PA(0xfffff000), PG_KW | PG_N, 0x001000);
+-
+-	/* Map UAREA for proc0. */
++	/* U-area for proc0. */
+ 	proc0paddr = (struct user *)alloc_pages(UPAGES);
+ 	proc0paddr->u_pcb.pcb_ptb = (int) pd;
+-	proc0paddr = (struct user *) ((vaddr_t)proc0paddr + KERNBASE);
+ 	lwp0.l_addr = proc0paddr;
+ 
+-	/* Allocate second level page tables for kernel virtual address space */
+-	map(pd, VM_MIN_KERNEL_ADDRESS, PA(-1), 0, nkpde << PDSHIFT);
+-	/* Map monitor scratch area R/W. */
+-	map(pd, KERNBASE,        PA(0x00000000), PG_KW, 0x2000);
+-	/* Map kernel text R/O. */
+-	map(pd, KERNBASE+0x2000, PA(0x00002000), PG_KR, kppa(etext) - 0x2000);
+-	/* Map kernel data+bss R/W. */
+-	map(pd, kvpa(etext), kppa(etext), PG_KW, avail_start - kppa(etext));
+-
+-	/* Alias the mapping at KERNBASE to 0 */
+-	pd[pdei(0)] = pd[pdei(KERNBASE)];
+-
+-#if VERYLOWDEBUG
+-	umprintf ("enabling mapping\n");
+-#endif
++	map(pd, VA(LOWCORE), PA(LOWCORE), PG_KW, PAGE_SIZE);
++	map(pd, VA(0x2000), PA(0x2000), PG_KR, kppa(etext) - 0x2000);
++	map(pd, kppa(etext), kppa(etext), PG_KW, avail_start - kppa(etext));
++	map(pd, VA(IO_PAGE), PA(IO_PAGE), PG_KW | PG_N, PAGE_SIZE);
+ 
+ 	/* Load the ptb registers and start mapping. */
+-	load_ptb(pd);
+-	lmr(mcr, 3);
+-
+-#if VERYLOWDEBUG
+-	/* Let scncnputc know which form to use. */
+-	_mapped = 1;
+-	umprintf ("done\n");
+-#endif
+-
+-#if VERYLOWDEBUG
+-	umprintf ("Just before jump to high memory.\n");
+-#endif
+-
+-	/* Jump to high memory */
+-	__asm __volatile("jump @1f; 1:");
++	lmr(ptb0, pd);
++	lmr(ptb1, pd);
++	lmr(mcr, MCR_TU | MCR_TS | MCR_DS);
+ 
+ 	/* Initialize the pmap module. */
+-	pmap_bootstrap(avail_start + KERNBASE);
++	curpcb = &lwp0.l_addr->u_pcb;
++	pmap_bootstrap(avail_start);
+ 
+ 	/* Construct an empty syscframe for proc0. */
+-	curpcb = &lwp0.l_addr->u_pcb;
+ 	curpcb->pcb_onstack = (struct reg *)
+ 			      ((u_int)lwp0.l_addr + USPACE) - 1;
+ 
+@@ -1078,7 +973,9 @@
+ 	}
+ #endif
+ #if NKSYMS || defined(DDB) || defined(LKM)
+-	ksyms_init(*(int *)end, ((int *)end) + 1, (int *)esym);
++	/* The bootstrap loads a.out symbols, which only ddb takes. */
++	if (esym)
++		ddb_init(*(int *)end, ((int *)end) + 1, (int *)esym);
+ #endif
+ #if defined (DDB)
+         if(boothowto & RB_KDB)
+@@ -1086,39 +983,18 @@
+ #endif
+ }
+ 
++/*
++ * Give the board back to the debugger.
++ */
+ static void
+ cpu_reset()
+ {
+-	/* Mask all ICU interrupts. */
+-	splhigh();
+-
+-	/* Disable CPU interrupts. */
+ 	di();
+-
+-	/* Alias kernel memory at 0. */
+-	PDP_BASE[0] = PDP_BASE[pdei(KERNBASE)];
+-	tlbflush();
+-
+-	/* Jump to low memory. */
+-	__asm __volatile(
+-		"addr 	1f(pc),r0;"
+-		"andd	~%0,r0;"
+-		"jump	0(r0);"
+-		"1:"
+-		: : "i" (KERNBASE) : "r0"
+-	);
+-
+-	/* Turn off mapping. */
+ 	lmr(mcr, 0);
+-
+-	/* Use monitor scratch area as stack. */
+-	lprd(sp, 0x2000);
+-
+-	/* Copy start of ROM. */
+-	memcpy((void *)0, (void *)0x10000000, 0x1f00);
+-
+-	/* Jump into ROM copy. */
+-	__asm __volatile("jump @0");
++	if (_have_fpu)		/* as we found it, for the next boot */
++		fpu_enable();
++	for (;;)
++		breakpoint();
+ }
+ 
+ /*
+--- sys/arch/pc532/pc532/mainbus.c
++++ sys/arch/pc532/pc532/mainbus.c
+@@ -64,31 +64,17 @@
+  	void *aux;
+ {
+ 	int clk, net;
+-	static u_char icu_table[] = {
+-		/*
+-		 * The ICU is initialized by the Monitor as follows:
+-		 *	CCTL=0x15 MCTL=0 LCSV=13 IPS=0 PDIR=0xfe PDAT=0xfe
+-		 *
+-		 * G0 is used SWAP RAM/ROM, G1-G6 for interrupts and
+-		 * G7 to select between the ncr or the aic SCSI controller.
+-		 */
+-		IPS,	0x7e,	/* 0=i/o, 1=int_req */
+-		PDIR,	0x7e,	/* 1=in, 0=out */
+-		PDAT,	0xfe,	/* keep ROM at high mem */
+-		0xff
+-	};
+ 
+ 	printf("\n");
+-	icu_init(icu_table);
+ 
+ 	/* Set up the interrupt system. */
+ 	intr_init();
+ 
+ 	/* Allocate softclock at IPL_NET as splnet() has to block softclock. */
+ 	clk = intr_establish(SOFTINT, softclock, NULL,
+-				"softclock", IPL_NET, IPL_NET, 0);
++				"softclock", IPL_NET, IPL_NET);
+ 	net = intr_establish(SOFTINT, softnet, NULL,
+-				"softnet", IPL_NET, IPL_NET, 0);
++				"softnet", IPL_NET, IPL_NET);
+ 	if (clk != SIR_CLOCK || net != SIR_NET)
+ 		panic("Wrong clock or net softint allocated");
+ 
+@@ -137,15 +123,3 @@
+ 	}
+ 	return (0);
+ }
+-
+-void
+-icu_init(p)
+-	u_char *p;
+-{
+-	di();
+-	while (*p != 0xff) {
+-		ICUB(p[0]) = p[1];
+-		p += 2;
+-	}
+-	ei();
+-}
+--- sys/arch/pc532/pc532/pmap.c
++++ sys/arch/pc532/pc532/pmap.c
+@@ -322,20 +322,21 @@
+ struct pool pmap_pmap_pool;
+ 
+ /*
+- * pool and cache that PDPs are allocated from
++ * A page directory and the window for its pmap's PTEs: five pages of KVA. Free
++ * ones are chained through the first word of the directory.
+  */
+ 
+-struct pool pmap_pdp_pool;
+-struct pool_cache pmap_pdp_cache;
+-
+-int	pmap_pdp_ctor(void *, void *, int);
++#define	PTSPACE		(5 * PAGE_SIZE)
++static vaddr_t pmap_ptspace_free;
++static vaddr_t pmap_ptspace_get __P((void));
++static void pmap_free_ptp __P((struct pmap *, struct vm_page *));
+ 
+ /*
+  * special VAs and the PTEs that map them
+  */
+ 
+-static pt_entry_t *csrc_pte, *cdst_pte, *zero_pte, *ptp_pte;
+-static caddr_t csrcp, cdstp, zerop, ptpp;
++static pt_entry_t *csrc_pte, *cdst_pte, *zero_pte;
++static caddr_t csrcp, cdstp, zerop;
+ caddr_t vmmap; /* XXX: used by mem.c... it should really uvm_map_reserve it */
+ 
+ extern vaddr_t msgbuf_vaddr;
+@@ -374,10 +375,6 @@
+ 					       vaddr_t, vaddr_t, int));
+ #define PMAP_REMOVE_ALL		0	/* remove all mappings */
+ #define PMAP_REMOVE_SKIPWIRED	1	/* skip wired mappings */
+-static vaddr_t		 pmap_tmpmap_pa __P((paddr_t));
+-static pt_entry_t	*pmap_tmpmap_pvepte __P((struct pv_entry *));
+-static void		 pmap_tmpunmap_pa __P((void));
+-static void		 pmap_tmpunmap_pvepte __P((struct pv_entry *));
+ static void		pmap_unmap_ptes __P((struct pmap *));
+ 
+ /*
+@@ -396,91 +393,13 @@
+ 	paddr_t ptb;
+ 	if (pmap == pmap_kernel())
+ 		return(1);
+-	smr(ptb0, ptb);
++	smr(ptb1, ptb);
+ 	if (pmap->pm_pdirpa == ptb)
+ 		return(1);
+ 	return(0);
+ }
+ 
+ /*
+- * pmap_tmpmap_pa: map a page in for tmp usage
+- *
+- * => returns with pmap_tmpptp_lock held
+- */
+-
+-__inline static vaddr_t
+-pmap_tmpmap_pa(pa)
+-	paddr_t pa;
+-{
+-	simple_lock(&pmap_tmpptp_lock);
+-#if defined(DIAGNOSTIC)
+-	if (*ptp_pte)
+-		panic("pmap_tmpmap_pa: ptp_pte in use?");
+-#endif
+-	*ptp_pte = PG_V | PG_RW | pa;		/* always a new mapping */
+-	return((vaddr_t)ptpp);
+-}
+-
+-/*
+- * pmap_tmpunmap_pa: unmap a tmp use page (undoes pmap_tmpmap_pa)
+- *
+- * => we release pmap_tmpptp_lock
+- */
+-
+-__inline static void
+-pmap_tmpunmap_pa()
+-{
+-#if defined(DIAGNOSTIC)
+-	if (!pmap_valid_entry(*ptp_pte))
+-		panic("pmap_tmpunmap_pa: our pte invalid?");
+-#endif
+-	*ptp_pte = 0;		/* zap! */
+-	pmap_update_pg((vaddr_t)ptpp);
+-	simple_unlock(&pmap_tmpptp_lock);
+-}
+-
+-/*
+- * pmap_tmpmap_pvepte: get a quick mapping of a PTE for a pv_entry
+- *
+- * => do NOT use this on kernel mappings [why?  because pv_ptp may be NULL]
+- * => we may grab pmap_tmpptp_lock and return with it held
+- */
+-
+-__inline static pt_entry_t *
+-pmap_tmpmap_pvepte(pve)
+-	struct pv_entry *pve;
+-{
+-#ifdef DIAGNOSTIC
+-	if (pve->pv_pmap == pmap_kernel())
+-		panic("pmap_tmpmap_pvepte: attempt to map kernel");
+-#endif
+-
+-	/* is it current pmap?  use direct mapping... */
+-	if (pmap_is_curpmap(pve->pv_pmap))
+-		return(vtopte(pve->pv_va));
+-
+-	return(((pt_entry_t *)pmap_tmpmap_pa(VM_PAGE_TO_PHYS(pve->pv_ptp)))
+-	       + ptei((unsigned)pve->pv_va));
+-}
+-
+-/*
+- * pmap_tmpunmap_pvepte: release a mapping obtained with pmap_tmpmap_pvepte
+- *
+- * => we will release pmap_tmpptp_lock if we hold it
+- */
+-
+-__inline static void
+-pmap_tmpunmap_pvepte(pve)
+-	struct pv_entry *pve;
+-{
+-	/* was it current pmap?   if so, return */
+-	if (pmap_is_curpmap(pve->pv_pmap))
+-		return;
+-
+-	pmap_tmpunmap_pa();
+-}
+-
+-/*
+  * pmap_map_ptes: map a pmap's PTEs into KVM and lock them in
+  *
+  * => we lock enough pmaps to keep things locked in
+@@ -491,36 +410,9 @@
+ pmap_map_ptes(pmap)
+ 	struct pmap *pmap;
+ {
+-	pd_entry_t opde;
+-
+-	/* the kernel's pmap is always accessible */
+-	if (pmap == pmap_kernel()) {
+-		return(PTE_BASE);
+-	}
+-
+-	/* if curpmap then we are always mapped */
+-	if (pmap_is_curpmap(pmap)) {
++	if (pmap != pmap_kernel())
+ 		simple_lock(&pmap->pm_obj.vmobjlock);
+-		return(PTE_BASE);
+-	}
+-
+-	/* need to lock both curpmap and pmap: use ordered locking */
+-	if ((unsigned) pmap < (unsigned) curpcb->pcb_pmap) {
+-		simple_lock(&pmap->pm_obj.vmobjlock);
+-		simple_lock(&curpcb->pcb_pmap->pm_obj.vmobjlock);
+-	} else {
+-		simple_lock(&curpcb->pcb_pmap->pm_obj.vmobjlock);
+-		simple_lock(&pmap->pm_obj.vmobjlock);
+-	}
+-
+-	/* need to load a new alternate pt space into curpmap? */
+-	opde = *APDP_PDE;
+-	if (!pmap_valid_entry(opde) || (opde & PG_FRAME) != pmap->pm_pdirpa) {
+-		*APDP_PDE = (pd_entry_t) (pmap->pm_pdirpa | PG_RW | PG_V);
+-		if (pmap_valid_entry(opde))
+-			tlbflush();
+-	}
+-	return(APTE_BASE);
++	return(pmap->pm_ptes);
+ }
+ 
+ /*
+@@ -531,15 +423,8 @@
+ pmap_unmap_ptes(pmap)
+ 	struct pmap *pmap;
+ {
+-	if (pmap == pmap_kernel()) {
+-		return;
+-	}
+-	if (pmap_is_curpmap(pmap)) {
+-		simple_unlock(&pmap->pm_obj.vmobjlock);
+-	} else {
++	if (pmap != pmap_kernel())
+ 		simple_unlock(&pmap->pm_obj.vmobjlock);
+-		simple_unlock(&curpcb->pcb_pmap->pm_obj.vmobjlock);
+-	}
+ }
+ 
+ /*
+@@ -565,10 +450,7 @@
+ {
+ 	pt_entry_t *pte, opte;
+ 
+-	if (va < VM_MIN_KERNEL_ADDRESS)
+-		pte = vtopte(va);
+-	else
+-		pte = kvtopte(va);
++	pte = kvtopte(va);
+ 	opte = *pte;
+ 	*pte = pa | ((prot & VM_PROT_WRITE)? PG_RW : PG_RO) | PG_V; /* zap! */
+ 	if (pmap_valid_entry(opte))
+@@ -595,10 +477,7 @@
+ 
+ 	len >>= PAGE_SHIFT;
+ 	for ( /* null */ ; len ; len--, va += PAGE_SIZE) {
+-		if (va < VM_MIN_KERNEL_ADDRESS)
+-			pte = vtopte(va);
+-		else
+-			pte = kvtopte(va);
++		pte = kvtopte(va);
+ #ifdef DIAGNOSTIC
+ 		if (*pte & PG_PVLIST)
+ 			panic("pmap_kremove: PG_PVLIST mapping for 0x%lx",
+@@ -689,6 +568,7 @@
+ 	kpm->pm_obj.uo_refs = 1;
+ 	memset(&kpm->pm_list, 0, sizeof(kpm->pm_list));  /* pm_list not used */
+ 	kpm->pm_pdir = (pd_entry_t *)(lwp0.l_addr->u_pcb.pcb_ptb + KERNBASE);
++	kpm->pm_ptes = kernel_ptes;
+ 	kpm->pm_pdirpa = (u_int32_t) lwp0.l_addr->u_pcb.pcb_ptb;
+ 	kpm->pm_stats.wired_count = kpm->pm_stats.resident_count =
+ 		ns532_btop(kva_start - VM_MIN_KERNEL_ADDRESS);
+@@ -708,7 +588,7 @@
+ 	 * mapping.
+ 	 */
+ 
+-	pte = PTE_BASE + ns532_btop(virtual_avail);
++	pte = kvtopte(virtual_avail);
+ 
+ 	csrcp = (caddr_t) virtual_avail;  csrc_pte = pte;	/* allocate */
+ 	virtual_avail += PAGE_SIZE; pte++;			/* advance */
+@@ -719,9 +599,6 @@
+ 	zerop = (caddr_t) virtual_avail;  zero_pte = pte;
+ 	virtual_avail += PAGE_SIZE; pte++;
+ 
+-	ptpp = (caddr_t) virtual_avail;  ptp_pte = pte;
+-	virtual_avail += PAGE_SIZE; pte++;
+-
+ 	/* XXX: vmmap used by mem.c... should be uvm_map_reserve */
+ 	vmmap = (char *)virtual_avail;			/* don't need pte */
+ 	virtual_avail += PAGE_SIZE; pte++;
+@@ -757,15 +634,6 @@
+ 		  &pool_allocator_nointr);
+ 
+ 	/*
+-	 * initialize the PDE pool and cache.
+-	 */
+-
+-	pool_init(&pmap_pdp_pool, PAGE_SIZE, 0, 0, 0, "pdppl",
+-		  &pool_allocator_nointr);
+-	pool_cache_init(&pmap_pdp_cache, &pmap_pdp_pool,
+-			pmap_pdp_ctor, NULL, NULL);
+-
+-	/*
+ 	 * we must call uvm_page_physload() after we are done playing with
+ 	 * virtual_avail but before we call pmap_steal_memory.  [i.e. here]
+ 	 * this call tells the VM system how much physical memory it
+@@ -1281,6 +1149,8 @@
+ 	ptp->wire_count = 1;	/* no mappings yet */
+ 	pmap->pm_pdir[pde_index] =
+ 		(pd_entry_t) (VM_PAGE_TO_PHYS(ptp) | PG_u | PG_RW | PG_V);
++	pmap_kenter_pa((vaddr_t)pmap->pm_ptes + ptp->offset,
++	    VM_PAGE_TO_PHYS(ptp), VM_PROT_READ | VM_PROT_WRITE);
+ 	pmap->pm_stats.resident_count++;	/* count PTP as resident */
+ 	pmap->pm_ptphint = ptp;
+ 	return(ptp);
+@@ -1326,41 +1196,46 @@
+  */
+ 
+ /*
+- * pmap_pdp_ctor: constructor for the PDP cache.
++ * pmap_ptspace_get: a zeroed page directory, followed by the window for the
++ * PTEs. May sleep.
+  */
+ 
+-int
+-pmap_pdp_ctor(void *arg, void *object, int flags)
++static vaddr_t
++pmap_ptspace_get()
+ {
+-	pd_entry_t *pdir = object;
+-	paddr_t pdirpa;
+-
+-	/*
+-	 * NOTE: The `pmap_lock' is held when the PDP is allocated.
+-	 * WE MUST NOT BLOCK!
+-	 */
+-
+-	/* fetch the physical address of the page directory. */
+-	(void) pmap_extract(pmap_kernel(), (vaddr_t) pdir, &pdirpa);
+-
+-	/* zero init area */
+-	memset(pdir, 0, PDSLOT_PTE * sizeof(pd_entry_t));
+-
+-	/* put in recursive PDE to map the PTEs */
+-	pdir[PDSLOT_PTE] = pdirpa | PG_V | PG_KW;
+-
+-	/* put in kernel VM PDEs */
+-	movsdnu(&PDP_BASE[PDSLOT_KERN], &pdir[PDSLOT_KERN],
+-		nkpde * sizeof(pd_entry_t) / 4);
++	vaddr_t va;
++	struct vm_page *pg;
+ 
+-	/* zero the rest */
+-	memset(&pdir[PDSLOT_KERN + nkpde], 0,
+-	    PAGE_SIZE - ((PDSLOT_KERN + nkpde) * sizeof(pd_entry_t)));
++	if ((va = pmap_ptspace_free) != 0) {
++		pmap_ptspace_free = *(vaddr_t *)va;
++		*(vaddr_t *)va = 0;
++		return(va);
++	}
++	va = uvm_km_valloc_wait(kernel_map, PTSPACE);
++	while ((pg = uvm_pagealloc(NULL, 0, NULL, UVM_PGA_ZERO)) == NULL)
++		uvm_wait("pmapcr");
++	pg->flags &= ~PG_BUSY;	/* never busy */
++	pg->wire_count = 1;
++	pmap_kenter_pa(va, VM_PAGE_TO_PHYS(pg), VM_PROT_READ | VM_PROT_WRITE);
++	return(va);
++}
+ 
+-	/* wire in i/o page */
+-	pdir[PDSLOT_APTE + 1] = PDP_BASE[PDSLOT_APTE + 1];
++/*
++ * pmap_free_ptp: take a page table out of its pmap and free it
++ */
+ 
+-	return (0);
++static void
++pmap_free_ptp(pmap, ptp)
++	struct pmap *pmap;
++	struct vm_page *ptp;
++{
++	pmap->pm_pdir[ptp_o2i(ptp->offset)] = 0;	/* zap! */
++	pmap_kremove((vaddr_t)pmap->pm_ptes + ptp->offset, PAGE_SIZE);
++	pmap->pm_stats.resident_count--;
++	ptp->wire_count = 0;
++	uvm_pagefree(ptp);
++	if (pmap->pm_ptphint == ptp)
++		pmap->pm_ptphint = pmap->pm_obj.memq.tqh_first;
+ }
+ 
+ /*
+@@ -1373,7 +1248,9 @@
+ struct pmap *
+ pmap_create()
+ {
++	extern paddr_t umod_page;
+ 	struct pmap *pmap;
++	struct vm_page *ptp;
+ 
+ 	pmap = pool_get(&pmap_pmap_pool, PR_WAITOK);
+ 
+@@ -1387,26 +1264,21 @@
+ 	pmap->pm_stats.resident_count = 1;	/* count the PDP allocd below */
+ 	pmap->pm_ptphint = NULL;
+ 
+-	/* allocate PDP */
++	/* allocate the page directory and the PTE window */
++	pmap->pm_pdir = (pd_entry_t *)pmap_ptspace_get();
++	pmap->pm_ptes = (pt_entry_t *)((vaddr_t)pmap->pm_pdir + PAGE_SIZE);
++	pmap->pm_pdirpa = vtophys((vaddr_t)pmap->pm_pdir);
+ 
+ 	/*
+-	 * we need to lock pmaps_lock to prevent nkpde from changing on
+-	 * us.  note that there is no need to splvm to protect us from
+-	 * malloc since malloc allocates out of a submap and we should
+-	 * have already allocated kernel PTPs to cover the range...
+-	 *
+-	 * NOTE: WE MUST NOT BLOCK WHILE HOLDING THE `pmap_lock'!
+-	 */
++	 * The user's module descriptor. RETT must find it mapped, so its PTP
++	 * stays until pmap_destroy().
++	 */
++	while ((ptp = pmap_get_ptp(pmap, pdei(LOWCORE))) == NULL)
++		uvm_wait("pmapmod");
++	ptp->wire_count++;
++	pmap->pm_ptes[ns532_btop(LOWCORE)] = umod_page | PG_V | PG_u | PG_RO;
+ 
+ 	simple_lock(&pmaps_lock);
+-
+-	/* XXX Need a generic "I want memory" wchan */
+-	while ((pmap->pm_pdir =
+-	    pool_cache_get(&pmap_pdp_cache, PR_NOWAIT)) == NULL)
+-		(void) ltsleep(&lbolt, PVM, "pmapcr", hz >> 3, &pmaps_lock);
+-
+-	pmap->pm_pdirpa = pmap->pm_pdir[PDSLOT_PTE] & PG_FRAME;
+-
+ 	LIST_INSERT_HEAD(&pmaps, pmap, pm_list);
+ 
+ 	simple_unlock(&pmaps_lock);
+@@ -1461,12 +1333,11 @@
+ #endif
+ 		/* pmap_page_protect?  currently no need for it. */
+ 
+-		pg->wire_count = 0;
+-		uvm_pagefree(pg);
++		pmap_free_ptp(pmap, pg);
+ 	}
+ 
+-	/* XXX: need to flush it out of other processor's APTE space? */
+-	pool_cache_put(&pmap_pdp_cache, pmap->pm_pdir);
++	*(vaddr_t *)pmap->pm_pdir = pmap_ptspace_free;
++	pmap_ptspace_free = (vaddr_t)pmap->pm_pdir;
+ 
+ 	pool_put(&pmap_pmap_pool, pmap);
+ }
+@@ -1942,14 +1813,7 @@
+ 			 */
+ 
+ 			if (result && ptp && ptp->wire_count <= 1) {
+-				pmap->pm_pdir[pdei(sva)] = 0;	/* zap! */
+-				pmap_update_pg(((vaddr_t) ptes) + ptp->offset);
+-				pmap->pm_stats.resident_count--;
+-				if (pmap->pm_ptphint == ptp)
+-					pmap->pm_ptphint =
+-						pmap->pm_obj.memq.tqh_first;
+-				ptp->wire_count = 0;
+-				uvm_pagefree(ptp);
++				pmap_free_ptp(pmap, ptp);
+ 			}
+ 		}
+ 
+@@ -1979,24 +1843,6 @@
+ 		if (blkendva > eva)
+ 			blkendva = eva;
+ 
+-		/*
+-		 * XXXCDC: our PTE mappings should never be removed
+-		 * with pmap_remove!  if we allow this (and why would
+-		 * we?) then we end up freeing the pmap's page
+-		 * directory page (PDP) before we are finished using
+-		 * it when we hit in in the recursive mapping.  this
+-		 * is BAD.
+-		 *
+-		 * long term solution is to move the PTEs out of user
+-		 * address space.  and into kernel address space (up
+-		 * with APTE).  then we can set VM_MAXUSER_ADDRESS to
+-		 * be VM_MAX_ADDRESS.
+-		 */
+-
+-		if (pdei(sva) == PDSLOT_PTE)
+-			/* XXXCDC: ugly hack to avoid freeing PDP here */
+-			continue;
+-
+ 		if (!pmap_valid_entry(pmap->pm_pdir[pdei(sva)]))
+ 			/* valid block? */
+ 			continue;
+@@ -2026,13 +1872,7 @@
+ 
+ 		/* if PTP is no longer being used, free it! */
+ 		if (ptp && ptp->wire_count <= 1) {
+-			pmap->pm_pdir[pdei(sva)] = 0;	/* zap! */
+-			pmap_update_pg( ((vaddr_t) ptes) + ptp->offset);
+-			pmap->pm_stats.resident_count--;
+-			if (pmap->pm_ptphint == ptp)	/* update hint? */
+-				pmap->pm_ptphint = pmap->pm_obj.memq.tqh_first;
+-			ptp->wire_count = 0;
+-			uvm_pagefree(ptp);
++			pmap_free_ptp(pmap, ptp);
+ 		}
+ 	}
+ 
+@@ -2125,17 +1965,7 @@
+ 		if (pve->pv_ptp) {
+ 			pve->pv_ptp->wire_count--;
+ 			if (pve->pv_ptp->wire_count <= 1) {
+-				/* zap! */
+-				pve->pv_pmap->pm_pdir[pdei(pve->pv_va)] = 0;
+-				pmap_update_pg(((vaddr_t)ptes) +
+-					       pve->pv_ptp->offset);
+-				pve->pv_pmap->pm_stats.resident_count--;
+-				/* update hint? */
+-				if (pve->pv_pmap->pm_ptphint == pve->pv_ptp)
+-					pve->pv_pmap->pm_ptphint =
+-					    pve->pv_pmap->pm_obj.memq.tqh_first;
+-				pve->pv_ptp->wire_count = 0;
+-				uvm_pagefree(pve->pv_ptp);
++				pmap_free_ptp(pve->pv_pmap, pve->pv_ptp);
+ 			}
+ 		}
+ 		pmap_unmap_ptes(pve->pv_pmap);		/* unlocks pmap */
+@@ -2336,29 +2166,13 @@
+ 		if (blockend > eva)
+ 			blockend = eva;
+ 
+-		/*
+-		 * XXXCDC: our PTE mappings should never be write-protected!
+-		 *
+-		 * long term solution is to move the PTEs out of user
+-		 * address space.  and into kernel address space (up
+-		 * with APTE).  then we can set VM_MAXUSER_ADDRESS to
+-		 * be VM_MAX_ADDRESS.
+-		 */
+-
+-		/* XXXCDC: ugly hack to avoid freeing PDP here */
+-		if (pdei(sva) == PDSLOT_PTE)
+-			continue;
+-
+ 		/* empty block? */
+ 		if (!pmap_valid_entry(pmap->pm_pdir[pdei(sva)]))
+ 			continue;
+ 
+ 		md_prot = protection_codes[prot];
+-		if (sva < VM_MAXUSER_ADDRESS)
++		if (pmap != pmap_kernel())
+ 			md_prot |= PG_u;
+-		else if (sva < VM_MAX_ADDRESS)
+-			/* XXX: write-prot our PTES? never! */
+-			md_prot |= (PG_u | PG_RW);
+ 
+ 		spte = &ptes[ns532_btop(sva)];
+ 		epte = &ptes[ns532_btop(blockend)];
+@@ -2508,11 +2322,8 @@
+ 	if (va >= VM_MAX_KERNEL_ADDRESS)
+ 		panic("pmap_enter: too big");
+ 
+-	if (va == (vaddr_t) PDP_BASE || va == (vaddr_t) APDP_BASE)
+-		panic("pmap_enter: trying to map over PDP/APDP!");
+-
+ 	/* sanity check: kernel PTPs should already have been pre-allocated */
+-	if (va >= VM_MIN_KERNEL_ADDRESS &&
++	if (pmap == pmap_kernel() &&
+ 	    !pmap_valid_entry(pmap->pm_pdir[pdei(va)]))
+ 		panic("pmap_enter: missing kernel PTP!");
+ #endif
+@@ -2669,10 +2480,8 @@
+ 		npte |= PG_PVLIST;
+ 	if (wired)
+ 		npte |= PG_W;
+-	if (va < VM_MAXUSER_ADDRESS)
++	if (pmap != pmap_kernel())
+ 		npte |= PG_u;
+-	else if (va < VM_MAX_ADDRESS)
+-		npte |= (PG_u | PG_RW);	/* XXXCDC: no longer needed? */
+ 
+ 	ptes[ns532_btop(va)] = npte;		/* zap! */
+ 
+@@ -2700,90 +2509,6 @@
+ 	return error;
+ }
+ 
+-/*
+- * pmap_growkernel: increase usage of KVM space
+- *
+- * => we allocate new PTPs for the kernel and install them in all
+- *	the pmaps on the system.
+- */
+-
+-vaddr_t
+-pmap_growkernel(maxkvaddr)
+-	vaddr_t maxkvaddr;
+-{
+-	struct pmap *kpm = pmap_kernel(), *pm;
+-	int needed_kpde;   /* needed number of kernel PTPs */
+-	int s;
+-	paddr_t ptaddr;
+-
+-	needed_kpde = (int)(maxkvaddr - VM_MIN_KERNEL_ADDRESS + (NBPD-1))
+-		/ NBPD;
+-	if (needed_kpde <= nkpde)
+-		goto out;		/* we are OK */
+-
+-	/*
+-	 * whoops!   we need to add kernel PTPs
+-	 */
+-
+-	s = splhigh();	/* to be safe */
+-	simple_lock(&kpm->pm_obj.vmobjlock);
+-
+-	for (/*null*/ ; nkpde < needed_kpde ; nkpde++) {
+-
+-		if (uvm.page_init_done == FALSE) {
+-
+-			/*
+-			 * we're growing the kernel pmap early (from
+-			 * uvm_pageboot_alloc()).  this case must be
+-			 * handled a little differently.
+-			 */
+-
+-			if (uvm_page_physget(&ptaddr) == FALSE)
+-				panic("pmap_growkernel: out of memory");
+-			pmap_zero_page(ptaddr);
+-
+-			kpm->pm_pdir[PDSLOT_KERN + nkpde] =
+-				ptaddr | PG_RW | PG_V;
+-
+-			/* count PTP as resident */
+-			kpm->pm_stats.resident_count++;
+-			continue;
+-		}
+-
+-		/*
+-		 * THIS *MUST* BE CODED SO AS TO WORK IN THE
+-		 * pmap_initialized == FALSE CASE!  WE MAY BE
+-		 * INVOKED WHILE pmap_init() IS RUNNING!
+-		 */
+-
+-		if (pmap_alloc_ptp(kpm, PDSLOT_KERN + nkpde) == NULL) {
+-			panic("pmap_growkernel: alloc ptp failed");
+-		}
+-
+-		/* PG_u not for kernel */
+-		kpm->pm_pdir[PDSLOT_KERN + nkpde] &= ~PG_u;
+-
+-		/* distribute new kernel PTP to all active pmaps */
+-		simple_lock(&pmaps_lock);
+-		for (pm = pmaps.lh_first; pm != NULL;
+-		     pm = pm->pm_list.le_next) {
+-			pm->pm_pdir[PDSLOT_KERN + nkpde] =
+-				kpm->pm_pdir[PDSLOT_KERN + nkpde];
+-		}
+-
+-		/* Invalidate the PDP cache. */
+-		pool_cache_invalidate(&pmap_pdp_cache);
+-
+-		simple_unlock(&pmaps_lock);
+-	}
+-
+-	simple_unlock(&kpm->pm_obj.vmobjlock);
+-	splx(s);
+-
+-out:
+-	return (VM_MIN_KERNEL_ADDRESS + (nkpde * NBPD));
+-}
+-
+ #ifdef DEBUG
+ void pmap_dump __P((struct pmap *, vaddr_t, vaddr_t));
+ 
+--- sys/arch/pc532/pc532/trap.c
++++ sys/arch/pc532/pc532/trap.c
+@@ -84,7 +84,6 @@
+ #include "opt_syscall_debug.h"
+ #include "opt_ktrace.h"
+ #include "opt_systrace.h"
+-#include "opt_ns381.h"
+ 
+ #include <sys/param.h>
+ #include <sys/systm.h>
+@@ -121,8 +120,6 @@
+ 
+ struct lwp *fpu_lwp;		/* LWP owning the FPU. */
+ 
+-/* Allow turning off if ieee_handler for debugging */
+-int ieee_handler_disable = 0;
+ 
+ #if defined(MRTD)
+ #define __CDECL__ __attribute__ ((cdecl))
+@@ -259,8 +256,8 @@
+ 	we_re_toast:
+ #if defined(DDB) || defined(KGDB)
+ 	{
+-		static struct trapframe *db_frame = (struct trapframe *)
+-			(VM_MIN_KERNEL_ADDRESS + 0x1000 - sizeof(frame));
++		static struct trapframe db_frames[8];
++		static struct trapframe *db_frame = db_frames - 1;
+ 		static int usp, r;
+ 		register int ret __asm("r3");
+ 		register int s __asm("r4") = splhigh();
+@@ -272,10 +269,7 @@
+ 		usp = db_frame->tf_regs.r_sp;
+ 		db_frame->tf_regs.r_sp = ((int)&frame) + sizeof(frame);
+ 		sprd(sp, sp);
+-		if (sp >= (VM_MIN_KERNEL_ADDRESS + 0x1000))
+-			lprd(sp, VM_MIN_KERNEL_ADDRESS + 0x1000 - 4);
+-		else
+-			lprd(sp, sp - 64);
++		lprd(sp, sp - 64);
+ # ifdef KGDB
+ 		r = kgdb_trap(type, db_frame);
+ # endif
+@@ -311,10 +305,11 @@
+ 		/*NOTREACHED*/
+ 
+ 	case T_UND | T_USER: {		/* undefined instruction fault */
+-		int cfg;
+-#ifndef NS381
+-		extern int _have_fpu;
+ 		if (!_have_fpu) {
++			static int told;
++			if (!told++)
++				printf("%s: undefined instruction, no FPU\n",
++				    p->p_comm);
+ # if 0 /* XXX Glue in softfloat here */
+ 			int rv;
+ 			if ((rv = math_emulate(&frame)) == 0) {
+@@ -325,12 +320,9 @@
+ 				return;
+ 			}
+ # endif
+-		} else
+-#endif
+-		{
+-			sprd(cfg, cfg);
+-			if ((cfg & CFG_F) == 0) {
+-				lprd(cfg, cfg | CFG_F);
++		} else {
++			if (!fpu_on) {
++				fpu_enable();
+ 				if (fpu_lwp == l)
+ 					return;
+ 				pcb = &l->l_addr->u_pcb;
+@@ -371,31 +363,13 @@
+ 		goto out;
+ 
+ 	case T_SLAVE | T_USER: {
+-		int fsr, sig = SIGFPE;
+-		pcb = &l->l_addr->u_pcb;
+-		if (ieee_handler_disable == 0) {
+-			save_fpu_context(pcb);
+-			switch(ieee_handle_exception(l)) {
+-			case FPC_TT_NONE:
+-				restore_fpu_context(pcb);
+-				if (frame.tf_regs.r_psr &  PSL_T) {
+-					type = T_TRC | T_USER;
+-					goto trace;
+-				}
+-				return;
+-			case FPC_TT_ILL:
+-				sig = SIGILL;
+-				break;
+-			default:
+-				break;
+-			}
+-			restore_fpu_context(pcb);
+-		}
++		int fsr;
++
+ 		sfsr(fsr);
+ 		KSI_INIT_TRAP(&ksi);
+ 		ksi.ksi_signo = SIGFPE;
+ 		ksi.ksi_trap = 0x80000000 | fsr;
+-		ksi.ksi_code = sig == SIGFPE ? FPE_FLTOVF : FPE_FLTINV;
++		ksi.ksi_code = FPE_FLTOVF;
+ 		ksi.ksi_addr = (void *)frame.tf_regs.r_pc;
+ 		(*p->p_emul->e_trapsignal)(l, &ksi);
+ 		goto out;
+@@ -441,10 +415,11 @@
+ 		 *	1. (type & T_USER) == 0  and
+ 		 *	2. pcb_onfault not set or
+ 		 *	3. pcb_onfault set but supervisor space fault
++		 * MOVSU and MOVUS fault in the user's space; the MSR tells.
+ 		 * The last can occur during an exec() copyin where the
+ 		 * argument space is lazy-allocated.
+ 		 */
+-		if (type == T_ABT && va >= KERNBASE)
++		if (type == T_ABT && (frame.tf_msr & MSR_UST) != UST_USER)
+ 			map = kernel_map;
+ 		else {
+ 			map = &vm->vm_map;
+@@ -521,7 +496,6 @@
+ 	case T_TRC | T_USER: 	/* trace trap */
+ 	case T_BPT | T_USER: 	/* breakpoint instruction */
+ 	case T_DBG | T_USER: 	/* debug trap */
+-	trace:
+ 		KSI_INIT_TRAP(&ksi);
+ 		ksi.ksi_signo = SIGTRAP;
+ 		ksi.ksi_trap = type & ~T_USER;
+--- sys/conf/newvers.sh
++++ sys/conf/newvers.sh
+@@ -58,7 +58,7 @@
+ ost="NetBSD"
+ osr=$(sh $osrelcmd)
+ 
+-fullversion="${ost} ${osr} (${id}) #${v}: ${t}\n\t${u}@${h}:${d}\n"
++fullversion="${ost} ${osr} (${id}) #${v}: ${t}\n\t${KERNEL_FROM:-${u}@${h}:${d}}\n"
+ 
+ cat << _EOF > vers.c
+ /*
+--- sys/kern/exec_aout.c
++++ sys/kern/exec_aout.c
+@@ -109,7 +109,7 @@
+ 	struct exec *execp = epp->ep_hdr;
+ 	int error;
+ 
+-	epp->ep_taddr = AOUT_LDPGSZ;
++	epp->ep_taddr = AOUT_TXTADDR;
+ 	epp->ep_tsize = execp->a_text;
+ 	epp->ep_daddr = epp->ep_taddr + execp->a_text;
+ 	epp->ep_dsize = execp->a_data + execp->a_bss;
+@@ -147,7 +147,7 @@
+ 	struct exec *execp = epp->ep_hdr;
+ 	long bsize, baddr;
+ 
+-	epp->ep_taddr = AOUT_LDPGSZ;
++	epp->ep_taddr = AOUT_TXTADDR;
+ 	epp->ep_tsize = execp->a_text;
+ 	epp->ep_daddr = roundup(epp->ep_taddr + execp->a_text, AOUT_LDPGSZ);
+ 	epp->ep_dsize = execp->a_data + execp->a_bss;
+@@ -183,7 +183,7 @@
+ 	struct exec *execp = epp->ep_hdr;
+ 	long dsize, bsize, baddr;
+ 
+-	epp->ep_taddr = AOUT_LDPGSZ;
++	epp->ep_taddr = AOUT_TXTADDR;
+ 	epp->ep_tsize = execp->a_text;
+ 	epp->ep_daddr = epp->ep_taddr + execp->a_text;
+ 	epp->ep_dsize = execp->a_data + execp->a_bss;
+--- sys/sys/exec_aout.h
++++ sys/sys/exec_aout.h
+@@ -147,7 +147,7 @@
+ 	N_GETMAGIC(ex) != ZMAGIC && N_GETMAGIC(ex) != QMAGIC)
+ 
+ /* Address of the bottom of the text segment. */
+-#define	N_TXTADDR(ex)	(N_GETMAGIC2(ex) == (ZMAGIC|0x10000) ? 0 : AOUT_LDPGSZ)
++#define	N_TXTADDR(ex)	(N_GETMAGIC2(ex) == (ZMAGIC|0x10000) ? 0 : AOUT_TXTADDR)
+ 
+ /* Address of the bottom of the data segment. */
+ #define	N_DATADDR(ex) \
+@@ -186,6 +186,11 @@
+ 
+ #include <machine/aout_machdep.h>
+ 
++/* Where text starts. */
++#ifndef AOUT_TXTADDR
++#define	AOUT_TXTADDR	AOUT_LDPGSZ
++#endif
++
+ #ifdef _KERNEL
+ 
+ /* the "a.out" format's entry in the exec switch */

@@ -37,6 +37,7 @@ mounts nothing, so the demos mount their disks with `O`. Images go through the
 <tr><td><a href="#unix-v7-on-the-dcj11">Unix V7</a></td><td>DCJ11</td><td><code>dcj11/unix_v7.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/unix_v7.cast">V7</a></td></tr>
 <tr><td><a href="#211bsd-on-the-dcj11">2.11BSD</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211.cast">2.11BSD</a>, <a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_build.cast">build</a></td></tr>
 <tr><td><a href="#networking-over-slip">2.11BSD on the network</a></td><td>DCJ11</td><td><code>dcj11/bsd211.hex</code></td><td>hp0, RH70; sl0 on the second DL11</td><td><a href="https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/dcj11/bsd211_net.cast">SLIP</a></td></tr>
+<tr><td><a href="#netbsd-20-on-the-ns32016">NetBSD 2.0</a>, ported to the board</td><td>NS32016</td><td><code>ns32016/netbsd20.hex</code></td><td>bd0, the 64 MB root, and bd1, 32 MB for paging, block disk at FFFC20; tick at FFFC10; <code>I MMU</code></td><td></td></tr>
 </tbody>
 </table>
 
@@ -270,6 +271,36 @@ apart by a trap's exception frame, and on the MC68010 it takes the format word t
 each frame into account. `root` has no password. `/etc/mount /dev/hd1 /user`, then in `/user`
 `cc -o imandel imandel.c; ./imandel` draws the set; Minix 1.5's ACK C has 16-bit int and no
 floating point. Run `sync` before halting the board.
+
+## NetBSD 2.0 on the NS32016
+
+NetBSD 2.0 with demand paging, a port of its pc532 kernel, whose NS32532 is an NS32016
+with an FPU and an MMU of its own. The boards have no MMU: the debugger translates
+addresses itself, with the NS32532's page tables, and has the CPU abort and later repeat
+an instruction whose page is missing. `I MMU`, then `R`, turns that MMU on, as #AT is read
+when reset ends; `I -MMU` and `R` turn it off.
+
+`make netbsd20-dsk` in `samples/ns32016` downloads the four source sets of
+[NetBSD 2.0](https://archive.netbsd.org/pub/NetBSD-archive/NetBSD-2.0/), 150 MB, applies
+[`samples/ns32016/netbsd20/`](../samples/ns32016/netbsd20/), and builds the cross compiler,
+NetBSD's GCC 3.3.3, with it the kernel and the programs, and the disks. It takes a C
+compiler, `patch`, `bash` and Python, 2 GB of disk, no emulator and no root, and some five
+minutes; the compiler stays in `netbsd20.fetch/` for the next time.
+`netbsd20d0.dsk` is the root, with `/netbsd`, and `netbsd20d1.dsk` is empty, for paging.
+The programs' floating point is NetBSD's software one, which runs on both boards; `FPU=1`
+builds them for an NS32081 only, into disks of the same names. The kernel is the same: at
+start it tries an FPU instruction, which traps on the BionicNS32016, and prints what it found.
+On the soft-float disks `cc -m32081` compiles for the FPU, but not with library functions
+that return a float or a double: they return it in another register.
+
+`netbsd20.hex`, from [`samples/ns32016/netbsd20.asm`](../samples/ns32016/netbsd20.asm), is
+the bootstrap: it loads `/netbsd` off bd0 with its symbols. `root` has no password and logs
+in on the console, the ACIA at FFFC00, as does `guest`, password `netbsd`.
+The disk has NetBSD's C compiler, its
+defaults set for the board: in guest's home, `cc -o imandel imandel.c` and then
+`./imandel` draws the set, and `fmandel.c` does it in floating point. `/root` has
+`imandel` and `dmandel` built already, and `pt`, which tests the port's paging and traps.
+Run `halt` before halting the board.
 
 ## CP/M-8000 on the Z8002
 

@@ -1,0 +1,518 @@
+--- Makefile
++++ Makefile
+@@ -110,7 +110,7 @@
+ .endif
+ 
+ _SUBDIR=	tools lib include gnu bin games libexec sbin usr.bin
+-_SUBDIR+=	usr.sbin share rescue sys etc .WAIT distrib regress
++_SUBDIR+=	usr.sbin share rescue sys etc .WAIT distrib
+ 
+ #
+ # Weed out directories that don't exist.
+--- bin/pax/options.c
++++ bin/pax/options.c
+@@ -86,7 +86,7 @@
+ static void printflg(unsigned int);
+ static int c_frmt(const void *, const void *);
+ static off_t str_offt(char *);
+-static char *getline(FILE *fp);
++static char *ct_getline(FILE *fp);
+ static void pax_options(int, char **);
+ static void pax_usage(void);
+ static void tar_options(int, char **);
+@@ -94,7 +94,7 @@
+ static void cpio_options(int, char **);
+ static void cpio_usage(void);
+ 
+-/* errors from getline */
++/* errors from ct_getline */
+ #define GETLINE_FILE_CORRUPT 1
+ #define GETLINE_OUT_OF_MEM 2
+ static int getline_error;
+@@ -1131,7 +1131,7 @@
+ 						tty_warn(1, "Unable to open file '%s' for read", file);
+ 						tar_usage();
+ 					}
+-					while ((str = getline(fp)) != NULL) {
++					while ((str = ct_getline(fp)) != NULL) {
+ 						if (dirisnext) {
+ 							dir = str;
+ 							dirisnext = 0;
+@@ -1217,7 +1217,7 @@
+ 					tty_warn(1, "Unable to open file '%s' for read", file);
+ 					tar_usage();
+ 				}
+-				while ((str = getline(fp)) != NULL) {
++				while ((str = ct_getline(fp)) != NULL) {
+ 					if (dirisnext) {
+ 						if (ftree_add(str, 1) < 0)
+ 							tar_usage();
+@@ -1526,7 +1526,7 @@
+ 				    optarg);
+ 				cpio_usage();
+ 			}
+-			while ((str = getline(fp)) != NULL) {
++			while ((str = ct_getline(fp)) != NULL) {
+ 				pat_add(str, NULL);
+ 			}
+ 			fclose(fp);
+@@ -1678,7 +1678,7 @@
+ 		 * no read errors allowed on updates/append operation!
+ 		 */
+ 		maxflt = 0;
+-		while ((str = getline(stdin)) != NULL) {
++		while ((str = ct_getline(stdin)) != NULL) {
+ 			ftree_add(str, 0);
+ 		}
+ 		if (getline_error) {
+@@ -1906,7 +1906,7 @@
+ }
+ 
+ char *
+-getline(FILE *f)
++ct_getline(FILE *f)
+ {
+ 	char *name, *temp;
+ 	size_t len;
+--- gnu/dist/binutils/bfd/cpu-ns32k.c
++++ gnu/dist/binutils/bfd/cpu-ns32k.c
+@@ -687,6 +687,12 @@
+ 				& ~((bfd_vma) - 1 >> howto->bitpos)));
+ 	}
+ 
++      /* Addresses wrap at 32 bits, also where bfd_vma has 64.  */
++      if (size == 4)
++	{
++	  check = signed_check = (int) signed_check;
++	}
++
+       switch (howto->complain_on_overflow)
+ 	{
+ 	case complain_overflow_signed:
+--- gnu/dist/binutils/bfd/netbsd.h
++++ gnu/dist/binutils/bfd/netbsd.h
+@@ -25,7 +25,9 @@
+ #endif
+ 
+ /* This is the normal load address for executables.  */
++#ifndef TEXT_START_ADDR
+ #define TEXT_START_ADDR		TARGET_PAGE_SIZE
++#endif
+ 
+ /* NetBSD ZMAGIC has its header in the text segment.  */
+ #define N_HEADER_IN_TEXT(x)	1
+--- gnu/dist/binutils/bfd/ns32knetbsd.c
++++ gnu/dist/binutils/bfd/ns32knetbsd.c
+@@ -22,6 +22,8 @@
+ #undef TARGET_IS_BIG_ENDIAN_P
+ 
+ #define	TARGET_PAGE_SIZE	4096
++/* The page below holds the module table. */
++#define	TEXT_START_ADDR		0x2000
+ #define	SEGMENT_SIZE	4096
+ 
+ #define	DEFAULT_ARCH	bfd_arch_ns32k
+--- gnu/dist/binutils/gas/config/tc-ns32k.c
++++ gnu/dist/binutils/gas/config/tc-ns32k.c
+@@ -348,7 +348,7 @@
+   {1, 1, 0, 0},
+ 
+   {(63), (-64), 1, IND (BRANCH, WORD)},
+-  {(8192), (-8192), 2, IND (BRANCH, DOUBLE)},
++  {(8191), (-8192), 2, IND (BRANCH, DOUBLE)},
+   {0, 0, 4, 0},
+   {1, 1, 0, 0}
+ };
+@@ -1531,6 +1531,7 @@
+ 			  }
+ 			else
+ 			  {
++			    exprP.X_add_number = (int) exprP.X_add_number;
+ 			    if (-0x20000000 <= exprP.X_add_number
+ 				&& exprP.X_add_number<=0x1fffffff)
+ 			      {
+@@ -1732,6 +1733,7 @@
+      long val;
+      char n;
+ {
++  val = (int) val;
+   switch (n)
+     {
+     case 1:
+--- gnu/dist/binutils/gas/config/tc-ns32k.h
++++ gnu/dist/binutils/gas/config/tc-ns32k.h
+@@ -78,7 +78,6 @@
+ 
+ #define md_operand(x)
+ 
+-extern const struct relax_type md_relax_table[];
+ #define TC_GENERIC_RELAX_TABLE md_relax_table
+ 
+ #define TC_FRAG_TYPE				\
+--- gnu/dist/binutils/gas/tc.h
++++ gnu/dist/binutils/gas/tc.h
+@@ -42,6 +42,9 @@
+ };
+ 
+ typedef struct relax_type relax_typeS;
++#ifdef TC_NS32K
++extern const relax_typeS md_relax_table[];
++#endif
+ 
+ extern const int md_reloc_size;	/* Size of a relocation record */
+ 
+--- gnu/dist/binutils/include/obstack.h
++++ gnu/dist/binutils/include/obstack.h
+@@ -423,7 +423,7 @@
+ ({ struct obstack *__o = (OBSTACK);					\
+    if (__o->next_free + sizeof (void *) > __o->chunk_limit)		\
+      _obstack_newchunk (__o, sizeof (void *));				\
+-   *((void **)__o->next_free)++ = ((void *)datum);			\
++   *(void **)__o->next_free = (void *)(datum); __o->next_free += sizeof (void *);			\
+    (void) 0; })
+ 
+ # define obstack_int_grow(OBSTACK,datum)				\
+@@ -431,11 +431,11 @@
+ ({ struct obstack *__o = (OBSTACK);					\
+    if (__o->next_free + sizeof (int) > __o->chunk_limit)		\
+      _obstack_newchunk (__o, sizeof (int));				\
+-   *((int *)__o->next_free)++ = ((int)datum);				\
++   *(int *)__o->next_free = (int)(datum); __o->next_free += sizeof (int);				\
+    (void) 0; })
+ 
+-# define obstack_ptr_grow_fast(h,aptr) (*((void **) (h)->next_free)++ = (void *)aptr)
+-# define obstack_int_grow_fast(h,aint) (*((int *) (h)->next_free)++ = (int) aint)
++# define obstack_ptr_grow_fast(h,aptr) (*(void **) (h)->next_free = (void *)(aptr), (h)->next_free += sizeof (void *))
++# define obstack_int_grow_fast(h,aint) (*(int *) (h)->next_free = (int)(aint), (h)->next_free += sizeof (int))
+ 
+ # define obstack_blank(OBSTACK,length)					\
+ __extension__								\
+@@ -543,7 +543,7 @@
+   (*((int *) (((h)->next_free+=sizeof(int))-sizeof(int))) = ((int) datum)))
+ 
+ # define obstack_ptr_grow_fast(h,aptr) (*((char **) (h)->next_free)++ = (char *) aptr)
+-# define obstack_int_grow_fast(h,aint) (*((int *) (h)->next_free)++ = (int) aint)
++# define obstack_int_grow_fast(h,aint) (*(int *) (h)->next_free = (int)(aint), (h)->next_free += sizeof (int))
+ 
+ # define obstack_blank(h,length)					\
+ ( (h)->temp = (length),							\
+--- gnu/dist/binutils/ld/emulparams/ns32knbsd.sh
++++ gnu/dist/binutils/ld/emulparams/ns32knbsd.sh
+@@ -1,8 +1,8 @@
+ SCRIPT_NAME=aout
+-TEXT_START_ADDR=0x1020
++TEXT_START_ADDR=0x2020
+ OUTPUT_FORMAT="a.out-ns32k-netbsd"
+ TARGET_PAGE_SIZE=0x1000
+ ARCH=ns32k
+ EXECUTABLE_SYMBOLS='__DYNAMIC = 0;'
+-NONPAGED_TEXT_START_ADDR=0x1000
++NONPAGED_TEXT_START_ADDR=0x2000
+ EXTRA_EM_FILE=netbsd
+--- gnu/dist/gcc/gcc/config/ns32k/netbsd.h
++++ gnu/dist/gcc/gcc/config/ns32k/netbsd.h
+@@ -39,6 +39,19 @@
+   (MASK_32532 | MASK_NO_SB | MASK_NO_BITFIELD | \
+    MASK_32381 | MASK_IEEE_COMPARE | MASK_MULT_ADD)
+ 
++/* The compiler that runs on the NS32016 compiles for it, and for an NS32081
++   if there is one.  */
++
++#ifdef NETBSD_NATIVE
++#undef TARGET_DEFAULT
++#ifdef NATIVE_32081
++#define TARGET_DEFAULT \
++  (MASK_NO_SB | MASK_NO_BITFIELD | MASK_32081 | MASK_IEEE_COMPARE)
++#else
++#define TARGET_DEFAULT (MASK_NO_SB | MASK_NO_BITFIELD)
++#endif
++#endif
++
+ /* 32-bit alignment for efficiency */
+ 
+ #undef POINTER_BOUNDARY
+--- gnu/dist/gcc/gcc/config/ns32k/ns32k.c
++++ gnu/dist/gcc/gcc/config/ns32k/ns32k.c
+@@ -1489,6 +1489,9 @@
+ output_shift_insn (operands)
+      rtx *operands;
+ {
++  /* Constraint I allows a count of 0 with different registers.  */
++  if (operands[2] == const0_rtx && ! rtx_equal_p (operands[0], operands[1]))
++    return "movd %1,%0";
+   if (GET_CODE (operands[2]) == CONST_INT
+       && INTVAL (operands[2]) > 0
+       && INTVAL (operands[2]) <= 3)
+--- gnu/dist/gcc/gcc/config/ns32k/ns32k.md
++++ gnu/dist/gcc/gcc/config/ns32k/ns32k.md
+@@ -262,6 +262,13 @@
+   return output_move_double (operands);
+ }")
+ 
++;; Without an FPU no float register may be asked for.
++(define_insn "*movsf_soft"
++  [(set (match_operand:SF 0 "nonimmediate_operand" "=rm<")
++	(match_operand:SF 1 "general_operand" "Fg"))]
++  "! TARGET_32081"
++  "movd %1,%0")
++
+ (define_insn "movsf"
+   [(set (match_operand:SF 0 "nonimmediate_operand" "=frm<")
+ 	(match_operand:SF 1 "general_operand" "fFg"))]
+@@ -2137,7 +2144,7 @@
+ ;; enough on the 32532 that such hacks are not needed.
+ 
+ (define_insn "*extract_bytes"
+-  [(set (match_operand:SI 0 "nonimmediate_operand" "=ro")
++  [(set (match_operand:SI 0 "register_operand" "=r")
+ 	(zero_extract:SI (match_operand:SI 1 "register_operand" "r")
+ 			 (match_operand:SI 2 "const_int_operand" "i")
+ 			 (match_operand:SI 3 "const_int_operand" "i")))]
+--- gnu/dist/gcc/gcc/cppmacro.c
++++ gnu/dist/gcc/gcc/cppmacro.c
+@@ -153,6 +153,13 @@
+ 	    map = INCLUDED_FROM (&pfile->line_maps, map);
+ 
+ 	name = map->to_file;
++	/* Where the sources were unpacked stays out of what is built.  */
++	{
++	  const char *top = getenv ("SOURCE_TOP");
++
++	  if (top && ! strncmp (name, top, strlen (top)))
++	    name += strlen (top);
++	}
+ 	len = strlen (name);
+ 	buf = _cpp_unaligned_alloc (pfile, len * 4 + 3);
+ 	result = buf;
+--- gnu/dist/gcc/include/obstack.h
++++ gnu/dist/gcc/include/obstack.h
+@@ -423,7 +423,7 @@
+ ({ struct obstack *__o = (OBSTACK);					\
+    if (__o->next_free + sizeof (void *) > __o->chunk_limit)		\
+      _obstack_newchunk (__o, sizeof (void *));				\
+-   *((void **)__o->next_free)++ = ((void *)datum);			\
++   *(void **)__o->next_free = (void *)(datum); __o->next_free += sizeof (void *);			\
+    (void) 0; })
+ 
+ # define obstack_int_grow(OBSTACK,datum)				\
+@@ -431,11 +431,11 @@
+ ({ struct obstack *__o = (OBSTACK);					\
+    if (__o->next_free + sizeof (int) > __o->chunk_limit)		\
+      _obstack_newchunk (__o, sizeof (int));				\
+-   *((int *)__o->next_free)++ = ((int)datum);				\
++   *(int *)__o->next_free = (int)(datum); __o->next_free += sizeof (int);				\
+    (void) 0; })
+ 
+-# define obstack_ptr_grow_fast(h,aptr) (*((void **) (h)->next_free)++ = (void *)aptr)
+-# define obstack_int_grow_fast(h,aint) (*((int *) (h)->next_free)++ = (int) aint)
++# define obstack_ptr_grow_fast(h,aptr) (*(void **) (h)->next_free = (void *)(aptr), (h)->next_free += sizeof (void *))
++# define obstack_int_grow_fast(h,aint) (*(int *) (h)->next_free = (int)(aint), (h)->next_free += sizeof (int))
+ 
+ # define obstack_blank(OBSTACK,length)					\
+ __extension__								\
+@@ -543,7 +543,7 @@
+   (*((int *) (((h)->next_free+=sizeof(int))-sizeof(int))) = ((int) datum)))
+ 
+ # define obstack_ptr_grow_fast(h,aptr) (*((char **) (h)->next_free)++ = (char *) aptr)
+-# define obstack_int_grow_fast(h,aint) (*((int *) (h)->next_free)++ = (int) aint)
++# define obstack_int_grow_fast(h,aint) (*(int *) (h)->next_free = (int)(aint), (h)->next_free += sizeof (int))
+ 
+ # define obstack_blank(h,length)					\
+ ( (h)->temp = (length),							\
+--- gnu/usr.bin/gcc3/backend/Makefile
++++ gnu/usr.bin/gcc3/backend/Makefile
+@@ -148,7 +148,7 @@
+ 	rm -rf .ab && \
+ 	mkdir .ab && \
+ 	(cd .ab && \
+-		${HOST_SH} ${GNUHOSTDIST}/gcc/configure \
++		CC="${HOST_CC}" ${HOST_SH} ${GNUHOSTDIST}/gcc/configure \
+ 			--build=`${HOST_SH} ${.CURDIR}/../../../dist/gcc/config.guess` \
+ 			--host=`${HOST_SH} ${.CURDIR}/../../../dist/gcc/config.guess` \
+ 			--target=${MACHINE_GNU_PLATFORM} && \
+--- tools/gcc/Makefile
++++ tools/gcc/Makefile
+@@ -9,7 +9,7 @@
+ 		--disable-multilib \
+ 		--enable-threads \
+ 		--program-transform-name="s,^,${MACHINE_GNU_PLATFORM}-," \
+-		--enable-languages="c c++ objc f77"
++		--enable-languages="c"
+ 
+ MAKE_ARGS=	MACHINE= MAKEINFO=${TOOL_MAKEINFO:Q} \
+ 		LIBGCC= LIBGCC1= LIBGCC1_TEST= LIBGCC2= INSTALL_LIBGCC= \
+--- usr.bin/ctags/C.c
++++ usr.bin/ctags/C.c
+@@ -165,7 +165,7 @@
+ 				 *	foo\n
+ 				 *	(arg1,
+ 				 */
+-				getline();
++				ct_getline();
+ 				curline = lineno;
+ 				if (func_entry()) {
+ 					++level;
+@@ -194,7 +194,7 @@
+ 		case ';':
+ 			if (t_def && level == t_level) {
+ 				t_def = NO;
+-				getline();
++				ct_getline();
+ 				if (sp != tok)
+ 					*sp = EOS;
+ 				pfnote(tok, lineno);
+@@ -229,7 +229,7 @@
+ 						 * get line immediately;
+ 						 * may change before '{'
+ 						 */
+-						getline();
++						ct_getline();
+ 						if (str_entry(c))
+ 							++level;
+ 						break;
+@@ -394,7 +394,7 @@
+ 	}
+ 	*sp = EOS;
+ 	if (dflag || c == '(') {	/* only want macros */
+-		getline();
++		ct_getline();
+ 		pfnote(tok, curline);
+ 	}
+ skip:	if (c == '\n') {		/* get rid of rest of define */
+--- usr.bin/ctags/ctags.h
++++ usr.bin/ctags/ctags.h
+@@ -80,7 +80,7 @@
+ extern char	searchar;		/* ex search character */
+ 
+ extern int	cicmp __P((char *));
+-extern void	getline __P((void));
++extern void	ct_getline __P((void));
+ extern void	pfnote __P((char *, int));
+ extern int	skip_key __P((int));
+ extern void	put_entries __P((NODE *));
+--- usr.bin/ctags/fortran.c
++++ usr.bin/ctags/fortran.c
+@@ -130,7 +130,7 @@
+ 			continue;
+ 		*cp = EOS;
+ 		(void)strlcpy(tok, lbp, sizeof(tok));
+-		getline();			/* process line for ex(1) */
++		ct_getline();			/* process line for ex(1) */
+ 		pfnote(tok, lineno);
+ 		pfcnt = YES;
+ 	}
+--- usr.bin/ctags/lisp.c
++++ usr.bin/ctags/lisp.c
+@@ -105,7 +105,7 @@
+ 		*cp = EOS;
+ 		(void)strlcpy(tok, lbp, sizeof(tok));
+ 		*cp = savedc;
+-		getline();
++		ct_getline();
+ 		pfnote(tok, lineno);
+ 	}
+ 	/*NOTREACHED*/
+--- usr.bin/ctags/print.c
++++ usr.bin/ctags/print.c
+@@ -51,12 +51,12 @@
+ #include "ctags.h"
+ 
+ /*
+- * getline --
++ * ct_getline --
+  *	get the line the token of interest occurred on,
+  *	prepare it for printing.
+  */
+ void
+-getline()
++ct_getline()
+ {
+ 	long	saveftell;
+ 	int	c;
+--- usr.bin/ctags/yacc.c
++++ usr.bin/ctags/yacc.c
+@@ -105,7 +105,7 @@
+ 			while (GETC(!=, EOF) && (intoken(c) || c == '.'))
+ 				*sp++ = c;
+ 			*sp = EOS;
+-			getline();		/* may change before ':' */
++			ct_getline();		/* may change before ':' */
+ 			while (iswhite(c)) {
+ 				if (c == '\n')
+ 					SETLINE;
+--- usr.bin/gencat/gencat.c
++++ usr.bin/gencat/gencat.c
+@@ -126,7 +126,7 @@
+ static	char   *cskip __P((char *));
+ static	void	error __P((char *, char *));
+ static	void	nomem __P((void));
+-static	char   *getline __P((int));
++static	char   *ct_getline __P((int));
+ static	char   *getmsg __P((int, char *, char));
+ static	void	warning __P((char *, char *));
+ static	char   *wskip __P((char *));
+@@ -262,7 +262,7 @@
+ }
+ 
+ static char *
+-getline(fd)
++ct_getline(fd)
+ 	int     fd;
+ {
+ 	static long curlen = BUFSIZ;
+@@ -371,7 +371,7 @@
+ 				++cptr;
+ 				switch (*cptr) {
+ 				case '\0':
+-					cptr = getline(fd);
++					cptr = ct_getline(fd);
+ 					if (!cptr)
+ 						error(NULL, "premature end of file");
+ 					msglen += strlen(cptr);
+@@ -444,7 +444,7 @@
+ 
+ 	/* XXX: init sethead? */
+ 
+-	while ((cptr = getline(fd))) {
++	while ((cptr = ct_getline(fd))) {
+ 		if (*cptr == '$') {
+ 			++cptr;
+ 			if (strncmp(cptr, "set", 3) == 0) {
+--- usr.bin/lorder/lorder.sh
++++ usr.bin/lorder/lorder.sh
+@@ -104,6 +104,6 @@
+ 
+ # sort symbols and references on the first field (the symbol)
+ # join on that field, and print out the file names.
+-sort +1 $R -o $R
+-sort +1 $S -o $S
+-join -j 2 -o 1.1 2.1 $R $S
++sort -k 2 -o $R $R
++sort -k 2 -o $S $S
++join -1 2 -2 2 -o 1.1,2.1 $R $S
+--- usr.bin/mkesdb/yacc.y
++++ usr.bin/mkesdb/yacc.y
+@@ -57,7 +57,8 @@
+ 
+ #include "ldef.h"
+ 
+-static int			debug = 0, num_csids = 0;
++int				debug = 0;
++static int			num_csids = 0;
+ static char			*output = NULL;
+ static char			*name, *encoding, *variable;
+ static u_int32_t		invalid;
+--- usr.sbin/makefs/ffs/ffs_alloc.c
++++ usr.sbin/makefs/ffs/ffs_alloc.c
+@@ -120,7 +120,10 @@
+ 		cg = dtog(fs, bpref);
+ 	bno = ffs_hashalloc(ip, cg, bpref, size, ffs_alloccg);
+ 	if (bno > 0) {
+-		DIP(ip, blocks) += size / DEV_BSIZE;
++		if (ip->i_fs->fs_magic == FS_UFS1_MAGIC)
++			ip->i_ffs1_blocks += size / DEV_BSIZE;
++		else
++			ip->i_ffs2_blocks += size / DEV_BSIZE;
+ 		*bnp = bno;
+ 		return (0);
+ 	}
