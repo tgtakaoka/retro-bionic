@@ -63,6 +63,8 @@ reads the same rows from it.
 |---|---|
 | `logic-analyzer.py` | The analyzer interface; exports the newest capture as a CSV labeled from `samples/<target>/bench/channels.toml`. Captures on the analyzer the session holds, at the fastest sample rates Logic 2 allows for the channels: analog first when some are analog. A channel whose entry has `analog = [high, low]` is sampled analog, its row spanning those volts, and digital as well with `digital = true`. |
 | `saleae-logic-pro.py` | Dumps a Logic 2 preset's channel names, or a saved capture's names, trigger and Simple Parallel decoders, as a `channels.toml` table; names a saved capture from one; arms a table's capture and saves it named and decoded. |
+| `capture-waves.py` | Captures one wave of a `channels.toml` table while driving the board (reset, steps, a fed echo sample or a run), saves it named and decoded, and prints where the bus activity runs against the window; `--probe` widens the window to size it. |
+| `channels-map.py` | Prints a `channels.toml` table's leads and trigger as a Markdown table, or with a second table, only the leads to move from it. |
 
 ## Build and boards
 
