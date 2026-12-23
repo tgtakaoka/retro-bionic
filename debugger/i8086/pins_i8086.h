@@ -22,6 +22,10 @@
 #define PIN_S2 5     /* P9.08 P46 */
 #define PIN_INT 0    /* P6.03 P44, the D8087 board's 8087 INT */
 #define PIN_MNMX 1   /* P6.02 P45 */
+// CLK looped back from P47, whose pad the PWM owns: on P44 on the P8086
+// board, on P45 in MN/#MX's place on the D8087 board.
+#define PIN_CLKIN 0     /* P6.03 P44 */
+#define PIN_CLKIN_FPU 1 /* P6.02 P45 */
 #define PIN_CLK 29   /* P9.31 P47 */
 #define PIN_NMI 6    /* P7.10 P50 */
 #define PIN_INTR 9   /* P7.11 P51 */
@@ -67,7 +71,7 @@ private:
     // The next cycle's T1, read ahead by completeCycle().
     Signals _latch;
     uint8_t _latchStatus;
-    // When _latch showed its status, in CPU cycles.
+    // When T1's falling edge was seen, in CPU cycles.
     uint32_t _latchSeen;
     bool _latched = false;
 

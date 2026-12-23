@@ -274,6 +274,33 @@ void test_lone_stream_at_stop() {
     TEST_ASSERT_EQUAL_STRING("I100 I102 I103 I106 I108 ", bus.log.c_str());
 }
 
+// Interrupted in the WAIT at 110, which is flushed and fetched again.
+void test_lone_stream_wait_refetched() {
+    Bus bus;
+    lone_stream(bus);
+    bus.mem = {{110, 0x9B}};
+    bus.qs(46, 1);  // 110
+    bus.qs(48, 2);  // the WAIT gives up
+    bus.fetch(50, 110);
+    bus.qs(60, 2);  // the stop
+    bus.qs(62, 1);  // the stop's own
+    Decoder dec(bus, true, 110);
+    TEST_ASSERT_TRUE(dec.decode());
+    TEST_ASSERT_EQUAL_STRING("I100 I102 I103 I106 I108 ", bus.log.c_str());
+}
+
+// FSTSW at 102 is a WAIT to the CPU, then the 8087's own at 103.
+void test_lone_stream_merged_wait() {
+    Bus bus;
+    lone_stream(bus);
+    bus.len[102] = 4;
+    bus.mem = {{102, 0x9B}};
+    bus.qs(50, 2);
+    Decoder dec(bus, true, 110);
+    TEST_ASSERT_TRUE(dec.decode());
+    TEST_ASSERT_EQUAL_STRING("I100 I102 I106 I108 ", bus.log.c_str());
+}
+
 // Without QS1, or with lengths the QS 01s don't fit, it stays unknown.
 void test_lone_stream_unplaced() {
     Bus bus;
@@ -454,6 +481,8 @@ int main() {
     RUN_TEST(test_stop_at_loop_top);
     RUN_TEST(test_lone_stream_before_stop);
     RUN_TEST(test_lone_stream_at_stop);
+    RUN_TEST(test_lone_stream_wait_refetched);
+    RUN_TEST(test_lone_stream_merged_wait);
     RUN_TEST(test_lone_stream_unplaced);
     RUN_TEST(test_limit);
     RUN_TEST(test_limit_nothing);

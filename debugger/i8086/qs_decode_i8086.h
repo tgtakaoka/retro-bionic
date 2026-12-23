@@ -55,7 +55,9 @@ namespace i8086 {
  * A stream begun before the samples, alone in them, as on an 8-bit bus in
  * a long run of code, ends where the CPU stopped: its last byte taken is
  * just before |stopAt|, or, a QS 01, at it. The one whose QS 01s fall where
- * the instructions' lengths say, up to |stopAt|, places the stream.
+ * the instructions' lengths say, up to |stopAt|, places the stream. A WAIT
+ * an interrupt breaks off flushes the queue and is fetched again: the
+ * stream that begins at |stopAt| is no jump, and the first is still alone.
  *
  * With |fromStart|, the cycles hold the run from its start: the first
  * stream begins at its first fetch, an instruction's start, in the samples.
@@ -76,7 +78,12 @@ struct QsDecoder {
      * the first and it can't be placed, or no instruction.
      */
     bool decode(uint32_t limit = UINT32_MAX) {
-        const auto found = findStreams();
+        auto found = findStreams();
+        if (!_fromStart && _streams == 2 && _start[1] == _stopAt &&
+                _src.code(_stopAt) == WAIT) {
+            _streams = 1;
+            found = false;
+        }
         if (_fromStart && _streams > 0) {
             _placed = true;
             _firstInsn = _start[0];
@@ -125,6 +132,16 @@ private:
     // The first stream placed by the stop, and its first instruction.
     bool _placed = false;
     uint32_t _firstInsn = 0;
+
+    static constexpr uint8_t WAIT = 0x9B;
+
+    // Whether the instruction at |a| comes next after the one at |prev|. The
+    // CPU takes a WAIT by itself, though the length counts it in with the
+    // 8087's instruction it precedes, as in FSTSW.
+    bool follows(uint32_t prev, uint32_t a) const {
+        return prev + _src.length(prev, _stopEmu) == a ||
+               (prev + 1 == a && _src.code(prev) == WAIT);
+    }
 
     static bool before(uint32_t a, uint32_t b) { return int32_t(a - b) < 0; }
 
@@ -296,14 +313,13 @@ private:
                 continue;
             if (prev == UINT32_MAX) {
                 first = a;
-            } else if (prev + _src.length(prev, _stopEmu) != a) {
+            } else if (!follows(prev, a)) {
                 ++bad;
             }
             prev = a;
             ++starts;
         }
-        if (prev != UINT32_MAX && prev != _stopAt &&
-                prev + _src.length(prev, _stopEmu) != _stopAt)
+        if (prev != UINT32_MAX && prev != _stopAt && !follows(prev, _stopAt))
             ++bad;
         return bad;
     }
