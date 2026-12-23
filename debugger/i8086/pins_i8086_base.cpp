@@ -107,11 +107,12 @@ void PinsI8086Base::retrieveData(Signals *s) {
     if (s->intAck()) {
         s->data = _devs->vector();
     } else if (s->memory()) {
+        const auto mems = this->mems<MemsI8086>();
         if (_bus8) {
-            s->data = _mems->read_byte(s->addr);
+            s->data = mems->read_byte(s->addr);
         } else {
             // Both lanes: the CPU takes the one #BHE and A0 pick.
-            s->data = _mems->read16(s->addr & ~1);
+            s->data = mems->read_word(s->addr >> 1);
         }
     } else if (_devs->isSelected(s->addr)) {
         const uint16_t v = _devs->read(s->addr);
@@ -124,10 +125,11 @@ void PinsI8086Base::retrieveData(Signals *s) {
 // A write's data to memory or a device.
 void PinsI8086Base::storeData(Signals *s) {
     if (s->memory()) {
+        const auto mems = this->mems<MemsI8086>();
         if (s->wordAccess()) {
-            _mems->write16(s->addr, s->data);
+            mems->write_word(s->addr >> 1, s->data);
         } else {
-            _mems->write_byte(s->addr, s->byteAt(s->addr));
+            mems->write_byte(s->addr, s->byteAt(s->addr));
         }
     } else if (_devs->isSelected(s->addr)) {
         _devs->write(s->addr, s->wordAccess() ? s->data : s->byteAt(s->addr));
@@ -308,19 +310,25 @@ bool PinsI8086Base::parkInTrap(Signals *s, bool interrupted) {
 
 // Completes cycles from |s| until the CPU takes one of the debugger's
 // vectors and fetches at PARK. A halted CPU, or the halt switch while
-// running, gets NMI.
+// running, gets NMI; a CPU that never takes it gives up after as many
+// cycles as a step, back to the prompt.
 bool PinsI8086Base::untilTrap(Signals *s, Mode mode) {
     _vector = 0;
     _frameBytes = 0;
     auto nmi = false;
     auto interrupted = false;
     uint32_t guard = mode == STEP ? step_cycles : UINT32_MAX;
+    const auto raiseNmi = [&]() {
+        assertNmi();
+        nmi = true;
+        if (guard > step_cycles)
+            guard = step_cycles;
+    };
     for (uint32_t n = 0; guard; ++n, --guard) {
         if (s == nullptr) {
             if (nmi)
                 break;
-            assertNmi();
-            nmi = true;
+            raiseNmi();
             s = prepareCycle();
             continue;
         }
@@ -346,19 +354,17 @@ bool PinsI8086Base::untilTrap(Signals *s, Mode mode) {
             // NOPs until the frame is whole, and it parks at the next fetch.
             s->inject(uint16(InstI8086::NOP, InstI8086::NOP));
         } else if (s->halt() && !nmi) {
-            assertNmi();
-            nmi = true;
+            raiseNmi();
         } else if (s->intAck()) {
             interrupted = true;
         }
         completeCycle(s);
-        if (s->write() && s->memory() && !s->coproc())
+        // The CPU pushes the frame after it read the vector.
+        if (_vector && s->write() && s->memory() && !s->coproc())
             recordFrame(s);
         if (mode == RUN) {
-            if (_devs->loop() && !nmi && haltSwitch()) {
-                assertNmi();
-                nmi = true;
-            }
+            if (_devs->loop() && !nmi && haltSwitch())
+                raiseNmi();
         }
         s = prepareCycle();
     }
@@ -424,6 +430,7 @@ bool PinsI8086Base::step(bool show) {
         regs->restore(true);
     }
     _resumed = ARM_DWT_CYCCNT;
+    _ranLong = false;
     const auto trapped = untilTrap(_next, STEP);
     freezeQs();
     if (trapped) {
@@ -449,6 +456,7 @@ void PinsI8086Base::run() {
     startRunTimer();
     const auto stopped = untilTrap(_next, RUN);
     stopRunTimer();
+    _ranLong = _runMicros >= 1000000;
     freezeQs();
     restoreBreakInsts();
     if (stopped) {
@@ -563,8 +571,10 @@ bool PinsI8086Base::printExecuted(bool stats) {
             static_cast<const MemsI8086 *>(_mems)};
     const auto pairs = _qsMode == QS_PAIR;
     const auto regs = this->regs<RegsI8086>();
-    // The ring holds the run from the fetch it resumed with.
-    const auto fromStart = int32_t(_seenAt[g->pos()] - _resumed) < 0;
+    // The ring holds the run from the fetch it resumed with; past a second
+    // it can't, and the cycle counter may have wrapped.
+    const auto fromStart = !_ranLong &&
+                           int32_t(_seenAt[g->pos()] - _resumed) < 0;
     QsDecoder<QsSource, Cycles::MAX_CYCLES * 2> dec(
             src, pairs, regs->nextIp(), regs->emulation(), fromStart);
     if (!dec.decode(_lineLimit))

@@ -23,11 +23,13 @@ static_assert(IMXRT_GPIO4_ADDRESS - IMXRT_GPIO2_ADDRESS == 0x8000,
 constexpr uint16_t DELAY = 12;
 
 // Each slot holds QS1's port, then QS0's, or on the N80C186 boards GPIO4
-// alone; circular addressing wants the ring aligned to its size.
+// alone; circular addressing wants the ring aligned to its size. The ring
+// is in DTCM: a slot's two reads and writes take 159ns there, 173ns into
+// OCRAM, and must fit a 6 MHz period, 167ns (bench).
 constexpr uint32_t SLOT_BYTES = 8;
 constexpr uint32_t SLOT_80186_BYTES = 4;
 constexpr uint32_t RING_BYTES = QsTracker::SAMPLES * SLOT_BYTES;
-DMAMEM uint32_t ring[QsTracker::SAMPLES * 2] __attribute__((aligned(RING_BYTES)));
+uint32_t ring[QsTracker::SAMPLES * 2] __attribute__((aligned(RING_BYTES)));
 
 DMAChannel dma;
 
@@ -134,7 +136,6 @@ void QsTracker::freeze(uint32_t last) {
     _frozen = true;
     dma.disable();
     _stopIndex = index_of(_board == N80C186 ? SLOT_80186_BYTES : SLOT_BYTES);
-    arm_dcache_delete(ring, sizeof(ring));
 }
 
 void QsTracker::thaw() {

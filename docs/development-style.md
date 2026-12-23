@@ -410,11 +410,13 @@ paces the cycles, where bit-banged edges needed a tuned delay for each.
   counter count from one PLL, so read the PWM counter once when the rate
   is set (the quickest of many reads: its latency varies) and take every
   phase from the cycle counter after.
-- The phase that calibration gives is off by a constant the parts take
-  differently: the 8086s need READY and the T1 address read a few counts
-  later than the V20/V30 do. Reset at a slow, safe rate, tell the part,
-  then switch to its own rate and phase from a table; `K` overrides both
-  for a sweep.
+- Better, loop CLK back to an input, as the 8086 boards do, and take the
+  phase from its edges. Time READY by the cycle counter from an edge the
+  cycle has seen already, T1's falling one: waiting for a fresh one adds
+  a wait state to every cycle. Aimed too close ahead, it is written late;
+  aim for the next clock then.
+- Reset at a slow, safe rate, tell the part, then switch to its own rate;
+  `K` overrides it for a sweep.
 - Read the next cycle's address in the masked stretch that ends the
   current one: an interrupt taken after the release, before the address
   is in, makes the read miss it (before T1 on the 8086; the HD641016
@@ -506,6 +508,11 @@ ring, one DMA sample per CLK, so the bus loop never reads it.
   could not both keep up at 5 MHz: one kept 7 samples in 8. One request
   reading both ports (`SOFF` to the second, `SLAST` back, `CITER` 1)
   keeps every clock and pairs the bits in one slot.
+- A request that comes while the last is still served is lost, so a
+  sample must take less than a CLK period. Two reads take 173 ns into
+  OCRAM and 159 ns into DTCM, one read 113 ns into OCRAM; the ring is in
+  DTCM, which keeps up at 6 MHz (167 ns). Past that, samples go missing
+  evenly, a fraction of (sample - period) / sample.
 - Time the request from the clock: FlexPWM3's trigger at CLK's rising
   edge restarts a FlexPWM2 delay timer through XBAR1 `EXT_SYNC`, and that
   timer's compare asks for the sample. It never counts to its reload, so
@@ -529,9 +536,11 @@ Decoding the samples (`debugger/i8086/qs_decode_i8086.h`, host-tested in
 - The stop's own flush begins no stream: ignore the bytes taken after it.
   Leave out the instruction at CS:IP only when it started last: a stop at
   the top of a loop has the same address earlier in the ring.
-- On an 8-bit bus the ring may hold one straight stream, begun before it.
-  CS:IP places it, checked by instruction lengths against the QS 01
-  marks.
+- The ring may hold one straight stream, begun before it: on an 8-bit
+  bus, or in a run of 8087 code. CS:IP places it, checked by instruction
+  lengths against the QS 01 marks. The CPU takes an FWAIT by itself, also
+  where the disassembler joins it to the next instruction (FSTSW), and one
+  broken off by an interrupt is flushed and fetched again: no jump.
 - The backtrace line limit applies to the decoded listing too.
 - `K 91` dumps the ring raw; replay it against the decoder on the host
   before flashing a guess.

@@ -88,6 +88,7 @@ protected:
     // When the last run or step took over from the restore; the fetch it
     // resumed with was seen just before.
     uint32_t _resumed = 0;
+    bool _ranLong = false;  // a second or more
 
     // Waits for the next bus cycle and holds it, its address and status
     // read. Null when the CPU shows none: halted.
