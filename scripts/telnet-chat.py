@@ -88,7 +88,10 @@ def main():
     deadline = time.monotonic() + TIMEOUT
     while read(deadline):
         pass
-    os.close(keys)
+    if tty:
+        os.close(keys)
+    else:
+        telnet.stdin.close()
     try:
         telnet.wait(5)
     except subprocess.TimeoutExpired:
