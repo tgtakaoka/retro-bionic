@@ -1,16 +1,18 @@
 # scripts
 
-Host tools for the Bionic boards. Each script's docstring is its full
-usage.
+Tools that run on your PC, to control the boards, test them, record sessions and build disks.
+The comment at the top of each script is its full usage. A **bench** is a base board connected
+by USB; with several, a script works on the one you locked, so that two programs don't drive
+the same board.
 
 ## Bench
 
 | Script | What it does |
 |---|---|
-| `bionic-bench.py` | Names each bench (`bench1`, `bench2`, ... by Teensy serial), watches power, flashes and the target seated, and locks a bench or a logic analyzer for one session, with a queue (`lock`, `reserve`, `unlock`, `status`, `env`, `wait`, `watch`, `peek`, `regress`, `rename`, `add`, `set`, `daemon`). |
-| `bionic_benches.py` | The library every bench tool imports: finds each Teensy's serial ports (`/dev/serial/by-id` on Linux, `ioreg` on macOS), picks the bench a tool drives (`BIONIC_BENCH`, the one the session holds, or the only one on USB), and keeps the names, locks and firmware records. |
-| `bionic-control.py` | Drives one bench: `flash`, `reset`, `send`, `upload`, `run`, `abort`, `probe`, `recover`, and `sd put|sync|get|rm` for files on the SD card (YMODEM through lrzsz). Talks to the bench the session holds; the other bench tools build on it. |
-| `sample-sd.py` | Puts a sample directory's OS files (`make <os>-dsk` in `samples/<dir>`) on the card of the bench the session holds, over USB, as the board-build tools do (a card mounted on the host takes them by `make -C samples sync-sd`), after `probe` finds one of the CPUs named at its prompt: unmounts every disk, then `sd sync` per file into `<dir>/`; a `--keep` file, a user disk, only onto a card without one. |
+| `bionic-bench.py` | Names each bench (`bench1`, `bench2`, ... by Teensy serial), watches power, flashes and the target seated, and locks a bench or a logic analyzer for one user at a time, with a queue (`lock`, `reserve`, `unlock`, `status`, `env`, `wait`, `watch`, `peek`, `regress`, `rename`, `add`, `set`, `daemon`). |
+| `bionic_benches.py` | The library every bench tool imports: finds each Teensy's serial ports (`/dev/serial/by-id` on Linux, `ioreg` on macOS), picks the bench a tool drives (`BIONIC_BENCH`, the one you locked, or the only one on USB), and keeps the names, locks and firmware records. |
+| `bionic-control.py` | Drives one bench: `flash`, `reset`, `send`, `upload`, `run`, `abort`, `probe`, `recover`, and `sd put|sync|get|rm` for files on the SD card (YMODEM through lrzsz). Talks to the bench you locked; the other bench tools build on it. |
+| `sample-sd.py` | Puts a sample directory's OS files (`make <os>-dsk` in `samples/<dir>`) on the card of the bench you locked, over USB, as the board-build tools do (a card mounted on the host takes them by `make -C samples sync-sd`), after `probe` finds one of the CPUs named at its prompt: unmounts every disk, then `sd sync` per file into `<dir>/`; a `--keep` file, a user disk, only onto a card without one. |
 | `bionic-regress.py` | Runs a target's regression suite from `samples/<dir>/bench/regress.toml`: reset, step, samples, haltgo, breakpoint, gountil, disasm, backtrace. |
 | `bionic-net.py` | Joins the boards' network lines, the Teensy's third USB serial, to the network and to each other through libslirp: SLIP, the guest's own IP, or with `--drivewire` DriveWire to NitrOS-9; `--ping` and `--traceroute` probe a guest. |
 | `bionic_ip.py` | An IP host in Python for a board with no IP of its own: ICMP echo, UDP, TCP and a DNS client. |
@@ -25,7 +27,7 @@ usage.
 | `record-rings.py` | Records the bus cycles leading to breakpoints, as fixtures for the matcher's host tests. |
 | `script_loader.py` | Loads a script whose file name is no module name, such as `bionic-control.py`, for the tools built on it. |
 
-A session working on a bench:
+To flash and test a board:
 
 ```sh
 scripts/bionic-bench.py reserve bench2   # or lock; returns once it is yours
@@ -35,16 +37,10 @@ scripts/bionic-regress.py samples/mc68hc12/bench/regress.toml reset samples
 scripts/bionic-bench.py unlock bench2
 ```
 
-`scripts/bionic-bench.py peek bench2` follows what bench2 prints while
-another session drives it. The daemon logs every power change, flash,
-target, CrashReport, lock and command in
-`/tmp/bionic-bench/bench-events.log`, and its own start and stop.
-`scripts/bionic-bench.py watch --mine` prints each state change of the
-benches the session holds, one line per event, for a Claude session's
-Monitor; `watch` alone covers every bench, and `--deadline SECONDS` ends
-it so a re-arm is explicit.
+`scripts/bionic-bench.py peek bench2` shows what the board prints while another program drives
+it, and `watch` prints changes such as power, flashing and locks.
 
-A cast for a sample, then a shorter copy to share:
+To record a session as a cast, then make a shorter copy to share:
 
 ```sh
 scripts/record-scenario.py samples/dcj11/bsd211.scenario --save samples/dcj11/bsd211.cast
@@ -62,7 +58,7 @@ reads the same rows from it.
 
 | Script | What it does |
 |---|---|
-| `logic-analyzer.py` | The analyzer interface; exports the newest capture as a CSV labeled from `samples/<target>/bench/channels.toml`. Captures on the analyzer the session holds, at the fastest sample rates Logic 2 allows for the channels: analog first when some are analog. A channel whose entry has `analog = [high, low]` is sampled analog, its row spanning those volts, and digital as well with `digital = true`. |
+| `logic-analyzer.py` | The analyzer interface; exports the newest capture as a CSV labeled from `samples/<target>/bench/channels.toml`. Captures on the analyzer you locked, at the fastest sample rates Logic 2 allows for the channels: analog first when some are analog. A channel whose entry has `analog = [high, low]` is sampled analog, its row spanning those volts, and digital as well with `digital = true`. |
 | `saleae-logic-pro.py` | Dumps a Logic 2 preset's channel names, or a saved capture's names, trigger and Simple Parallel decoders, as a `channels.toml` table; names a saved capture from one; arms a table's capture and saves it named and decoded. |
 | `capture-waves.py` | Captures one wave of a `channels.toml` table while driving the board (reset, steps, a fed echo sample or a run), saves it named and decoded, and prints where the bus activity runs against the window; `--probe` widens the window to size it. |
 | `channels-map.py` | Prints a `channels.toml` table's leads and trigger as a Markdown table, or with a second table, only the leads to move from it. |

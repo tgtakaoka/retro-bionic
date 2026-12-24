@@ -23,7 +23,7 @@ puts what BUILD made into OUT/: MSDOS.SYS, and for 2.11 COMMAND.COM,
 SYSINIT.OBJ, SYSIMES.OBJ and the utilities in OUT/bin/, for the
 Makefile's msdos211*.dsk, and writes OUT/.built, which `make msdos211`
 looks for before running this. It needs the card's msdos200a.dsk and
-msdos200c.dsk (docs/samples.md), and takes half an hour. With CAST, it
+msdos200c.dsk (samples/i8086/README.md), and takes half an hour. With CAST, it
 also records the build there.
 
 `check` prints what `bench` put in OUT/ and compares it, as `bench`

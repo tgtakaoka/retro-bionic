@@ -21,47 +21,59 @@ pio run                 # build the teensy41 environment
 pio run -t upload       # build and flash
 ```
 
-The default environment is `teensy41`; `teensy41-profile` adds
-`-D PROFILE_CYCLES`, `teensy41-stress` adds `-D STRESS_HALTGO`, and `native` runs
-the host tests. Every Teensy build defines `-D TUNE_CLOCK`, for `K`:
-
-```ini
-[env:teensy41]
-platform = teensy
-board = teensy41
-framework = arduino
-build_flags = -D TEENSY_OPT_FAST_LTO -D USB_TRIPLE_SERIAL -D TUNE_CLOCK -D ITCM_OVERLAY
-upload_protocol = teensy-cli
-```
+The default environment is `teensy41`; `native` runs the tests on the host
+(`pio test -e native`). `teensy41-profile` and `teensy41-stress` are for work on the
+debugger itself.
 
 `src_dir` and `include_dir` both point at [`debugger/`](../debugger).
 
 ## Serial ports
 
-`USB_TRIPLE_SERIAL` gives the Teensy **three** USB serial ports, and they do different jobs:
+The board appears on your PC as three serial ports, each with a job of its own:
 
-| Port | Role |
-|---|---|
-| First (`Serial`) | The debugger console — this is where you type commands |
-| Second (`SerialUSB1`) | **Software HALT** — sending any character here breaks into a running program; also the firmware's log output (`Logger`) |
-| Third (`SerialUSB2`) | A target's second line: the DCJ11's DL11 at 176500, the 8086's USART2 at 48H and the 6809's ACIA2 at DF04 — the SLIP lines of 2.11BSD and Minix and NitrOS-9's DriveWire line, which [`scripts/bionic-net.py`](../scripts/bionic-net.py) serves on the host. What a target sends while no program has the port open is dropped |
+| Port | What it is for | Linux | macOS |
+|---|---|---|---|
+| First | The debugger's console, where you type commands | `/dev/ttyACM0` | `/dev/cu.usbmodem*1` |
+| Second | Halts a running program when you send any character, and shows the firmware's log | `/dev/ttyACM1` | `/dev/cu.usbmodem*3` |
+| Third | The [network](networking.md) line of an operating system | `/dev/ttyACM2` | `/dev/cu.usbmodem*5` |
 
-All run at **115200 8N1**. The second port is the software equivalent of the HALT/RUN
-switch on the base board: any byte arriving on it fires `serialEventUSB1()`, which calls
-`Pins::isrHaltSwitch()` (`debugger/main.cpp`). That is what lets you stop a program started
-with `G` without reaching for the board.
+All run at 115200 8N1. Any terminal program will do; the demos use `minicom`.
 
-Connect with whatever you like — the recorded sessions use `minicom`:
+### Linux
+
+The numbers are those of a single board with no other such device on the PC. To see which port
+is which, list them by name; the endings `if00`, `if02` and `if04` are the first, second and
+third:
 
 ```sh
+ls -l /dev/serial/by-id/
 minicom -D /dev/ttyACM0 -b 115200
 ```
 
+If opening a port gives "Permission denied", add yourself to the group that owns it, `dialout`
+on Ubuntu, and log in again. Flashing also needs PJRC's
+[udev rules](https://www.pjrc.com/teensy/00-teensy.rules) for the Teensy.
+
+### macOS
+
+The `*` is the Teensy's serial number, so the names stay the same for a board. For the
+Teensy 7663820, the ports are `/dev/cu.usbmodem76638201`, `/dev/cu.usbmodem76638203` and
+`/dev/cu.usbmodem76638205`:
+
+```sh
+ls /dev/cu.usbmodem*
+screen /dev/cu.usbmodem76638201 115200
+```
+
+`screen` comes with macOS; type `Ctrl-A` and then `K` to leave it. For `minicom`, use
+`brew install minicom`. Each port also has a `/dev/tty.*` name, which can wait forever when a
+program opens it, so use the `/dev/cu.*` one.
+
 ## First contact
 
-Plug a CPU adapter into the ZIF socket before powering up: the firmware reads the board's
-identity EEPROM at boot and configures itself for that processor. Press `?` for the banner,
-the registers and the list of commands:
+Plug a target board into the ZIF socket before powering up: the firmware reads the board's
+[identity EEPROM](hardware.md#identity-eeprom) at boot and configures itself for
+that processor. Press `?` for the banner, the registers and the list of commands:
 
 ```
 * BionicMC6809 * 1.0
@@ -92,5 +104,6 @@ The database is also generated automatically before each build by
 ## Continuous integration
 
 [`.github/workflows/platformio-ci.yml`](../.github/workflows/platformio-ci.yml) installs both
-libraries, runs the host tests (`pio test -e native`) and `pio run -e teensy41` on every pull
-request, and on pushes to `main` and `devel` that change more than docs and sample sources.
+libraries, runs the host tests (`pio test -e native`) and `pio run -e teensy41` on every
+pull request, and on pushes to `main` and `devel` that change more than docs and sample
+sources.

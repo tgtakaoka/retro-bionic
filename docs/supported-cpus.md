@@ -1,19 +1,16 @@
 # CPUs
 
-Every processor this project targets — those already running, and the chips collected and
-waiting for a board or a bus-cycle driver.
+The processors this project runs, and those it plans to.
 
 | | Meaning |
 |---|---|
 | ✅ | Supported. |
 | 🚧 | Planned. |
 
-**Architecture** is the directory in
-[libasm](https://github.com/tgtakaoka/libasm). Every planned architecture already has an
-assembler and disassembler in libasm — the hardware and the bus driver are the missing half.
-
-**CPUs** lists the part numbers run or in hand, or the CPU names where no part number is
-given. A part number that doesn't contain its CPU name is followed by that name in parentheses.
+**Architecture** is the name that [libasm](https://github.com/tgtakaoka/libasm), the
+project's assembler and disassembler, uses. It already covers the planned ones, which still
+need a board or a driver. **CPUs** are part numbers, with the CPU's name in parentheses
+where the number doesn't show it.
 
 The boards that boot an operating system from the SD card are listed in
 [operating-systems.md](operating-systems.md).
@@ -126,7 +123,8 @@ The boards that boot an operating system from the SD card are listed in
 
 ## Coprocessors
 
-Floating-point and support chips collected alongside the CPUs:
+Chips that work beside a CPU. The `8087` and `NS32081` are supported, and the others
+planned:
 
 | Coprocessor | Role | Pairs with |
 |---|---|---|
@@ -141,20 +139,9 @@ Floating-point and support chips collected alongside the CPUs:
 
 ## The limits
 
-The base board supplies 5 V and at most a 16-bit data bus, which sets the practical ceiling.
-Parts up to the MC68030 and 80386 fit within it; the MC68040 and 80486 need help — an
-`MC68150` bus sizer in the 68k case, and in the Intel case an `i486DX4`, whose core runs at
-3.3 V with 5 V-tolerant I/O and which can size its own bus.
+The base board supplies 5 V and has a 16-bit data bus. CPUs up to the MC68030 and 80386SX
+fit that. The MC68040 has a 32-bit bus and needs an `MC68150` bus sizer, and the `i486DX4`
+runs at 3.3 V but takes 5 V signals. CPUs that take only 3.3 V need
+[another base board](3v3-base.md).
 
-The 5 V rail is a hard limit, not just a convention, and it is why the 3.3 V `MC68040FE25V`
-in the inventory is not listed above at all. Bringing the low-voltage parts into range —
-Toshiba's `TMP92CM22` and `TMP91C829`, most of the SuperH line, and that MC68040 — needs a
-second base board without the level shifters. See
-[A 3.3 V base board](3v3-base.md).
-
-## Comparing CPUs
-
-Every target gets the same [Mandelbrot program](samples.md) ported to its assembly language,
-which makes it a rough cross-architecture benchmark. Chips with hardware multiply and divide
-(TMS9995, TMS99105, MC68HC08AZ0, P8095BH, TMS370) finish dramatically faster than those
-without (MCS-48, CDP1802).
+To see the supported ones at work, [play their demos](mandelbrot.md).
