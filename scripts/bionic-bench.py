@@ -21,6 +21,13 @@
     bionic-bench.py peek NAME         follow what NAME prints to the
                                       session driving it, without touching
                                       the bench
+    bionic-bench.py regress [NAME] [-n] [CASE...]
+                                      run every regress file for the chip
+                                      and board NAME's banner names, all
+                                      their cases or the CASEs given; -n
+                                      lists them. NAME may be left out when
+                                      the caller holds one bench, or one is
+                                      on USB
     bionic-bench.py rename NAME NEW   a clearer name for people
     bionic-bench.py add NAME [KEY=VALUE...]
                                       something else to lock, like a logic
@@ -62,14 +69,15 @@ import json
 import os
 import signal
 import socket
+import subprocess
 import sys
 import threading
 import time
 
 from bionic_benches import (
-        LOG, RUN_DIR, STATE, STATE_EVENTS, Hold, Registry, firmware, follow,
-        halfkay, held, me, names, peek_address, port_of, ports, resources,
-        say, serial_of, teensys)
+        LOG, RUN_DIR, STATE, STATE_EVENTS, Hold, Registry, chosen, firmware,
+        follow, halfkay, held, me, names, peek_address, port_of, ports,
+        present, resources, say, serial_of, teensys)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 
@@ -284,6 +292,74 @@ def status():
                  fw or 'unknown', holds, queue))
 
 
+def regress(args):
+    """Run the regress files for what is seated on a bench; the exit status
+    says whether every one passed. Holds the bench meanwhile."""
+    name = args.pop(0) if args and args[0] in names() else chosen()
+    if name is None:
+        on = list(present())
+        sys.exit('name the bench: %s' % ' or '.join(on) if on
+                 else 'no bench on USB')
+    if not ports(name) or ports(name)[0] is None:
+        sys.exit('%s is not on USB' % name)
+    list_only = '-n' in args
+    cases = [a for a in args if a != '-n']
+    who = me()
+    # Before the load: bionic-control.py picks its ports then. What this
+    # runs is the same caller, though its parent is not.
+    os.environ.update(BIONIC_BENCH=name, BIONIC_PORT=ports(name)[0],
+                      BIONIC_HALT_PORT=ports(name)[1], CLAUDE_PID=str(who[1]),
+                      BIONIC_OWNER=who[0])
+    from script_loader import load_script
+    rg = load_script('rg', os.path.join(HERE, 'bionic-regress.py'))
+    unknown = [c for c in cases if c.split('=')[0].split(':')[0]
+               not in list(dict(rg.CASES)) + ['sample']]
+    if unknown:   # a misspelt bench lands here too
+        sys.exit('no bench or case %s\nbenches: %s\ncases: %s' % (
+                ' '.join(unknown), ' '.join(present()),
+                ' '.join(dict(rg.CASES))))
+    with Hold(name) as h:
+        ours = h.mine(who)
+        if not ours:
+            if h.data['holder'] or h.data['queue']:
+                sys.exit('%s is locked by %s' % (
+                        name, (h.data['holder'] or h.data['queue'][0])['owner']))
+            h.data['holder'] = {'owner': who[0], 'pid': who[1],
+                                'since': time.time()}
+            say(name, 'locked by %s' % who[0])
+    try:
+        with rg.bc.Board.open() as board:
+            chip, kind = board.who, board.board
+        rg.bc.release()
+        files = rg.files_for(chip, kind)
+        print('%s: Bionic%s, %s: %d regress file%s' % (
+                name, kind, chip, len(files), '' if len(files) == 1 else 's'),
+              flush=True)
+        if not files:
+            sys.exit(1)
+        results = []
+        for path in files:
+            run = cases or rg.cases_of(path)
+            print('\n== %s %s' % (path, ' '.join(run)), flush=True)
+            if not list_only:
+                code = subprocess.run(
+                        [sys.executable, os.path.join(HERE, 'bionic-regress.py'),
+                         os.path.join(rg.PROJ, path)] + run).returncode
+                results.append((path, code))
+        if results:
+            print('\n%s: Bionic%s, %s' % (name, kind, chip))
+            for path, code in results:
+                print('  %-6s %s' % ('FAILED' if code else 'passed', path))
+        sys.exit(1 if any(code for _, code in results) else 0)
+    finally:
+        if not ours:
+            with Hold(name) as h:
+                if h.mine(who):
+                    say(name, 'unlocked by %s' % who[0])
+                    h.data['holder'] = None
+                    h.settle()
+
+
 def main():
     a = sys.argv[1:]
     if not a or a[0] == 'status':
@@ -295,6 +371,9 @@ def main():
         return
     if cmd == 'watch':
         watch(a[1:])
+        return
+    if cmd == 'regress':
+        regress(a[1:])
         return
     if name is None:
         sys.exit(__doc__)

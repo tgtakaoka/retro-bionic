@@ -41,7 +41,8 @@ choice of which one to name. Its top-level `chips` lists the chips it is
 for, as their banners name them; on any other chip the run is refused,
 naming the files that are for it. At least one case must be named too;
 with none, it lists the cases and the file's tables instead of guessing
-"every case" is meant.
+"every case" is meant. `bionic-bench.py regress` runs every file for the
+chip and board a bench's banner names.
 
   bionic-regress.py REGRESS.toml
        # no case named: lists the cases and the file's own samples,
@@ -372,6 +373,12 @@ def case_step(board, n=4, regress=None):
     return ok, 'from %s: %s' % (start, ' '.join(str(s) for s in seen))
 
 
+# A regress file's own keys: the chips it is for; the boards, if only some
+# with those chips, as their banners name them ("D8087"); and the cases to
+# run, if not every one.
+TOP_LEVEL = ('chips', 'boards', 'cases')
+
+
 def drive_table(regress=None):
     """|regress|, an explicit regress.toml-style file describing how each
     sample has to be driven, as {table name: table}. Running them all the
@@ -425,15 +432,16 @@ def drive_table(regress=None):
     samples directory, relative to the project; its basename must be the
     table's name.
 
-    The top-level `chips` list, which chips_of() reads, is not a sample;
-    [reset], [step], [haltgo], [breakpoint], [gountil] and [backtrace]
-    configure those cases.
+    The top-level lists in TOP_LEVEL, for chips_of() and files_for(), are
+    not samples;
+    [reset], [step], [haltgo], [breakpoint], [gountil], [disasm] and
+    [backtrace] configure those cases.
     """
     table = {}
     if regress:
         with open(regress, 'rb') as f:
             for name, how in tomllib.load(f).items():
-                if name == 'chips':
+                if name in TOP_LEVEL:
                     continue
                 how = dict(how)
                 if 'feed' in how:
@@ -453,15 +461,26 @@ def chips_of(regress):
     return chips
 
 
-def files_for(chip):
-    """The regress files whose `chips` include |chip|."""
+def files_for(chip, board=None):
+    """The regress files whose `chips` include |chip| and, if |board| is
+    given, whose `boards` include it or are not named."""
     out = []
     for path in sorted(glob.glob(os.path.join(PROJ, 'samples', '*', 'bench',
                                               'regress*.toml'))):
         with open(path, 'rb') as f:
-            if chip.upper() in (c.upper() for c in tomllib.load(f).get('chips', [])):
-                out.append(os.path.relpath(path, PROJ))
+            top = tomllib.load(f)
+        if chip.upper() not in (c.upper() for c in top.get('chips', [])):
+            continue
+        if board and 'boards' in top and board not in top['boards']:
+            continue
+        out.append(os.path.relpath(path, PROJ))
     return out
+
+
+def cases_of(regress):
+    """The cases `regress` runs when none is named: its `cases`, or all."""
+    with open(os.path.join(PROJ, regress), 'rb') as f:
+        return tomllib.load(f).get('cases') or [name for name, _ in CASES]
 
 
 def select_io(board, name):
@@ -919,9 +938,18 @@ def case_disasm(board, n=10, regress=None):
     Verbose off, a looping sample, a short run and a halt: the dump that
     follows must hold at least n lines of the form `addr: bytes mnemonic`,
     which is what every target's disassembleCycles() prints and what a
-    target that only prints raw cycles never does.
+    target that only prints raw cycles never does. `[disasm]` in
+    `regress`: `program = "name"`, a specific looping sample.
     """
-    if _load_looping(board, regress=regress) is None:
+    program = drive_table(regress).get('disasm', {}).get('program')
+    if program:
+        path = {os.path.basename(p).rsplit('.', 1)[0]: p
+                for p in samples(board.who)}.get(program)
+        if path:
+            load(board, path)
+    else:
+        path = _load_looping(board, regress=regress)
+    if path is None:
         return None, 'no samples'
     verbose_off(board)
     board.send(b'G\r', wait=0.5, idle=0.2, delay=1.5)
@@ -1027,7 +1055,8 @@ def main():
         # here" check than a "run everything" request -- show what the
         # file itself drives instead of guessing which one it means.
         with open(regress, 'rb') as f:
-            samples_in_file = ' '.join(k for k in tomllib.load(f) if k != 'chips')
+            samples_in_file = ' '.join(k for k in tomllib.load(f)
+                                       if k not in TOP_LEVEL)
         sys.exit('usage: bionic-regress.py %s case[=n] ...\n'
                   '       sample:name[,name...] runs just those samples\n'
                   'cases: %s\n'
