@@ -1,35 +1,21 @@
 # CPU speed by an assembly-language Mandelbrot
 
-Every architecture's samples run the same Mandelbrot algorithm, written in
-that chip's own assembly: [mandelbrot.c](../samples/arith/mandelbrot.c) in
-16-bit integers, and on chips with floating-point instructions,
-[fmandel.cpp](../samples/arith/fmandel.cpp) as well, in single precision
-(fmandel) and double precision (dmandel). All draw 25 rows of 79
-pixels, each printed as its iteration count, `0`-`9` and `A`-`F`, or a space
-after 16. Each character goes into a queue that the serial port's
-transmit interrupt drains, so sending overlaps the next pixel's work.
-On chips that draw a frame in under 10 seconds, a frame ends once the
-queue is empty.
-The tables time them on real chips, from recorded casts, with
-[mandelbrot-timing.py](../scripts/mandelbrot-timing.py).
+Every supported CPU draws the same picture of the Mandelbrot set, in its own assembly language.
+The ▶️ links in the tables below play demos of the real chips doing it, and the numbers tell
+how long each took. The picture is 25 rows of 79 characters. `mandelbrot` calculates in 16-bit
+integers, `fmandel` in single-precision and `dmandel` in double-precision floating point; see
+[Samples](samples.md).
 
-- **frame** is the seconds for a full frame, measured when the cast has
-  one. Otherwise it is estimated: rows differ in work, so seconds =
-  a × iterations + b is fitted to the timed rows and summed over the
-  golden frame.
-- **avg row** is the average seconds per row over the rows a cast timed.
-- **std dev** is the standard deviation of those rows' seconds, which is
-  mostly the picture's, not the chip's.
-- **MHz** is the chip's clock: ⏱️ marks one clocked from a timer at
-  that rate (see [hardware.md](hardware.md#clocking-the-cpu)), 🔨 one
-  whose edges the debugger bit-bangs, at its average rate.
-- **Note** names the code when it is not the chip's own, and any mode
-  the run set.
-- **Links**: ▶️ plays the cast, an [asciinema](https://asciinema.org/)
-  recording of the debugger's terminal while the chip draws, with its
-  timing, in the browser at the speed it ran, beside its listing
-  (`asciinema play` replays the file in a terminal); 📄 opens the
-  listing, the assembly source the chip ran.
+These are the speeds of the CPUs on these boards, not of the computers they came from: the
+Teensy serves every memory access, and sets the clock.
+
+| Column | Meaning |
+|---|---|
+| **frame** | Seconds for the whole picture. For a slow chip it is estimated from the rows that were timed |
+| **avg row**, **std dev** | Average seconds for a row, and how much the rows differ, mostly because some parts of the picture need more work |
+| **MHz** | The CPU's clock: ⏱️ from a timer at a fixed rate, 🔨 toggled by the firmware, at its average rate; see [Clock](hardware.md#teensy-41) |
+| **Note** | Whose code it ran, if not the chip's own, and any special mode |
+| **Links** | ▶️ plays the run in your browser, 📄 opens the program's listing |
 
 <!-- Link a cast as
      https://tgtakaoka.github.io/retro-bionic/play.html?cast=samples/<arch>/<name>.cast&lst=samples/<arch>/<name>.lst
@@ -38,9 +24,6 @@ The tables time them on real chips, from recorded casts, with
      plays it beside the listing. -->
 
 ## Integer, mandelbrot
-
-Icons: ⏱️ timer clock, 🔨 bit-banged clock (average), ▶️ play the
-cast, 📄 the listing.
 
 |   arch   |    core   |       CPU      | frame | avg row | std dev |           MHz | Note                     |                                                                                                                          Links                                                                                                                         |
 | :------: | :-------: | :------------: | ----: | ------: | ------: | ------------: | ------------------------ | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -179,14 +162,10 @@ cast, 📄 the listing.
 
 ## Floating point, fmandel and dmandel
 
-Icons: ⏱️ timer clock, 🔨 bit-banged clock (average), ⚙️ floating point
-executed by hardware (an FPU, a coprocessor or the chip's own
-floating-point instructions), ▶️ play the cast, 📄 the listing. On a ⚙️
-row the core is the one that executes the floating point, such as
-`i8087`. The Note names each run's precision: single for fmandel, double
-for dmandel, which draws the same frame. The NitrOS-9 rows run
-[fmandel.b09](../samples/mc6809/fmandel.b09) in BASIC09, whose REAL is
-40 bits.
+⚙️ marks floating point done by hardware: a coprocessor, or the chip's own instructions. The
+core is then the one that does it, such as `i8087`. The other rows use a software library,
+which the Note names with the precision. Where the Note says NitrOS-9, the program is
+[in BASIC](../samples/mc6809/fmandel.b09).
 
 |   arch   |    core   |       CPU      | frame | avg row | std dev |           MHz | Note                         |                                                                                                                          Links                                                                                                                         |
 | :------: | :-------: | :------------: | ----: | ------: | ------: | ------------: | ---------------------------- | :----------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------: |
@@ -257,12 +236,9 @@ for dmandel, which draws the same frame. The NitrOS-9 rows run
 
 ## Binary compatibility: the same code on related chips
 
-A family's later chips run its earlier chips' code unchanged, so one
-listing times several chips. Each table below is a family, in seconds
-per frame from the casts in the tables above: a row is a chip, a column
-a listing it ran. The debugger drives each chip's clock, serves its
-memory and records every bus cycle, so a board's pace is its own, not
-the chip's.
+A family's later chips run its earlier chips' code unchanged, so one program can time several
+chips. In these tables a row is a chip, a column is a program it ran, and the numbers are
+seconds per frame.
 
 ### MC6800 family
 

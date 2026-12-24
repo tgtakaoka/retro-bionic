@@ -1,149 +1,55 @@
 # DCJ11
 
-Part of [Development style](../development-style.md): read General first.
+The DCJ11 is a PDP-11 with memory management and floating point in one 60-pin package. The
+debugger gives it 4 MB of memory and enough PDP-11 peripherals to boot
+[Unix V6, V7 and 2.11BSD](../../samples/dcj11/README.md#operating-systems). Its smaller
+relative, the [DCT11](dct11.md), has its own page. Addresses here are octal.
 
-**Bus.** A cycle is four CLK1 periods, T0-T3; a stretched one adds T4
-pairs until #CONT, sampled at T4's falling edges, ends it, and #SCTL
-rises three edges after the sample. The address, AIO3-AIO0 and BS1-BS0
-are valid while #ALE is low: DAL21-DAL16, BS and AIO reach the Teensy
-through two 74HCS153s on P30-P33, selected one select bit at a time,
-and resting at AIO, so a NIO costs one port read. **[doc][bench]**
+## Bus and clock
 
-**Clock.** The DCJ11 is static, and CLK1 is bit-banged: the debugger
-makes every edge, reset, step and run alike, from one script per cycle,
-counting from the fall #ALE falls after. The address is read with the
-clock parked after the next rise, where #ALE is low with #STRB high, and
-interrupts stay on, as one only lengthens a half. A NIO ends at the
-eighth edge. #MISS is held high, so a memory read, fetches among them,
-is not stretched either: its data goes out in the fourth period's low
-half and T3's rise latches it, held 60ns after; the table's 20ns broke
-one V6 compile in three, and the data is let go before the CPU drives
-the next address. Every other cycle stretches to eight periods, #CONT
-at the first sample point: a stretched read's data goes out as #BUFCTL
-falls the second time, with #ALE high, and DV latches it before the
-sample; a write's is read with #SCTL low; #CONT and DV are held until
-#SCTL rises. A read the bus times out takes ten. The halves are coded
-24ns and measure 32ns and up on the pin, a period of 72ns and up, in
-captures sampled every 8ns, against the table's 28 and 67; coded 28, the
-table's minimum, measured 40ns and 96ns in this build, and 32ns and 80ns
-in another with the same edge code. **[doc][bench]**
+The chip is static: it waits at any clock edge. So the Teensy makes every edge of the clock
+in software, and stops there whenever it needs time. The bus cycle is drawn at the top of
+[`pins_dcj11.cpp`](../../debugger/pdp11/pins_dcj11.cpp).
 
-**#ABORT.** The CPU's own, an MMU or address error, falls two edges
-before the cycle's #ALE and holds through its first part: it is read
-with the address, and a write it covers is not stored. An abort from
-outside is taken in the stretch, sampled at T4's falling edges (User's
-Guide, 2.6.3). #BUFCTL is low twice in a read: from #STRB's fall to
-#ALE's rise, with the address still out, then high again, then low for
-the data. Read data driven on the first met the CPU's own on DAL until
-the second, and with 177777 against an address of zeros the CPU aborted
-the cycle and trapped through 4: most often in the first register
-restore after power-up, when the FP11's accumulators hold 000000 177777
-000000 177777. Only a stretched read's data waits for the second;
-a memory read's goes out after the first, where the address has left
-(User's Guide, Figure 3-3). **[doc][bench]**
+- A memory read takes four clock periods. Other transfers are stretched to at least eight,
+  until the board answers with `#CONT`.
+- Address and data share the same pins. Read data must not be driven while the CPU's address
+  is still on them; if the two collide, the CPU can abort the cycle.
+- The upper address bits and the cycle type come through two multiplexers on `P30`-`P33`.
 
-**Bus timeout.** A read of 760000-760077, the I/O page's first words,
-or of 770200-770376, the UNIBUS map's registers, is aborted: the
-debugger pulls #ABORT low in the cycle's stretch, as an abort from
-outside has to come (DCJ11 User's Guide, 2.6.3), and lets it go as
-#SCTL rises. The CPU traps through 4 with the timeout bit in its error
-register; Unix sizes its memory by that trap, and 2.11BSD's boot finds
-no UNIBUS map, which a read of 0 would turn on in MMR3 and so put every
-DMA address through the map. The maintenance register at 177750, which
-the DCJ11 leaves to its board and reads with the system-register bank
-select (BS 01, as 17777740-17777750 are; User's Guide, Table 2-1), reads
-000020, a KDJ11-A module id, which that boot reports as an 11/73. The
-rest of the I/O page outside its devices still reads 0. **[doc][code]**
+## Memory and devices
 
-**Disk.** The RH70 is the board's one disk controller, the Massbus
-controller with RP06 drives that V6's, V7's and 2.11BSD's drivers all
-run. Its registers are at 176700, and its request is IRQ1, level 5 with
-vector 254: an IACK carries its level on DAL3-DAL0 (DCJ11 User's Guide,
-Table 3-4), which picks the disk's vector or the console's. A transfer
-is done whole in the write that sets GO, with the CPU held in that
-cycle's stretch, between the image on the SD card and memory at BAE and
-BA, 22 bits; DONE and the interrupt come at the next service. The DCJ11
-is static and waits, and the line clock drops the ticks it would have
-made meanwhile, so the kernel sees no time pass. `Rh70` is the
-controller without the board: it reads and writes the host's memory and
-packs through `Rh70Host`, so `test/test_rh70` runs V7's boot block and
-driver sequences against arrays on the host, and a flash tests the bus,
-not the protocol. `Rp` is its board side: the `Device`, the SD card
-images and the interrupt. The request is recomputed after every
-register access, as the Massbus has it: DONE coming with IE, or IE, DONE
-and an attention or a transfer error standing together; V7 sets IE
-while a search's attention is still up, and writing AS takes the
-request away. Its byte writes are its own: CS1's low byte takes IE and
-the function, its high byte TRE and the address bits 17-16; another
-register takes the byte into its half of the word. A disk comes with
-its bootstrap: `L` of a file from the card mounts the pack of the same
-name with `.dsk`, and nothing is mounted before, so no disk is written
-by chance. The drives are the shared disk layer's units, one file
-handle among them, flushed once a transfer. **[doc][code]**
+The last 8 KB of the 22-bit address space is the I/O page. It holds these emulated devices:
 
-**Second line.** DL11B at 176500, vectors 300 and 304, is carried on
-the Teensy's third USB serial (`AuxLine`), 2.11BSD's SLIP line. It
-takes the next USB byte only once RBUF has been read, so the host is
-held off by USB flow control and nothing is dropped, and it has no
-9600-baud pacing. Both DL11s request on IRQ0 (BR4): the vector read
-answers the console first, and the line is let go only when neither
-still requests. **[code]**
+| Device | Address | Interrupt |
+|---|---|---|
+| DL11, console | 177560 | level 4, vectors 60 and 64 |
+| DL11, second serial line | 176500 | level 4, vectors 300 and 304 |
+| RH70 disk controller, two RP06 drives | 176700 | level 5, vector 254 |
+| KW11-L line clock, 60 Hz | 177546 | level 6, vector 100 |
+| Switch register | 177570 | |
+| Maintenance register | 177750 | |
 
-**Entries and power-up.** The power-up configuration read is answered
-with 001017: POK, power-up mode 3 (start at 1000) and a kernel HALT that
-traps to 4. #PWRF halts through vector 24, BPT and the trace trap through
-14; the debugger answers either with 017000 and 340. A vector read has
-no bus code of its own, and a program reads those words as data (the
-Unix boot block copies itself through them) or handles BPT itself. The
-vector at 14 is answered only in a step, for a BPT at a break point, or
-while it points at itself, as the MC6800's SWI vector does to halt to
-the debugger; the one at 24 only while #PWRF is held. The one at 4 is
-answered when a HALT's fetch comes just before it, past the
-configuration read the HALT makes; a kernel's HALT then
-stops there, and one in user or supervisor mode, which traps through 4
-too, goes on to the program's vector, the debugger pushing its PS and
-PC and running an RTI. 017000 is in kernel I page 0, which a kernel
-maps whole; page 7 would not do, as 2.11BSD maps its overlays there and
-some end below 173004. With the memory management on, the fetch lies
-wherever page 0 maps it, so the debugger parks on the first fetch after
-the frame, by its bus address, and its save sequence jumps back to
-017000. Each save reads
-MMR0 and MMR3, and with the mapping on the kernel data space's eight
-PARs (KDPAR when MMR3 enables kernel D space, else KIPAR), which carry
-the restore's RTT frame below SP and the FP11's loads from 177000 to
-their bus addresses; `test/test_pdp11_mmu` checks that translation.
-HALT, the #EVENT and
-IRQ lines and #MISS come from a 74HCT259 that shares the 153s' selects.
-`RegsPdp11` saves the FP11's FPS and AC0-AC5; its FD and FL bits pick
-how the disassembler spells FP11 instructions, as single and double (or
-short and long integer) forms share opcodes. Without a trap frame it
-reads the PS with `MFPS`, a byte, so the J11's PS<15:8> (modes and
-register set) needs a per-chip hook. **[doc][code]**
+- **The second line** is on the Teensy's third USB serial port and carries 2.11BSD's network.
+- **A disk transfer** is done whole while the CPU waits in the write that starts it. The line
+  clock stands still meanwhile, so the operating system sees no time pass.
+- **The switch register** reads 173030 at power-up, which starts Unix single-user. `I SWR
+  value` changes it.
+- **The maintenance register** says which PDP-11 the board is: 2.11BSD reports an 11/73.
+- **Bus timeouts.** On a real machine an address with no device times out and traps. Unix uses
+  that to find the size of memory, so the debugger aborts reads of a few such addresses. The
+  rest of the I/O page reads 0.
 
-**Memory.** The emulated memory is 22 bits wide, in EXTMEM: a cycle's
-word is found by DAL21-DAL00. The I/O page, which BS marks, has only its
-devices: elsewhere it reads 0. With the MMU off a program's 160000-177777
-is that page, so the CPU starts at 1000, in memory, and a sample's
-restart jump at 173000 loads into memory it does not reach. **[code]**
+## Entering the debugger
 
-**Bus reset.** The general-purpose write 014, a RESET instruction or
-the power-up microroutine, resets the devices. **[doc][code]**
+The debugger takes over through the CPU's own traps: `#PWRF` for a halt, `BPT` for a
+breakpoint, the trace bit for a single step, and the trap of a `HALT` instruction. It
+answers the trap's vector with an address of its own, 017000, and parks the CPU on the fetch
+from there. A program may use the same traps itself, so the debugger checks what caused one
+before it answers.
 
-**Line clock.** The KW11-L's LKS is at 177546: MONITOR comes every
-60th of a second of a run, and with the interrupt enable set it pulls
-#EVENT low, level 6 through vector 100 with no IACK. The CPU answers
-with the general-purpose write 100, which lets #EVENT go. A tick missed
-while the CPU was halted is not made up. Only the DCJ11 has the clock.
-**[doc][code]**
+017000 is in the kernel's first page, which operating systems keep mapped. The last page
+would not do: 2.11BSD maps its overlays there.
 
-**Switches.** The switch register at 177570 reads 173030 at power-up,
-which starts Unix single-user; `I SWR value` sets it, and any setting
-but 0 lets the Unix kernel print. **[doc][code]**
-
-**Stack limit.** A kernel stack reference below 400, a trap's push
-among them, takes a yellow stack trap through vector 4 (DCJ11 User's
-Guide, 1.8), and a reset keeps SP (Figure 8-2), so after power-up SP may
-lie below it, or in the I/O page, where `G`'s restore cannot stack the
-PC and PS and the CPU ends in a HALT loop at 1730xx. So `R` moves such
-an SP to 1000, and a step's trace frame, which would trap there, is
-refused while SP is below 400. **[doc][bench]**
+After a power-up the stack pointer may lie below 400, where the CPU traps on every push. `R`
+moves it to 1000, and a step is refused while it is still below 400.

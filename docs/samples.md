@@ -1,251 +1,198 @@
 # Samples
 
-[`samples/`](../samples) holds the same handful of programs ported to every supported
-architecture — 57 CPU directories plus one host-side reference. Each contains the assembly
-source, a listing, and a pre-built `.s19` or `.hex` ready to paste into the debugger.
+[`samples/`](../samples) holds the same small programs written for every supported CPU, in its
+own assembly language. Each has its source, a listing, and a ready-made `.s19` or `.hex`
+image, so you can run one without building anything.
+
+This page covers what the directories share. Each directory's README says which chips it is
+for and what else is in it.
+
+<table>
+<thead>
+<tr><th>Family</th><th>Directory</th><th>CPUs</th></tr>
+</thead>
+<tbody>
+<tr><td rowspan="3">Motorola 6800</td><td><a href="../samples/mc6800/README.md"><code>mc6800</code></a></td><td>MC6800, MB8861, MC6802, MB8870</td></tr>
+<tr><td><a href="../samples/mc6801/README.md"><code>mc6801</code></a></td><td>MC6801, HD6301</td></tr>
+<tr><td><a href="../samples/mc68hc11/README.md"><code>mc68hc11</code></a></td><td>MC68HC11A, MC68HC11D</td></tr>
+<tr><td rowspan="3">Motorola 6805</td><td><a href="../samples/mc6805/README.md"><code>mc6805</code></a></td><td>MC146805E2</td></tr>
+<tr><td><a href="../samples/mc68hc05/README.md"><code>mc68hc05</code></a></td><td>MC68HC05C0</td></tr>
+<tr><td><a href="../samples/mc68hc08/README.md"><code>mc68hc08</code></a></td><td>MC68HC08AZ0</td></tr>
+<tr><td rowspan="2">Motorola 6809</td><td><a href="../samples/mc6809/README.md"><code>mc6809</code></a></td><td>MC6809, MC6809E</td></tr>
+<tr><td><a href="../samples/hd6309/README.md"><code>hd6309</code></a></td><td>HD6309, HD6309E</td></tr>
+<tr><td rowspan="2">Motorola 68HC12</td><td><a href="../samples/mc68hc12/README.md"><code>mc68hc12</code></a></td><td>MC68HC12B, MC9S12D, MC9S12X</td></tr>
+<tr><td><a href="../samples/mc9s12x/README.md"><code>mc9s12x</code></a></td><td>MC9S12X, with its own instructions</td></tr>
+<tr><td>Motorola 68HC16</td><td><a href="../samples/mc68hc16/README.md"><code>mc68hc16</code></a></td><td>MC68HC16Z1</td></tr>
+<tr><td>Motorola 68000</td><td><a href="../samples/mc68000/README.md"><code>mc68000</code></a></td><td>MC68000, MC68HC000, MC68HC001, MC68008, MC68010</td></tr>
+<tr><td rowspan="3">MOS Technology 6502</td><td><a href="../samples/mos6502/README.md"><code>mos6502</code></a></td><td>MOS6502</td></tr>
+<tr><td><a href="../samples/g65sc02/README.md"><code>g65sc02</code></a></td><td>G65SC02, R65C02, W65C02S</td></tr>
+<tr><td><a href="../samples/w65c816/README.md"><code>w65c816</code></a></td><td>W65C816S</td></tr>
+<tr><td rowspan="5">Zilog Z80</td><td><a href="../samples/z80/README.md"><code>z80</code></a></td><td>Z80, NSC800</td></tr>
+<tr><td><a href="../samples/kl5c80/README.md"><code>kl5c80</code></a></td><td>KL5C80A12</td></tr>
+<tr><td><a href="../samples/z180/README.md"><code>z180</code></a></td><td>Z180, HD64180S</td></tr>
+<tr><td><a href="../samples/z280/README.md"><code>z280</code></a></td><td>Z280</td></tr>
+<tr><td><a href="../samples/z380/README.md"><code>z380</code></a></td><td>Z380</td></tr>
+<tr><td rowspan="2">Zilog Z8000</td><td><a href="../samples/z8002/README.md"><code>z8002</code></a></td><td>Z8002</td></tr>
+<tr><td><a href="../samples/z8001/README.md"><code>z8001</code></a></td><td>Z8001</td></tr>
+<tr><td rowspan="3">Zilog Z8</td><td><a href="../samples/z86/README.md"><code>z86</code></a></td><td>Z86C91</td></tr>
+<tr><td><a href="../samples/z88/README.md"><code>z88</code></a></td><td>Z88C00 (Super8)</td></tr>
+<tr><td><a href="../samples/z8/README.md"><code>z8</code></a></td><td>Code that the two share</td></tr>
+<tr><td rowspan="2">Intel MCS-48, MCS-51</td><td><a href="../samples/i8048/README.md"><code>i8048</code></a></td><td>P8048, P8039, MSM80C39</td></tr>
+<tr><td><a href="../samples/i8051/README.md"><code>i8051</code></a></td><td>P8051, P80C51, P80C52</td></tr>
+<tr><td rowspan="2">Intel 8080, 8085</td><td><a href="../samples/i8080/README.md"><code>i8080</code></a></td><td>P8080</td></tr>
+<tr><td><a href="../samples/i8085/README.md"><code>i8085</code></a></td><td>P8085</td></tr>
+<tr><td rowspan="4">Intel 8086</td><td><a href="../samples/i8086/README.md"><code>i8086</code></a></td><td>80C86, 80C88, V20, V30</td></tr>
+<tr><td><a href="../samples/i8087/README.md"><code>i8087</code></a></td><td>80C86, 80C88 with an 8087</td></tr>
+<tr><td><a href="../samples/i80186/README.md"><code>i80186</code></a></td><td>80C186XL</td></tr>
+<tr><td><a href="../samples/v30/README.md"><code>v30</code></a></td><td>V20, V30 running 8080 code</td></tr>
+<tr><td rowspan="2">Intel MCS-96</td><td><a href="../samples/i8096/README.md"><code>i8096</code></a></td><td>P8095BH, N8097BH, S80C196KB, S80C196KC</td></tr>
+<tr><td><a href="../samples/i80296/README.md"><code>i80296</code></a></td><td>S80296SA</td></tr>
+<tr><td rowspan="4">TI TMS9900</td><td><a href="../samples/tms9900/README.md"><code>tms9900</code></a></td><td>TMS9900, TMS9980, TMS9981</td></tr>
+<tr><td><a href="../samples/tms9995/README.md"><code>tms9995</code></a></td><td>TMS9995</td></tr>
+<tr><td><a href="../samples/tms99105/README.md"><code>tms99105</code></a></td><td>TMS99105, TMS99110</td></tr>
+<tr><td><a href="../samples/tms99110/README.md"><code>tms99110</code></a></td><td>TMS99110, with its floating point</td></tr>
+<tr><td rowspan="2">TI microcontrollers</td><td><a href="../samples/tms7000/README.md"><code>tms7000</code></a></td><td>TMS7000, TMS7001, TMS7002, TMS70C00, TMS70C02</td></tr>
+<tr><td><a href="../samples/tms370/README.md"><code>tms370</code></a></td><td>TMS370C250</td></tr>
+<tr><td>TI TMS320</td><td><a href="../samples/tms320c1x/README.md"><code>tms320c1x</code></a></td><td>TMS320C15</td></tr>
+<tr><td>DEC PDP-8</td><td><a href="../samples/pdp8/README.md"><code>pdp8</code></a></td><td>IM6100, HD6120</td></tr>
+<tr><td rowspan="2">DEC PDP-11</td><td><a href="../samples/pdp11/README.md"><code>pdp11</code></a></td><td>DCT11, DCJ11</td></tr>
+<tr><td><a href="../samples/dcj11/README.md"><code>dcj11</code></a></td><td>DCJ11, with its floating point</td></tr>
+<tr><td rowspan="2">National SC/MP</td><td><a href="../samples/ins8060/README.md"><code>ins8060</code></a></td><td>INS8060 (SC/MP II)</td></tr>
+<tr><td><a href="../samples/ins8070/README.md"><code>ins8070</code></a></td><td>INS8070 (SC/MP III)</td></tr>
+<tr><td rowspan="2">National NS32000</td><td><a href="../samples/ns32016/README.md"><code>ns32016</code></a></td><td>NS32016</td></tr>
+<tr><td><a href="../samples/ns32081/README.md"><code>ns32081</code></a></td><td>NS32016 with an NS32081</td></tr>
+<tr><td rowspan="2">Hitachi</td><td><a href="../samples/h16/README.md"><code>h16</code></a></td><td>HD641016 (H16)</td></tr>
+<tr><td><a href="../samples/h8500/README.md"><code>h8500</code></a></td><td>H8/510, H8/536</td></tr>
+<tr><td rowspan="2">RCA COSMAC</td><td><a href="../samples/cdp1802/README.md"><code>cdp1802</code></a></td><td>CDP1802</td></tr>
+<tr><td><a href="../samples/cdp1804a/README.md"><code>cdp1804a</code></a></td><td>CDP1804A</td></tr>
+<tr><td rowspan="2">Panafacom MN1610</td><td><a href="../samples/mn1610/README.md"><code>mn1610</code></a></td><td>MN1613, MN1613A</td></tr>
+<tr><td><a href="../samples/mn1613/README.md"><code>mn1613</code></a></td><td>MN1613, MN1613A, with their own instructions</td></tr>
+<tr><td>Fairchild F8</td><td><a href="../samples/f3850/README.md"><code>f3850</code></a></td><td>F3850</td></tr>
+<tr><td>General Instrument CP1600</td><td><a href="../samples/cp1600/README.md"><code>cp1600</code></a></td><td>CP1610</td></tr>
+<tr><td>Signetics 2650</td><td><a href="../samples/scn2650/README.md"><code>scn2650</code></a></td><td>SCN2650</td></tr>
+<tr><td>Toshiba TLCS-90</td><td><a href="../samples/tlcs90/README.md"><code>tlcs90</code></a></td><td>TMP90C802, TMP90P802</td></tr>
+</tbody>
+</table>
+
+Two more directories hold no CPU's programs: [`arith`](../samples/arith/README.md) is the
+[reference](#the-reference-implementation) that runs on your PC, and
+[`networking`](../samples/networking/README.md) is a demo of two boards on one network.
 
 ## The programs
 
 | Program | What it does |
 |---|---|
-| `mandelbrot` | Draws the Mandelbrot set as ASCII art. The cross-architecture benchmark; see [its timings](mandelbrot.md). |
-| `fmandel` | Floating-point variant, for targets with FP instructions (MN1613, TMS99110, 8087, NS32081, Z8070 emulated on the Z8002 and Z8001), the MC6839 floating-point ROM (MC6809), the HC11FP package (MC68HC11), the MC68343 Fast Floating-Point Firmware (MC68000), Zilog's Z8 floating point library (Z86C91 and Z88C00), the Rankin/Wozniak floating point routines (MOS6502 and G65SC02), Intel's 8087 emulator E8087 (8086 with no 8087), Intel's FPAL (8080 and 8085), Intel's FPAL96 (8096, 80C196 and 80296SA), GmEsoft's FPLIB-51 (8051), our own routines in the format of RCA's MPM-207 (CDP1802, and built with CDP1804A instructions for the CDP1806A), or our own fast floating point in the spirit of MC68343 FFP (8086, Z8002, Z8001, MC6809, and rewritten for the HD6309, and MC6801, which the HD6301 and MC68HC11 also run, tuned for the MC68HC11, and MC6800; MC146805E2, with MUL for the MC68HC05C0, and rewritten for the MC68HC08AZ0; H16; H8/500; DCT11; Z80 and KL5C80, with MLT for the Z180 and MULTUW for the Z280 and Z380; MC68HC12 and MC68HC16; MN1610 code on the MN1613; TMS9900, and tuned for the TMS9995 and TMS99105; INS8070; NS32016) |
-| `dmandel` | Double-precision `fmandel` (DCJ11 FP11, 8087) |
-| `arith` | Arithmetic test suite — add, subtract, multiply, divide, negate, shift, and the resulting flags |
-| `echo` | Serial echo, polled |
-| `echoir` | Serial echo with an interrupt-driven receiver |
-| `echoitr` | Serial echo with an interrupt-driven receiver *and* transmitter |
+| `mandelbrot` | Draws the Mandelbrot set as ASCII art, in 16-bit integers. [Watch every chip do it](mandelbrot.md) |
+| `fmandel`, `dmandel` | The same picture in [floating point](#floating-point), single and double precision |
+| `arith` | Checks add, subtract, multiply, divide and compare, and prints the results |
+| `echo` | Prints back what you type, polling the serial port |
+| `echoir` | The same, receiving by interrupt |
+| `echoitr` | Receives and transmits by interrupt, and prints each character's code in hex and binary |
 
-Shared assembly includes sit alongside them — `queue.inc`, `mc6850.inc`, `i8251.inc`,
-`usart.inc`, plus per-CPU register definitions.
+`arith` ends by itself. The others run until you stop them or type Ctrl-@ (NUL).
 
-Where a family runs the same binary code, each CPU directory's `.asm` is only a harness:
-the `cpu` directive, the reset entry and vectors, and setup. The program itself is a
-shared include in the family's base directory, so a new variant adds harnesses, not
-copies. `samples/i8086` holds the x86 programs (`mandelbrot.inc`, `arith.inc`, `echo*.inc`,
-the `io.inc` console), which the `samples/i8087`, `samples/i80186` and `samples/v30` harnesses
-include (the 80186 has its own `mandelbrot.inc`), and `samples/ns32016` the ones
-`samples/ns32081` does; a
-shared include names no CPU and stays in the 8086 instruction set.
+Related chips share code. A chip runs its family's older programs unchanged, and has a
+directory of its own only for what its own instructions or devices improve.
 
-A few directories carry real vintage software as well:
-[`samples/mc6809/ASSIST09.S19`](../samples/mc6809/ASSIST09.S19),
-[`samples/mc6809/BASIC9.S19`](../samples/mc6809/BASIC9.S19) and
-[`samples/mc6809/mc6839.inc`](../samples/mc6809/mc6839.inc), Motorola's MC6839
-floating-point ROM converted from its public-domain sources, which `fmandel_mc6839` calls;
-`make` splits the `fmandel_mc6839`
-image in two: `fmandel_mc6839.s19`, the program, and `mc6839.s19`, the ROM at 4000,
-to load like the chip it came in, after the program;
-[`samples/mc68hc11/hc11fp.inc`](../samples/mc68hc11/hc11fp.inc) is HC11FP, the
-floating-point package of Motorola's application note AN974, converted from its
-freely distributed source for the MC68HC11 `fmandel_hc11fp`;
-[`samples/z8/z8fp.inc`](../samples/z8/z8fp.inc) is the Z8 floating point library of
-Zilog's technical notes TN0001-TN0004, converted from their source archives with three
-fixes to its addition; `z8fp.asm` in [`samples/z86`](../samples/z86) and
-[`samples/z88`](../samples/z88) assembles it alone at 3000 behind a jump table, the
-firmware the Z86C91 and Z88C00 `fmandel_z8fp` casts load from the SD card;
-[`samples/mos6502/wozfp.inc`](../samples/mos6502/wozfp.inc) is Roy Rankin and Steve Wozniak's
-floating point routines from Dr. Dobb's Journal, August 1976, converted from the text on
-6502.org with Rankin's erratum to LOG; `wozfp.asm` assembles them alone at their listing's
-addresses behind a jump table at 1C00, the firmware the MOS6502 and G65SC02 `fmandel_wozfp` casts
-load from the SD card. The 68000's `fmandel_mc68343` calls Motorola's
-MC68343 Fast Floating-Point Firmware, which is not in the repository: `make fmandel_mc68343`
-downloads
-its 1983 sources with [`mc68343-fetch.py`](../debugger/mc68000/tools/mc68343-fetch.py),
-converts them with [`mc68343-conv.py`](../debugger/mc68000/tools/mc68343-conv.py) into
-`samples/mc68000/mc68343.inc`, and makes `mc68343.s19`, the firmware to load like the ROMs it
-came in, beside `fmandel_mc68343.s19`. The Z8002 and Z8001 `fmandel_z8070`s trap into Zilog's
-Z8070 emulator, `FPE.O` of CP/M-8000, which is not in the repository either: `make
-fmandel_z8070` links it with its trap shim into `z8070_fpe.hex`, loaded the same way beside
-`fmandel_z8070.hex`.
-`samples/i8086/fmandel_e8087` runs the 8087 `fmandel` on an 8086 with no 8087, on Intel's
-8087 emulator E8087, which is not in the repository either: `make e8087` downloads it with
-[`e8087-fetch.py`](../debugger/i8086/tools/e8087-fetch.py), locates it at 4000H as
-`e8087.hex` with [`omf-link.py`](../scripts/omf-link.py), and makes each FWAIT and escape
-of the program an INT to it with [`e8087-fixup.py`](../scripts/e8087-fixup.py).
-The 8080's `fmandel_fpal` calls Intel's 8080/8085 Floating-Point Arithmetic Library, which is not
-in the repository: `make fmandel_fpal` downloads FPAL.LIB and converts it with
-[`fpal-conv.py`](../debugger/i8080/tools/fpal-conv.py) into `samples/i8080/fpal.inc`, and
-makes `fpal.hex`, the library at 4000H, which goes on the SD card for `L` to load like a
-ROM, beside `fmandel_fpal.hex`. The 8096's `fmandel_fpal96` calls Intel's
-8096 Floating-Point Arithmetic Library FPAL96, which is not in the repository either: `make
-fmandel_fpal96` downloads it and links it at 4000H as `fpal96.hex` with
-[`fpal96-link.py`](../debugger/i8096/tools/fpal96-link.py). The 8051's `fmandel_fplib51` runs P-code on
-GmEsoft's FPLIB-51, GPL-3.0 and not in the repository: `make fmandel_fplib51` downloads it and converts
-it to `fplib51.hex` at 4000H with [`fplib51-convert.py`](../debugger/i8051/tools/fplib51-convert.py),
-which also fixes X+0 and X-0 taking the sign of the zero.
-The CDP1802's `fmandel_mpm207fp` calls [`mpm207fp.inc`](../samples/cdp1802/mpm207fp.inc), our own FADD,
-FSUB and FMPY in the 32-bit format and register convention of RCA's CDP18S827 package
-(manual MPM-207), whose code shipped only on a diskette that isn't online; `mpm207fp.asm`
-assembles them alone behind a jump table at 4000H, the firmware the CDP1802 `fmandel_mpm207fp` cast
-loads from the SD card. `samples/cdp1804a` builds them, and its `fmandel_mpm207fp`, with CDP1804A
-instructions (SCAL/SRET, RLDI, RLXA/RSXD, DBNZ) as `mpm207fp_1804a.hex`.
-The 8086's `fmandel_ffp` calls [`ffp.asm`](../samples/i8086/ffp.asm), our own fast single
-precision in the IEEE layout, truncating, with no NaN, infinity or denormals, behind a jump
-table at 3000H, the firmware its cast loads from the SD card; `samples/i80186` runs the same
-program and library on the 80C186XL.
-The Z8002 and Z8001's `fmandel_ffp` call [`ffp.inc`](../samples/z8002/ffp.inc), our own fast single
-precision floating point in the spirit of Motorola's MC68343 FFP: IEEE single layout, truncated
-results, no infinities or NaNs, and products from three 16-bit MULTs, two for a square.
-`ffp.asm` assembles it alone behind a jump table at 5000H, the firmware the cast loads from
-the SD card as `z8002/ffp.hex`; the Z8001's runs segmented from `<<0>>5000H` as `z8001/ffp.hex`.
-The MC6809's `fmandel_ffp` calls [`ffp.inc`](../samples/mc6809/ffp.inc), the same fast single
-precision in MC6809 code, products from 8x8 MULs, eight or five for a square;
-[`samples/hd6309/ffp.inc`](../samples/hd6309/ffp.inc) rewrites its FADD, FSUB and FMUL with
-HD6309 instructions, Q-register shifts and a MULD among them. Each `ffp.asm` assembles the
-library alone behind a jump table at 4000, the firmware the cast loads from the SD card as
-`mc6809/ffp.s19` or `hd6309/ffp.s19`.
-The MC6801's `fmandel_ffp` calls [`ffp.inc`](../samples/mc6801/ffp.inc), the same in MC6801
-code, its accumulator and working storage in the direct page, which the HD6301 and
-MC68HC11 casts run unchanged; `ffp.asm` assembles it alone behind a jump table at 4000,
-loaded from the SD card as `mc6801/ffp.s19`.
-The MC68HC11's [`ffp.inc`](../samples/mc68hc11/ffp.inc) is that code tuned with MC68HC11
-instructions, loaded as `mc68hc11/ffp.s19` in its place.
-The MC6800's `fmandel_ffp` calls [`ffp.inc`](../samples/mc6800/ffp.inc), the same in MC6800
-code, which has no MUL: its 8x8 products come from a table of quarter squares,
-[`qsquare.inc`](../samples/mc6800/qsquare.inc), loaded with the library as `mc6800/ffp.s19`.
-The MC6805 family's `fmandel_ffp` calls [`ffp.inc`](../samples/mc6805/ffp.inc), the same fast
-single precision in MC6805 code with its operands in page 0: the A register points to A, X to
-B, and the result lands in FPA there. The MC146805E2, which has no MUL, takes its 8x8 products
-from quarter-square tables in [`ffp_fmul.inc`](../samples/mc6805/ffp_fmul.inc); the MC68HC05C0
-and MC68HC08AZ0 use MUL, [`samples/mc68hc05/ffp_fmul.inc`](../samples/mc68hc05/ffp_fmul.inc),
-eight or five for a square, and [`samples/mc68hc08/ffp.inc`](../samples/mc68hc08/ffp.inc)
-rewrites the rest with HC08 instructions where they pay. Each `ffp.asm` assembles the library
-alone behind a jump table, at 0400 for the MC146805E2 and MC68HC05C0 and at 4000 for the
-MC68HC08AZ0, the firmware the cast loads from the SD card as `mc6805/ffp.s19`,
-`mc68hc05/ffp.s19` or `mc68hc08/ffp.s19`.
-The H16's `fmandel_ffp` calls [`ffp.inc`](../samples/h16/ffp.inc), the same fast single
-precision in HD641016 code, products from three 16-bit MULXU.Ws, two for a square. `ffp.asm`
-assembles it alone behind a jump table at 4000, the firmware the cast loads from the SD card
-as `h16/ffp.s19`.
-The H8/500's `fmandel_ffp` calls [`ffp.inc`](../samples/h8500/ffp.inc), the same fast single
-precision in H8/500 code, products from three MULXU.Ws, two for a square. `ffp.asm` assembles
-it alone and position independent behind a jump table at 4000, the firmware the cast loads
-from the SD card as `h8500/ffp.s19`. `fmandel_ffp` copies the library and its loop to F680,
-their variables there too: the H8/536's on-chip RAM, off the bus, and plain memory on the
-H8/510.
-The DCT11's `fmandel_ffp` calls [`ffp.asm`](../samples/pdp11/ffp.asm), the same fast single
-precision in base PDP-11 code, products by shift and add with no MUL, assembled alone behind a
-jump table at 20000, the firmware the cast loads from the SD card as `pdp11/ffp.hex`.
-The Z80's `fmandel_ffp` calls [`ffp.inc`](../samples/z80/ffp.inc), the same fast single
-precision in Z80 code, without the alternate registers, products from 16x8 shift-and-add
-multiplies, which the KL5C80A12 cast runs unchanged; `samples/z180`, `samples/z280` and
-`samples/z380` assemble it with an `ffp_mul.inc` of their own, products from MLTs, eight or five
-for a square, or from MULTUWs, three or two, the Z380's FADD and FSUB rewritten with its word
-shifts, and run the same [`fmandel_ffp.inc`](../samples/z80/fmandel_ffp.inc) in harnesses of
-their own.
-Each `ffp.asm` assembles the library behind a jump table at 4000H, the firmware the cast loads
-from the SD card as `<arch>/ffp.hex`.
-The MC68HC12's `fmandel_ffp` calls [`ffp.inc`](../samples/mc68hc12/ffp.inc), the same fast
-single precision in CPU12 code, products from three EMULs, two for a square, behind a jump
-table at 6000 loaded as `mc68hc12/ffp.s19`; the MC68HC16's
-[`ffp.inc`](../samples/mc68hc16/ffp.inc) keeps A in E:D and loads at 4000 as
-`mc68hc16/ffp.s19`.
-The MN1610's `fmandel_ffp` calls [`ffp.asm`](../samples/mn1610/ffp.asm), the same fast single
-precision in MN1610 code, products from a table of quarter squares, assembled alone behind a
-jump table at X'4000', its entry vectors in the zero page, the firmware the cast on the MN1613
-loads from the SD card as `mn1610/ffp.hex`.
-The TMS9900's `fmandel_ffp` calls [`ffp.inc`](../samples/tms9900/ffp.inc), the same fast
-single precision in TMS9900 code, products from three 16-bit MPYs, two for a square, run in
-the caller's workspace. `ffp.asm` assembles it alone behind a jump table at `>3000`, below the
-TMS9980's 16 KB, the firmware the cast loads from the SD card as `tms9900/ffp.hex`; the same
-image runs on the TMS9980, TMS9981, TMS9995 and TMS99105. The TMS9995's own `ffp.hex`, which
-its `fmandel_ffp` loads, moves FMUL's bytes through its on-chip workspace instead of the slow
-SWPB, and the TMS99105's own [`ffp.inc`](../samples/tms99105/ffp.inc) adds and shifts
-mantissas with AM, SM, SLAM and SRAM, both behind the same jump table.
-The INS8070's `fmandel_ffp` calls [`ffp.inc`](../samples/ins8070/ffp.inc), the same fast
-single precision in INS8070 code, products from four MPYs, two for a square, its operands and
-working storage in on-chip RAM. `ffp.asm` assembles it alone behind a jump table at X'4000',
-the firmware the cast loads from the SD card as `ins8070/ffp.hex`.
-The NS32016's `fmandel_ffp` calls [`ffp.inc`](../samples/ns32016/ffp.inc), the same fast single
-precision in NS32016 code, its products whole from one MEID and its quotients from one DEID.
-`ffp.asm` assembles it alone behind a jump table at 1000, the firmware the cast loads from the SD
-card as `ns32016/ffp.hex`.
+## Floating point
 
-A few boards boot an operating system from disk images on the SD card: see
-[operating-systems.md](operating-systems.md).
+Plain `fmandel` and `dmandel` run on floating-point hardware: an 8087, NS32081 or FP11, or
+the MN1613's and TMS99110's own instructions. A chip without any runs `fmandel_<library>`
+instead, where the library does the arithmetic in software. The library is an image of its
+own, loaded after the program as if it were a ROM on the board:
 
-## The reference implementation
-
-[`samples/arith/`](../samples/arith) is the golden model, compiled and run on the host rather
-than on a target. It holds C++ implementations of each operation (`add.cpp`, `div.cpp`,
-`mul.cpp`, `neg.cpp`, `shift.cpp`, `sub.cpp`, with `flags.hpp`), the original BASIC
-listings the Mandelbrot ports derive from (`mandelbrot.bas`, `fmandel.bas`), and a C version
-(`mandelbrot.c`), with `imandel.c`, the same in K&R C with 16-bit `int`s, and `fmandel.c`
-and `dmandel.c`, `fmandel` in K&R C with `float` and `double`. When a port
-misbehaves on real silicon, this is what its output is compared against.
-
-## Building a sample
-
-Each CPU directory has a Makefile driving the `asm` tool from
-[libasm](https://github.com/tgtakaoka/libasm):
-
-```make
-ASM=asm
-
-all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
-     fmandel_mc6839.s19 mc6839.s19 fmandel_ffp.s19 ffp.s19 \
-     mc6x09.s19 nitros9.s19 mc6829.s19 nitros9l2.s19
-
-%.s19:	%.asm
-	$(ASM) -l $*.lst -o $@ $<
+```
+L mc6809/fmandel_ffp.s19
+L mc6809/ffp.s19
 ```
 
-So with `asm` on your `PATH`:
+| Library | What it is | Used by |
+|---|---|---|
+| `ffp` | Our own [fast floating point](#fast-floating-point) | 27 directories |
+| `mc6839` | Motorola's [MC6839](https://github.com/brouhaha/fp09) floating-point ROM | [`mc6809`](../samples/mc6809/README.md) |
+| `hc11fp` | Motorola's HC11FP, from [application note AN974](https://www.bitsavers.org/components/motorola/_appNotes/AN-0974_MC68HC11_Floating-Point_Package.pdf) | [`mc68hc11`](../samples/mc68hc11/README.md) |
+| `mc68343` * | Motorola's [MC68343](https://github.com/bayerf42/MotoFFP) Fast Floating-Point Firmware | [`mc68000`](../samples/mc68000/README.md) |
+| `fpal` * | Intel's [8080/8085 Floating-Point Arithmetic Library](https://github.com/ogdenpm/intel80tools) | [`i8080`](../samples/i8080/README.md) |
+| `fpal96` * | Intel's [8096 Floating-Point Arithmetic Library](https://mark-ogden.uk/files/intel/msdos/asm96/1.4/) | [`i8096`](../samples/i8096/README.md) |
+| `e8087` * | Intel's [8087 emulator](https://mark-ogden.uk/files/intel/Intel86/libraries.86/) | [`i8086`](../samples/i8086/README.md) |
+| `fplib51` * | GmEsoft's [FPLIB-51](https://github.com/GmEsoft/FPLIB-51) | [`i8051`](../samples/i8051/README.md) |
+| `z8fp` | Zilog's Z8 library, from its [technical notes](../samples/z8/README.md) TN0001-TN0004 | [`z86`](../samples/z86/README.md), [`z88`](../samples/z88/README.md) |
+| `z8070` * | Zilog's Z8070 emulator, from [CP/M-8000](http://www.cpm.z80.de/download/cpm8k11.zip) | [`z8002`](../samples/z8002/README.md), [`z8001`](../samples/z8001/README.md) |
+| `wozfp` | Rankin and Wozniak's [6502 routines](https://6502.org/source/floats/wozfp1.txt) of 1976 | [`mos6502`](../samples/mos6502/README.md) |
+| `mpm207fp` | Our own routines in the format of RCA's CDP18S827, from its [manual](https://archive.org/details/mpm207full) | [`cdp1802`](../samples/cdp1802/README.md), [`cdp1804a`](../samples/cdp1804a/README.md) |
 
-```sh
-cd samples/mc6809
-make
-```
+\* Not in the repository, for its license or copyright. `make` in that directory downloads and
+converts it; the README there names the target.
 
-The committed `.s19`/`.hex` files mean you do not have to build anything to try a target.
+### Fast floating point
+
+`ffp` is a small single-precision library written for this project, in the spirit of
+Motorola's MC68343. It trades exactness at the edges for speed:
+
+- Numbers have the IEEE single layout, and results are truncated, not rounded.
+- There are no infinities, NaNs, denormals or flags. An overflow gives the largest number,
+  and an underflow gives zero.
+- It adds, subtracts, multiplies, divides, compares, and converts to and from integers and
+  long integers. Programs call it through a jump table at its load address.
+
+Every version follows the same rules, so all draw the same picture. The comment at the top
+of each source file describes the registers it uses.
 
 ## Running one
 
-1. Plug in the CPU board and connect to the console at 115200.
-2. Press `U` to start an upload, then paste the contents of the `.s19` or `.hex` file.
-3. Press `R` to reset, `r` to see the registers, `S` to step, or `G` to let it run.
+1. Plug in the CPU's board and [connect](build.md#serial-ports) to the console at 115200.
+2. Load a program. Either press `U` and paste the contents of the `.s19` or `.hex` file, or
+   put it on the [SD card](#putting-them-on-an-sd-card) and type `L mc6809/mandelbrot.s19`.
+3. Press `R` to reset the CPU, then `G` to run. `S` single-steps instead, and `r` shows the
+   registers. Reset after every load: the CPU reads its start address then.
+4. To stop, send any character to the [second USB serial port](build.md#serial-ports), or
+   flip the base's HALT/RUN switch.
 
-The `echo` programs talk to the emulated MC6850 or i8251 — or, on microcontroller targets,
-to the on-chip serial port. That traffic shares the debugger console, so whatever you type
-goes to the running program and its output comes straight back at you. The second USB serial
-port is not involved; it is the software HALT (see [build.md](build.md)), which is how you
-stop the program afterwards.
+The programs use a serial chip that the debugger emulates, an MC6850 or an i8251, and its
+other end is your console. What you type goes to the running program, and what it prints
+comes back. Some directories also have versions for the CPU's own serial port, which need a
+[firmware option](debugger.md#on-chip-serial-ports).
 
 ## Putting them on an SD card
 
-`L` loads an image from the board's SD card and `F` lists it, one folder
-per sample directory: `L i8080/mandelbrot.hex`. With the card mounted on
-the host,
+The Teensy's SD card has one folder per sample directory. With the card mounted on your PC,
 
 ```sh
 cd samples
 make sync-sd CARD=/run/media/$USER/BENCH2
 ```
 
-copies every directory's `.hex`, `.s19`, `.s28` and `.s37` images, the
-vintage ROMs and the boot images `make <os>-dsk` built included, into its
-folder on the card. It writes only the images that differ. `DELETE=1` also
-deletes everything else in those folders, sources, casts, `bench/` and the
-images `samples/` no longer has, but keeps their `.dsk` disks and the boot
-images, which the directory's `.gitignore` names; the card's other folders
-and files stay. Listings, casts, scenarios, `bench/` and downloads
-stay on the host. `CARD` has to be the mount point of a vfat card under
-`/run/media` or `/media`; anything else is refused.
+copies every directory's images into its folder on the card, writing only those that differ.
+`DELETE=1` also deletes everything else in those folders, sources, casts, `bench/` and the
+images `samples/` no longer has. It keeps the disks, the boot images and the card's other
+folders. `CARD` has to be the mount point of a vfat card under `/run/media` or `/media`;
+anything else is refused.
 
-`DISKS=1` also copies the operating systems' `.dsk` images that are built,
-including the ones a directory shares with another (`v30/cpm80a.dsk` is
-`i8080/cpm80a.dsk`). It copies only the disks the card doesn't have, so a
-user disk with saved files is never overwritten; `DISKS=new` also replaces
-the disks that differ, user disks included.
+`DISKS=1` also copies the operating systems' `.dsk` images that are built, including the
+ones a directory shares with another (`v30/cpm80a.dsk` is `i8080/cpm80a.dsk`). It copies
+only the disks the card doesn't have, so a user disk with saved files is never overwritten;
+`DISKS=new` also replaces the disks that differ, user disks included.
 
-`make` in `samples/` lists these targets and every directory's `<os>-dsk`;
-[operating-systems.md](operating-systems.md) has what each system needs.
+[Operating systems](operating-systems.md) lists the systems, with links to how each is made.
+
+## Building a sample
+
+You need this only to change one. The assembler is `asm`, from
+[libasm](https://github.com/tgtakaoka/libasm). With it on your `PATH`:
+
+```sh
+cd samples/mc6809
+make
+```
+
+builds every program there, with a listing (`.lst`) of each.
+
+## The reference implementation
+
+[`samples/arith/`](../samples/arith/README.md) has the same programs in C, C++ and BASIC. They
+run on your PC, and show what a port on a real chip should print.
 
 ## Why Mandelbrot
 
-Because it is small, it is pure computation, and it exercises multiply and divide hard.
-Porting it to every architecture makes the machines directly comparable: targets with
-hardware multiply and divide (TMS9995, TMS99105, MC68HC08AZ0, P8095BH, TMS370) finish it
-dramatically faster than those without (MCS-48, CDP1802), and the difference is visible as
-the picture paints on screen.
+It is small, it needs nothing but arithmetic, and you can see at once that a CPU is working:
+the picture appears on your terminal, character by character.
