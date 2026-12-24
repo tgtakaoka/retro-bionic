@@ -441,6 +441,7 @@ class Board:
     def __init__(self, fd, who=None):
         self.fd = fd
         self.who = who
+        self.board = None   # the banner's board name, from identify()
 
     def __enter__(self):
         return self
@@ -600,7 +601,10 @@ class Board:
         if not at_prompt(reply):
             return None
         m = BANNER.search(reply.decode('ascii', 'replace'))
-        return (m.group(2) or m.group(1) or 'unknown') if m else None
+        if not m:
+            return None
+        self.board = m.group(1)
+        return m.group(2) or m.group(1) or 'unknown'
 
     def state(self):
         """Classify the board: 'prompt', 'running' or 'wedged'.

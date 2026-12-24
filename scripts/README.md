@@ -7,7 +7,7 @@ usage.
 
 | Script | What it does |
 |---|---|
-| `bionic-bench.py` | Names each bench (`bench1`, `bench2`, ... by Teensy serial), watches power, flashes and the target seated, and locks a bench or a logic analyzer for one session, with a queue (`lock`, `reserve`, `unlock`, `status`, `env`, `wait`, `watch`, `peek`, `rename`, `add`, `set`, `daemon`). |
+| `bionic-bench.py` | Names each bench (`bench1`, `bench2`, ... by Teensy serial), watches power, flashes and the target seated, and locks a bench or a logic analyzer for one session, with a queue (`lock`, `reserve`, `unlock`, `status`, `env`, `wait`, `watch`, `peek`, `regress`, `rename`, `add`, `set`, `daemon`). |
 | `bionic_benches.py` | The library every bench tool imports: finds each Teensy's serial ports (`/dev/serial/by-id` on Linux, `ioreg` on macOS), picks the bench a tool drives (`BIONIC_BENCH`, the one the session holds, or the only one on USB), and keeps the names, locks and firmware records. |
 | `bionic-control.py` | Drives one bench: `flash`, `reset`, `send`, `upload`, `run`, `abort`, `probe`, `recover`, and `sd put|sync|get|rm` for files on the SD card (YMODEM through lrzsz). Talks to the bench the session holds; the other bench tools build on it. |
 | `sample-sd.py` | Puts a sample directory's OS files (`make <os>-dsk` in `samples/<dir>`) on the card of the bench the session holds, over USB, as the board-build tools do (a card mounted on the host takes them by `make -C samples sync-sd`), after `probe` finds one of the CPUs named at its prompt: unmounts every disk, then `sd sync` per file into `<dir>/`; a `--keep` file, a user disk, only onto a card without one. |
@@ -30,6 +30,7 @@ A session working on a bench:
 ```sh
 scripts/bionic-bench.py reserve bench2   # or lock; returns once it is yours
 scripts/bionic-control.py flash          # programs bench2's Teensy only
+scripts/bionic-bench.py regress bench2   # every test for the chip seated
 scripts/bionic-regress.py samples/mc68hc12/bench/regress.toml reset samples
 scripts/bionic-bench.py unlock bench2
 ```
