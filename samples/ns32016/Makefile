@@ -2,7 +2,7 @@ ASM=asm
 
 .PHONY: clean distclean netbsd20-dsk
 
-all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex fmandel.hex \
+all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
      fmandel_ffp.hex ffp.hex chase.hex svcint.hex restart.hex \
      blkdisk.hex netbsd20.hex
 

@@ -339,7 +339,7 @@ def regress(args):
             sys.exit(1)
         results = []
         for path in files:
-            run = cases or rg.cases_of(path)
+            run = cases or list(dict(rg.CASES))
             print('\n== %s %s' % (path, ' '.join(run)), flush=True)
             if not list_only:
                 code = subprocess.run(
