@@ -373,10 +373,9 @@ def case_step(board, n=4, regress=None):
     return ok, 'from %s: %s' % (start, ' '.join(str(s) for s in seen))
 
 
-# A regress file's own keys: the chips it is for; the boards, if only some
-# with those chips, as their banners name them ("D8087"); and the cases to
-# run, if not every one.
-TOP_LEVEL = ('chips', 'boards', 'cases')
+# A regress file's own keys: the chips it is for; and the boards, if only
+# some with those chips, as their banners name them ("D8087").
+TOP_LEVEL = ('chips', 'boards')
 
 
 def drive_table(regress=None):
@@ -475,12 +474,6 @@ def files_for(chip, board=None):
             continue
         out.append(os.path.relpath(path, PROJ))
     return out
-
-
-def cases_of(regress):
-    """The cases `regress` runs when none is named: its `cases`, or all."""
-    with open(os.path.join(PROJ, regress), 'rb') as f:
-        return tomllib.load(f).get('cases') or [name for name, _ in CASES]
 
 
 def select_io(board, name):

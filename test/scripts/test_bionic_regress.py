@@ -25,20 +25,13 @@ class FilesFor(unittest.TestCase):
         self.assertEqual(files('NS32016', 'NS32016'),
                          ['ns32016/bench/regress.toml'])
         self.assertEqual(files('NS32016', 'NS32081'),
-                         ['ns32016/bench/regress.toml',
-                          'ns32016/bench/regress_ns32081.toml'])
+                         ['ns32081/bench/regress.toml'])
 
     def test_chip_in_several_files(self):
         self.assertEqual(files('V30', 'P8086'),
                          ['i80186/bench/regress.toml',
                           'i8086/bench/regress.toml',
                           'v30/bench/regress.toml'])
-
-    def test_cases(self):
-        self.assertEqual(rg.cases_of('samples/i8086/bench/regress.toml'),
-                         [name for name, _ in rg.CASES])
-        self.assertIn('sample:fmandel', rg.cases_of(
-                'samples/ns32016/bench/regress_ns32081.toml'))
 
 
 if __name__ == '__main__':

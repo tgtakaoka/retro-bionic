@@ -1,0 +1,110 @@
+# How each sample must be driven. See scripts/bionic-regress.py's
+# drive_table() for the key shapes this file can use.
+
+# The BionicNS32081 board's CPU, as its banner names it; the FPU runs
+# beside it.
+chips = ["NS32016"]
+boards = ["NS32081"]
+
+# Reset clears PC and PSR; the CPU fetches from 0.
+[reset]
+PC = "000000"
+
+# One frame, checked whole. A board without the FPU waits for it forever
+# at SETCFG [F].
+[fmandel]
+golden = "samples/arith/fmandel.golden"
+frames = 1
+
+# What the CPU runs by itself, as samples/ns32016's file has it.
+[arith]
+path = "samples/ns32016/arith.hex"
+expect = """
+18000 + 28000 = -19536
+18000 + -18000 = 0
+-18000 + -18000 = 29536
+-18000 - -28000 = 10000
+100 * 300 = 30000
+300 * -200 = 5536
+100 * -300 = -30000
+-200 * -100 = 20000
+30000 / 100 = 300
+-200 / 100 = -2
+-30000 / -200 = 150
+-30000 / 78 = -384
+-48 < 30
+30 > -48
+5000 > 4000
+5000 = 5000
+4000 < 5000
+-5000 < -4000
+-5000 = -5000
+-4000 > -5000
+32700 > 32600
+32700 = 32700
+32600 < 32700
+-32700 < -32600
+-32700 = -32700
+-32600 > -32700
+18000 > -28000
+18000 = 18000
+-28000 < 18000"""
+
+[echo]
+path = "samples/ns32016/echo.hex"
+feed = "ok\r"
+expect = "ok"
+
+[echoir]
+path = "samples/ns32016/echoir.hex"
+feed = "irq\r"
+expect = "irq"
+
+# Prints "<char> 0xXX 0bXXXXXXXX" per received byte, one line each
+# including the trailing \r.
+[echoitr]
+path = "samples/ns32016/echoitr.hex"
+feed = "itr\r"
+expect = """
+i 0x69 0b01101001
+t 0x74 0b01110100
+r 0x72 0b01110010
+ 0x0D 0b00001101"""
+
+# One frame, checked whole.
+[mandelbrot]
+path = "samples/ns32016/mandelbrot.hex"
+golden = "samples/arith/mandelbrot.golden"
+frames = 1
+
+# Reads that look like a trap's.
+[chase]
+path = "samples/ns32016/chase.hex"
+expect = """
+pointer above 64 KB good
+below, user mode good
+below, supervisor mode good
+done"""
+
+[svcint]
+path = "samples/ns32016/svcint.hex"
+expect = "system calls under a fast tick good"
+
+[haltgo]
+program = "fmandel"
+
+# loop_y is reached once per row.
+[breakpoint]
+program = "fmandel"
+break_at = "loop_y"
+
+[gountil]
+program = "fmandel"
+break_at = "loop_y"
+
+# The 12 instructions before loop_i reach back over the FPU's to the BSR.
+[backtrace]
+program = "fmandel"
+break_at = "loop_i"
+count = 12
+halting = "arith"

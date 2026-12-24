@@ -24,7 +24,8 @@ the `cpu` directive, the reset entry and vectors, and setup. The program itself 
 shared include in the family's base directory, so a new variant adds harnesses, not
 copies. `samples/i8086` holds the x86 programs (`mandelbrot.inc`, `arith.inc`, `echo*.inc`,
 the `io.inc` console), which the `samples/i8087`, `samples/i80186` and `samples/v30` harnesses
-include (the 80186 has its own `mandelbrot.inc`); a
+include (the 80186 has its own `mandelbrot.inc`), and `samples/ns32016` the ones
+`samples/ns32081` does; a
 shared include names no CPU and stays in the 8086 instruction set.
 
 A few directories carry real vintage software as well:

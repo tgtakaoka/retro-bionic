@@ -1,8 +1,8 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
-        include "ns32016.inc"
+        include "../ns32016/ns32016.inc"
         fpu     ns32081
         include "../mc6800/mc6850.inc"
-        include "vectors.inc"
+        include "../ns32016/vectors.inc"
 
 stack:  equ     0x1000
 
@@ -28,4 +28,4 @@ loop:
         br      loop
 
         include "fmandel.inc"
-        include "io.inc"
+        include "../ns32016/io.inc"
