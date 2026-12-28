@@ -7,8 +7,8 @@
 # bionic-net.py, attached off camera, joins that line to the host's
 # network, through which /etc/rc.net sets the clock by ntp. NetBSD pings
 # 8.8.8.8; the host pings NetBSD through the bridge and logs in over
-# telnet as guest to draw the set; NetBSD looks up a name and telnets to
-# freechess.org to watch a game.
+# telnet as guest to draw the set; NetBSD looks up a name and fetches the
+# first web page there was.
 #
 # Run from samples/ns32016 on a bench with the third USB serial.
 
@@ -18,6 +18,10 @@ setup !../../scripts/bionic-net.py --name of-course-it-runs.netbsd,ns32016 --add
 
 # NetBSD's message buffer outlives a boot: dmesg is to show only this one.
 setup m FFE000 0 0 0 0
+
+# R keeps the MMU as the last run left it: start with it off.
+setup I -MMU
+setup R
 
 key ?
 pace 2.0
@@ -45,7 +49,7 @@ pace 1.0
 typing 0.05
 key R
 pace 1.0
-type G 20\r
+type G 10\r
 waitfor 300 login:
 pace 1.0
 type root\r
@@ -56,9 +60,10 @@ pace 1.5
 type uname -v\r
 waitfor 30 netbsd20/BIONIC
 pace 1.5
-type date\r
-waitfor 30 JST
+type ntpdate -b -p 1 pool.ntp.org\r
+waitfor 120 ntpdate[
 waitfor 30 #
+pace 1.5
 type df\r
 waitfor 30 /dev/bd0a
 waitfor 30 #
@@ -105,39 +110,21 @@ pace 1.0
 shell ../../scripts/telnet-chat.py --tty 127.0.0.1 2326 login: guest Password: netbsd '% ' who '% ' 'ps axl' '% ' /home/guest/mandel '% ' exit
 pace 2.0
 
-# Back on the console, the name server answers a lookup.
+# Back on the console, the name server answers a lookup, and ftp fetches
+# the first web page there was; tr and sed make text of it. The kernel has
+# no IPv6, hence -4.
 type \r
 waitfor 10 #
-type nslookup freechess.org\r
+type nslookup info.cern.ch\r
 waitfor 60 Name:
 waitfor 30 #
 pace 2.0
-
-# FICS, the Free Internet Chess Server, takes a guest; set seek 0 keeps
-# the match offers out, observe /b shows the board of its top blitz
-# game, and quit logs out.
-# The console's ACIA holds one key, which the network keeps waiting.
-typing 0.2
-type telnet freechess.org\r
-waitfor 60 login:
-pace 1.0
-type guest\r
-waitfor 30 Press return
-type \r
-waitfor 60 fics%
+type ftp -4V -o - http://info.cern.ch/hypertext/WWW/TheProject.html > /tmp/www\r
+waitfor 90 \x0a#\x20
+type tr '\n' ' ' < /tmp/www | sed 's/<[^>]*>//g' | fold -s -w 78 | head -9\r
+waitfor 60 World
+waitfor 60 #
 pace 3.0
-type set seek 0\r
-waitfor 30 fics%
-type observe /b\r
-waitfor 30 Move #
-waitfor 30 fics%
-type unobserve\r
-waitfor 30 Removing
-type quit\r
-waitfor 30 Thank you
-typing 0.05
-waitfor 30 #
-pace 2.0
 
 # halt syncs the disks and stops; a key then gives the debugger's prompt.
 type halt\r
