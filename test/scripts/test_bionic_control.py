@@ -4,8 +4,12 @@
     python3 -m unittest discover -s test/scripts
 """
 import os
+import subprocess
 import sys
+import threading
+import time
 import unittest
+from unittest import mock
 
 PROJ = os.path.abspath(os.path.join(os.path.dirname(__file__), '..', '..'))
 sys.path.insert(0, os.path.join(PROJ, 'scripts'))
@@ -39,6 +43,34 @@ class DrivesOf(unittest.TestCase):
 
     def test_no_disk(self):
         self.assertEqual(bc.drives_of(NO_DISK), [])
+
+
+class RunBeside(unittest.TestCase):
+    def setUp(self):
+        fd, self.out = os.pipe()
+        os.set_blocking(fd, False)
+        self.addCleanup(os.close, self.out)
+        self.board = bc.Board(fd)
+        self.addCleanup(self.board.close)
+
+    def test_reads_while_the_program_runs(self):
+        def console():
+            for c in b'0123':
+                os.write(self.out, bytes([c]))
+                time.sleep(0.1)
+        t = threading.Thread(target=console)
+        with mock.patch.object(bc, 'mirror') as mirror:
+            t.start()
+            status, text = self.board.run_beside(['sh', '-c', 'sleep 1; exit 3'])
+            t.join()
+        self.assertEqual((status, text), (3, '0123'))
+        self.assertEqual([c.args[0] for c in mirror.call_args_list], [b'0', b'1', b'2', b'3'])
+
+    def test_timeout_kills_the_program(self):
+        t0 = time.time()
+        with self.assertRaises(subprocess.TimeoutExpired):
+            self.board.run_beside(['sleep', '30'], timeout=0.2)
+        self.assertLess(time.time() - t0, 5)
 
 
 if __name__ == '__main__':
