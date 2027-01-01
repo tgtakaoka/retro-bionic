@@ -471,7 +471,10 @@ def main():
                 time.sleep(0.5)
                 continue
             while True:
-                d = sock.recv(65536)
+                try:
+                    d = sock.recv(65536)
+                except ConnectionResetError:   # it ended before accepting us
+                    d = b''
                 if not d:
                     break
                 out.write(d)
