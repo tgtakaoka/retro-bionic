@@ -8,6 +8,7 @@ For the SC/MP III. The console is the MC6850 at X'DF00.
 | `sio` | `echo`, bit-banged on SA and F1 |
 | `INS8073PATCH`, `bb110bps`, `bb4800bps` | Console patches for the BASIC below |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
