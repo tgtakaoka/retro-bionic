@@ -7,6 +7,7 @@ i8251 at 40H.
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `cpm80` | CP/M 2.2's cold boot, the 8080's |
 
 ## Devices
