@@ -135,10 +135,11 @@ def summary(path, trigger_name, before, after):
 
 def fit(path, name, start, end, before):
     """Write a window around activity from `start` to `end` microseconds
-    into [name]'s trigger line: 5 us of margin before its start, 5% after
-    its end, two significant digits. A start at the window's edge, as a
-    running CPU's, keeps `before`."""
-    after = float('%.2g' % (end * 1.05e-6))
+    into [name]'s trigger line: 5 us of margin before its start, 5% but at
+    least 6 us after its end to show the CPU parked, two significant
+    digits. A start at the window's edge, as a running CPU's, keeps
+    `before`."""
+    after = float('%.2g' % (max(end * 1.05, end + 6) * 1e-6))
     with open(path) as f:
         lines = f.read().split('\n')
     head = lines.index('[%s]' % name)
