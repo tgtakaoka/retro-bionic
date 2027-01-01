@@ -9,6 +9,7 @@ the 8086 instruction set.
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `mandelbrot_i80186` | `mandelbrot` with 80186 instructions, for the V20 and V30 |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `fmandel_e8087` | The 8087's `fmandel` on Intel's emulator; not in the repository |
 | `cpm86`, `cpm86bios` | CP/M-86's cold boot and BIOS |
 | `rombios`, `mbr`, `msdosboot`, `msdosbio` | The PC BIOS, and MS-DOS's boot code and IO.SYS half |
