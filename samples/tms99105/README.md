@@ -7,6 +7,7 @@ With the TMS99105's own instructions, for the TMS99105 and TMS99110; both also r
 |---|---|
 | `mandelbrot`, `arith` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
