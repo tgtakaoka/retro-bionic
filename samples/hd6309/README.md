@@ -9,6 +9,7 @@ and HD6309E. The console is the MC6850 at $DF00.
 | `mc6x09` | Tells an MC6809 from an HD6309, and halts without printing |
 | `hd6309cycles` | Runs every instruction in emulation mode, then in native mode, and halts without printing |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `nitros9`, `nitros9l2` | NitrOS-9 bootstraps |
 
 ## Running
