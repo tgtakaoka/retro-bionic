@@ -508,6 +508,31 @@ class Board:
             time.sleep(delay)
         return self._drain(wait, idle)
 
+    def run_beside(self, argv, timeout=None, **kw):
+        """Run `argv` and keep reading the board until it ends, so that
+        peekers see the output live. `kw` goes to subprocess.Popen, which must
+        not be given pipes. Returns (exit status, text read); kills the program
+        and raises subprocess.TimeoutExpired after `timeout` seconds.
+        """
+        buf = b''
+        end = None if timeout is None else time.time() + timeout
+        p = subprocess.Popen(argv, **kw)
+        try:
+            while p.poll() is None:
+                if end is not None and time.time() > end:
+                    raise subprocess.TimeoutExpired(argv, timeout)
+                r, _, _ = select.select([self.fd], [], [], 0.05)
+                if r:
+                    try:
+                        buf += self._read()
+                    except BlockingIOError:
+                        pass
+        finally:
+            if p.poll() is None:
+                p.kill()
+                p.wait()
+        return p.returncode, buf.decode('ascii', 'replace')
+
     def wait_run(self, cap=0.0, stall=None, frames=0, lines=0, progress=30.0, out=sys.stderr,
                  log=None):
         """Wait out a run that may take a second or half an hour.
