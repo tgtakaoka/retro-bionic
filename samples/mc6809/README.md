@@ -9,6 +9,7 @@ own](../hd6309). The console is the MC6850 at $DF00.
 | `mc6x09` | Tells an MC6809 from an HD6309, and halts without printing |
 | `mc6829` | Checks the MC6829 MMUs, which `I MMU` turns on, and prints PASS or FAIL |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `fmandel_mc6839` | `fmandel` on the MC6839 ROM |
 | `nitros9`, `nitros9l2` | NitrOS-9 bootstraps |
 

@@ -7,7 +7,7 @@ ASM=asm
 # and `make nitros9l2`.
 all: echo.s19 echoir.s19 echoitr.s19 arith.s19 mandelbrot.s19 \
      fmandel_mc6839.s19 mc6839.s19 fmandel_ffp.s19 ffp.s19 \
-     mc6x09.s19 nitros9.s19 mc6829.s19 nitros9l2.s19
+     mc6x09.s19 nitros9.s19 mc6829.s19 nitros9l2.s19 arith_ffp.s19
 
 %.s19:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
