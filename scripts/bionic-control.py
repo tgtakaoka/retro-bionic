@@ -168,6 +168,7 @@ def release():
         fcntl.flock(_lockfd, fcntl.LOCK_UN)
         os.close(_lockfd)
         _lockfd = None
+    unserve()
 
 
 # ---------------------------------------------------------------- serial
@@ -302,6 +303,17 @@ def serve(address):
             os.unlink(address)
             server.bind(address)
     return server
+
+
+def unserve():
+    """Stop serving peekers, so the next process on the bench can."""
+    for c in _peek['clients']:
+        c.close()
+    if _peek['server']:
+        _peek['server'].close()
+        if bench.MACOS:
+            os.unlink(bench.peek_address(LOG_AS))
+    _peek.update(server=None, clients=[])
 
 
 def mirror(data):
