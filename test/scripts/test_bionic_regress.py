@@ -1,5 +1,6 @@
 #!/usr/bin/env python3
-"""Pins which regress files `bionic-bench.py regress` runs for a board.
+"""Pins which regress files `bionic-bench.py regress` runs for a board,
+and that a sample which ends is checked against its golden file.
 
     python3 -m unittest discover -s test/scripts
 """
@@ -32,6 +33,25 @@ class FilesFor(unittest.TestCase):
                          ['i80186/bench/regress.toml',
                           'i8086/bench/regress.toml',
                           'v30/bench/regress.toml'])
+
+
+class Ending:
+    """A board whose sample prints |text| and ends."""
+    def __init__(self, text):
+        self.text = text
+
+    def go(self, **_):
+        return 'prompt', self.text.replace('\n', '\r\n').encode(), []
+
+
+class Golden(unittest.TestCase):
+    def test_sample_that_ends(self):
+        how = {'golden': 'samples/arith/arith_ffp.golden'}
+        with open(os.path.join(PROJ, how['golden'])) as f:
+            text = f.read()
+        self.assertTrue(rg._drive_sample(Ending('G\n' + text), how)[0])
+        wrong = text.replace('3EAAAAAA', '3EAAAAAB')
+        self.assertFalse(rg._drive_sample(Ending('G\n' + wrong), how)[0])
 
 
 if __name__ == '__main__':
