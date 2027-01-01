@@ -7,6 +7,7 @@ For the H8/510 and H8/536. The console is the MC6850 at $F000.
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `encoding` | Probes the encodings on which the manuals and the assemblers differ, and prints what the chip does |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
