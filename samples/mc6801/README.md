@@ -8,6 +8,7 @@ For the MC6801 and HD6301; the MC68HC11 runs them too. The console is the MC6850
 | `mc68xx` | Tells the family's chips apart, and halts without printing |
 | `sci`, `sciir`, `sciitr` | `echo`, `echoir` and `echoitr` on the on-chip SCI |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
