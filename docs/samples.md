@@ -110,7 +110,7 @@ L mc6809/ffp.s19
 
 | Library | What it is | Used by |
 |---|---|---|
-| `ffp` | Our own [fast floating point](#fast-floating-point) | 27 directories |
+| `ffp` | Our own [fast floating point](#fast-floating-point) | 28 directories |
 | `mc6839` | Motorola's [MC6839](https://github.com/brouhaha/fp09) floating-point ROM | [`mc6809`](../samples/mc6809/README.md) |
 | `hc11fp` | Motorola's HC11FP, from [application note AN974](https://www.bitsavers.org/components/motorola/_appNotes/AN-0974_MC68HC11_Floating-Point_Package.pdf) | [`mc68hc11`](../samples/mc68hc11/README.md) |
 | `mc68343` * | Motorola's [MC68343](https://github.com/bayerf42/MotoFFP) Fast Floating-Point Firmware | [`mc68000`](../samples/mc68000/README.md) |
