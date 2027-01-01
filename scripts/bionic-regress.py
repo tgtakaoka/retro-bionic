@@ -412,7 +412,8 @@ def drive_table(regress=None):
     can pair with `golden`, a path to a reference output file shared
     across targets (e.g. samples/arith/mandelbrot.golden), checked for a
     match instead of a per-target `expect` string: with `lines`, all the
-    output drawn so far must match it exactly, however far it got.
+    output drawn so far must match it exactly, however far it got. With
+    neither, the sample runs to completion and must print it.
 
     `io = "SCI"` routes the console through that device (the I command)
     for this sample only, then back to whichever one was enabled before.
@@ -631,10 +632,13 @@ def _drive_sample(board, how):
         board.abort()
         board.send(wait=8.0, idle=1.0, delay=0.8)
     txt = raw.decode('ascii', 'replace')
-    if 'expect' in how:
+    expect = how.get('expect')
+    if 'golden' in how:
+        expect = open(os.path.join(PROJ, how['golden'])).read().strip('\n')
+    if expect is not None:
         # Verifies the sample's own computed output, not just that some
         # output appeared -- a wrong result must fail, not just silence.
-        ok = state == 'prompt' and how['expect'] in txt.replace('\r', '')
+        ok = state == 'prompt' and expect in txt.replace('\r', '')
         return ok, '%s, %s' % (state, 'matched' if ok else 'expected output not found')
     ok = state == 'prompt' and txt.count('\n') > 2
     return ok, '%s, %d lines' % (state, txt.count('\n'))
