@@ -1,0 +1,1590 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "ffp.asm"       ; the library, at FFP, and pdp11.inc
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            include "pdp11.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; PDP-11: the samples use only the DCT11's instructions, which the
+(2)       0 :                    ;;; DCJ11 also has, so one image runs on both.
+(2)       0 :                            cpu     t11
+(2)       0 :
+(2)       0 :                    ;;; Processor Status Word
+(2)       0 : =340               PSW_PRI_gm      =       340     ; Priority
+(2)       0 : =340               PSW_PRI7        =       340     ; Priority 7, interrupts disabled
+(2)       0 : =0                 PSW_PRI0        =       000     ; Priority 0, interrupts enabled
+(2)       0 : =20                PSW_T           =       020     ; Trace trap
+(2)       0 : =10                PSW_N           =       010     ; Negative
+(2)       0 : =4                 PSW_Z           =       004     ; Zero
+(2)       0 : =2                 PSW_V           =       002     ; Overflow
+(2)       0 : =1                 PSW_C           =       001     ; Carry
+(2)       0 :
+(2)       0 :                    ;;; Trap vectors: a PC, then a PSW
+(2)       0 : =4                 VEC_BUS         =       004     ; Bus error, odd address
+(2)       0 : =10                VEC_RESINST     =       010     ; Reserved instruction
+(2)       0 : =14                VEC_BPT         =       014     ; BPT instruction, T bit
+(2)       0 : =20                VEC_IOT         =       020     ; IOT instruction
+(2)       0 : =24                VEC_PWRFAIL     =       024     ; Power fail
+(2)       0 : =30                VEC_EMT         =       030     ; EMT instruction
+(2)       0 : =34                VEC_TRAP        =       034     ; TRAP instruction
+(2)       0 :
+(2)       0 :                    ;;; The DCT11 starts at 173000 with PSW 340, mode register start address
+(2)       0 :                    ;;; 6. The DCJ11 starts at 1000 with PSW 340, power-up mode 3: with the MMU
+(2)       0 :                    ;;; off its 173000 is in the I/O page, not in memory. Its power-up mode 0
+(2)       0 :                    ;;; reads the PC and PSW from VEC_PWRFAIL instead.
+(2)       0 : =173000            ORG_RESET       =       173000
+(2)       0 :
+(2)       0 :                    ;;; BPT hands control back to the debugger: HALT acts differently on the
+(2)       0 :                    ;;; two chips.
+(1)       0 :                            include "ffp_entry.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(2)       0 :                    ;;; through its jump table at FFP, 4 bytes a slot. A float is two words,
+(2)       0 :                    ;;; the high word first; A and the result are R0:R1, B R2:R3, an integer
+(2)       0 :                    ;;; R1 and a long R0:R1; see ffp.asm.
+(2)       0 : =20000             FFP     =       20000
+(2)       0 : =20000             ffpAdd  =       FFP+0           ; A=A+B
+(2)       0 : =20004             ffpSub  =       FFP+4           ; A=A-B
+(2)       0 : =20010             ffpMul  =       FFP+10          ; A=A*B
+(2)       0 : =20014             ffpDiv  =       FFP+14          ; A=A/B
+(2)       0 : =20020             ffpCmp  =       FFP+20          ; N,Z=TST of the sign of A-B
+(2)       0 : =20024             ffpFlti =       FFP+24          ; A=float(R1)
+(2)       0 : =20030             ffpFltl =       FFP+30          ; A=float(R0:R1)
+(2)       0 : =20034             ffpFixi =       FFP+34          ; R1=int(A)
+(2)       0 : =20040             ffpFixl =       FFP+40          ; R0:R1=int(A)
+(1)       0 :
+(1)       0 :                    ;;; Our own fast floating point, in the spirit of MC68343 FFP: single
+(1)       0 :                    ;;; precision in the IEEE layout, but no rounding (mantissas truncate),
+(1)       0 :                    ;;; no NaN, infinity or denormals (a biased exponent of 0 is zero) and
+(1)       0 :                    ;;; no flags. A zero result is +0, overflow clamps to the largest float
+(1)       0 :                    ;;; of the sign (077577 177777), so no result has exponent 377 and no
+(1)       0 :                    ;;; operand should, and underflow gives +0. FMUL drops the low by low
+(1)       0 :                    ;;; partial product.
+(1)       0 :                    ;;;
+(1)       0 :                    ;;; In base PDP-11 code, which the DCT11 runs: no MUL, DIV or ASH, so
+(1)       0 :                    ;;; products are shift and add, a bit at a time, and alignments go a
+(1)       0 :                    ;;; byte at a time and then a bit. A register operation takes 4
+(1)       0 :                    ;;; microcycles and an indexed fetch 9, so a table of quarter squares
+(1)       0 :                    ;;; would not pay: four 8-bit products from it and their sums cost as
+(1)       0 :                    ;;; much as the 16 steps of 14 microcycles a 16-bit product takes.
+(1)       0 :                    ;;;
+(1)       0 :                    ;;; A float is two words, its high word (sign, exponent and the
+(1)       0 :                    ;;; mantissa's top 7 bits) first, in memory as FP11 keeps its F format
+(1)       0 :                    ;;; and in registers as EIS keeps a long: A and the result in R0:R1, B
+(1)       0 :                    ;;; in R2:R3, R0 and R2 the high words. An integer is R1, a long R0:R1.
+(1)       0 :                    ;;; Each entry may change R2 and R3, FIXI R0 too, keeps R4 and R5 and
+(1)       0 :                    ;;; leaves nothing below SP; FCMP keeps every register.
+(1)       0 :                    ;;;
+(1)       0 :                    ;;; Firmware at FFP, entered through a jump table in ffp_entry.inc's
+(1)       0 :                    ;;; order, 4 bytes a slot. The fmandel_ffp cast loads it from the SD
+(1)       0 :                    ;;; card as pdp11/ffp.hex.
+(1)       0 :
+(1)   20000 :                            org     FFP
+(1)   20000 : 000137 020050              jmp     @#fadd
+(1)   20004 : 000137 020044              jmp     @#fsub
+(1)   20010 : 000137 021062              jmp     @#fmul
+(1)   20014 : 000137 022272              jmp     @#fdiv
+(1)   20020 : 000137 022536              jmp     @#fcmp
+(1)   20024 : 000137 022664              jmp     @#flti
+(1)   20030 : 000137 022762              jmp     @#fltl
+(1)   20034 : 000137 023110              jmp     @#fixi
+(1)   20040 : 000137 023242              jmp     @#fixl
+(1)   20044 :
+(1)   20044 :                    ;;; A=A-B
+(1)   20044 :                    fsub:
+(1)   20044 : 062702 100000              add     #-100000, r2    ; -B: the sign flips
+(1)   20050 :                    ;;; A=A+B
+(1)   20050 :                    ;;; Mantissas add as 32 bits: A's in R0:R1 and B's in R2:R3, the high
+(1)   20050 :                    ;;; parts 8 bits, and a guard byte, the high byte of R5, for what B
+(1)   20050 :                    ;;; loses to its alignment. The guard matters only to a difference,
+(1)   20050 :                    ;;; which it may borrow from and which may shift it in.
+(1)   20050 :                    fadd:
+(1)   20050 : 010446                     mov     r4, -(sp)
+(1)   20052 : 010546                     mov     r5, -(sp)
+(1)   20054 : 010004                     mov     r0, r4
+(1)   20056 : 006304                     asl     r4              ; |A|'s high word, its exponent in the high byte
+(1)   20060 : 010205                     mov     r2, r5
+(1)   20062 : 006305                     asl     r5              ; |B|'s
+(1)   20064 : 020405                     cmp     r4, r5
+(1)   20066 : 001001                     bne     fadd_order
+(1)   20070 : 020103                     cmp     r1, r3
+(1)   20072 :                    fadd_order:
+(1)   20072 : 103011                     bhis    fadd_ordered
+(1)   20074 : 074002                     xor     r0, r2          ; swap A and B, so that |A|>=|B|
+(1)   20076 : 074200                     xor     r2, r0
+(1)   20100 : 074002                     xor     r0, r2
+(1)   20102 : 074103                     xor     r1, r3
+(1)   20104 : 074301                     xor     r3, r1
+(1)   20106 : 074103                     xor     r1, r3
+(1)   20110 : 074405                     xor     r4, r5
+(1)   20112 : 074504                     xor     r5, r4
+(1)   20114 : 074405                     xor     r4, r5
+(1)   20116 :                    fadd_ordered:
+(1)   20116 : 042705 000377              bic     #377, r5        ; B's exponent*400
+(1)   20122 : 001526                     beq     fadd_b_zero
+(1)   20124 : 042704 000377              bic     #377, r4        ; A's
+(1)   20130 : 160504                     sub     r5, r4
+(1)   20132 : 000304                     swab    r4
+(1)   20134 : 006304                     asl     r4              ; R4=exponent difference*2
+(1)   20136 : 010005                     mov     r0, r5
+(1)   20140 : 074205                     xor     r2, r5
+(1)   20142 : 100534                     bmi     fadd_sub        ; the signs differ
+(1)   20144 : 020427 000060              cmp     r4, #24.*2
+(1)   20150 : 103110                     bhis    fadd_exit       ; B is lost: A
+(1)   20152 : 010005                     mov     r0, r5
+(1)   20154 : 042705 000177              bic     #177, r5        ; R5=sign and exponent of the result
+(1)   20160 : 042700 177600              bic     #177600, r0
+(1)   20164 : 052700 000200              bis     #200, r0        ; R0:R1=A's mantissa
+(1)   20170 : 042702 177600              bic     #177600, r2
+(1)   20174 : 052702 000200              bis     #200, r2        ; R2:R3=B's
+(1)   20200 : 020427 000020              cmp     r4, #8.*2
+(1)   20204 : 103417                     blo     fadd_add_bits
+(1)   20206 : 020427 000040              cmp     r4, #16.*2
+(1)   20212 : 103010                     bhis    fadd_add_16
+(1)   20214 : 105003                     clrb    r3              ; B>>8
+(1)   20216 : 150203                     bisb    r2, r3
+(1)   20220 : 000303                     swab    r3
+(1)   20222 : 005002                     clr     r2
+(1)   20224 : 162704 000020              sub     #8.*2, r4
+(1)   20230 : 000174 020250              jmp     @fadd_add_tab(r4)
+(1)   20234 :                    fadd_add_16:
+(1)   20234 : 010203                     mov     r2, r3          ; B>>16
+(1)   20236 : 005002                     clr     r2
+(1)   20240 : 162704 000040              sub     #16.*2, r4
+(1)   20244 :                    fadd_add_bits:
+(1)   20244 : 000174 020250              jmp     @fadd_add_tab(r4)
+(1)   20250 :                    fadd_add_tab:
+(1)   20250 : 020324 020320              .word   fadd_add_0, fadd_add_1, fadd_add_2, fadd_add_3
+      20254 : 020314 020310
+(1)   20260 : 020304 020300              .word   fadd_add_4, fadd_add_5, fadd_add_6, fadd_add_7
+      20264 : 020274 020270
+(1)   20270 :                    fadd_add_7:
+(1)   20270 : 006202                     asr     r2
+(1)   20272 : 006003                     ror     r3
+(1)   20274 :                    fadd_add_6:
+(1)   20274 : 006202                     asr     r2
+(1)   20276 : 006003                     ror     r3
+(1)   20300 :                    fadd_add_5:
+(1)   20300 : 006202                     asr     r2
+(1)   20302 : 006003                     ror     r3
+(1)   20304 :                    fadd_add_4:
+(1)   20304 : 006202                     asr     r2
+(1)   20306 : 006003                     ror     r3
+(1)   20310 :                    fadd_add_3:
+(1)   20310 : 006202                     asr     r2
+(1)   20312 : 006003                     ror     r3
+(1)   20314 :                    fadd_add_2:
+(1)   20314 : 006202                     asr     r2
+(1)   20316 : 006003                     ror     r3
+(1)   20320 :                    fadd_add_1:
+(1)   20320 : 006202                     asr     r2
+(1)   20322 : 006003                     ror     r3
+(1)   20324 :                    fadd_add_0:
+(1)   20324 : 060301                     add     r3, r1
+(1)   20326 : 005500                     adc     r0
+(1)   20330 : 060200                     add     r2, r0
+(1)   20332 : 032700 000400              bit     #400, r0
+(1)   20336 : 001412                     beq     fadd_pack
+(1)   20340 : 006200                     asr     r0              ; carry out: one place right
+(1)   20342 : 006001                     ror     r1
+(1)   20344 : 062705 000200              add     #200, r5
+(1)   20350 : 010504                     mov     r5, r4
+(1)   20352 : 042704 100000              bic     #100000, r4
+(1)   20356 : 020427 077600              cmp     r4, #077600
+(1)   20362 : 001414                     beq     fadd_clamp      ; exponent 377
+(1)   20364 :                    fadd_pack:
+(1)   20364 : 042700 177600              bic     #177600, r0
+(1)   20370 : 050500                     bis     r5, r0
+(1)   20372 :                    fadd_exit:
+(1)   20372 : 012605                     mov     (sp)+, r5
+(1)   20374 : 012604                     mov     (sp)+, r4
+(1)   20376 : 000207                     rts     pc
+(1)   20400 :                    fadd_b_zero:
+(1)   20400 : 042704 000377              bic     #377, r4
+(1)   20404 : 001372                     bne     fadd_exit       ; B's exponent is 0: A
+(1)   20406 :                    fadd_zero:
+(1)   20406 : 005000                     clr     r0              ; A's too: +0
+(1)   20410 : 005001                     clr     r1
+(1)   20412 : 000767                     br      fadd_exit
+(1)   20414 :                    fadd_clamp:
+(1)   20414 : 042705 077777              bic     #077777, r5
+(1)   20420 : 052705 077577              bis     #077577, r5
+(1)   20424 : 010500                     mov     r5, r0
+(1)   20426 : 012701 177777              mov     #177777, r1
+(1)   20432 : 000757                     br      fadd_exit
+(1)   20434 :
+(1)   20434 :                    ;;; A-B for |A|>=|B|, R4=exponent difference*2
+(1)   20434 :                    fadd_sub:
+(1)   20434 : 020427 000062              cmp     r4, #25.*2
+(1)   20440 : 103354                     bhis    fadd_exit       ; B is lost: A
+(1)   20442 : 010046                     mov     r0, -(sp)
+(1)   20444 : 042716 000177              bic     #177, (sp)      ; sign and exponent of the result
+(1)   20450 : 042700 177600              bic     #177600, r0
+(1)   20454 : 052700 000200              bis     #200, r0        ; R0:R1=A's mantissa
+(1)   20460 : 042702 177600              bic     #177600, r2
+(1)   20464 : 052702 000200              bis     #200, r2        ; R2:R3=B's
+(1)   20470 : 005005                     clr     r5              ; R5 high byte: B's guard
+(1)   20472 : 020427 000020              cmp     r4, #8.*2
+(1)   20476 : 103427                     blo     fadd_sub_bits
+(1)   20500 : 020427 000040              cmp     r4, #16.*2
+(1)   20504 : 103013                     bhis    fadd_sub_16
+(1)   20506 : 010305                     mov     r3, r5          ; B>>8
+(1)   20510 : 000305                     swab    r5
+(1)   20512 : 105005                     clrb    r5
+(1)   20514 : 105003                     clrb    r3
+(1)   20516 : 150203                     bisb    r2, r3
+(1)   20520 : 000303                     swab    r3
+(1)   20522 : 005002                     clr     r2
+(1)   20524 : 162704 000020              sub     #8.*2, r4
+(1)   20530 : 000174 020574              jmp     @fadd_sub_tab(r4)
+(1)   20534 :                    fadd_sub_16:
+(1)   20534 : 020427 000060              cmp     r4, #24.*2
+(1)   20540 : 001410                     beq     fadd_sub_24
+(1)   20542 : 010305                     mov     r3, r5          ; B>>16
+(1)   20544 : 105005                     clrb    r5
+(1)   20546 : 010203                     mov     r2, r3
+(1)   20550 : 005002                     clr     r2
+(1)   20552 : 162704 000040              sub     #16.*2, r4
+(1)   20556 :                    fadd_sub_bits:
+(1)   20556 : 000174 020574              jmp     @fadd_sub_tab(r4)
+(1)   20562 :                    fadd_sub_24:
+(1)   20562 : 010205                     mov     r2, r5          ; B>>24
+(1)   20564 : 000305                     swab    r5
+(1)   20566 : 005003                     clr     r3
+(1)   20570 : 005002                     clr     r2
+(1)   20572 : 000435                     br      fadd_sub_0
+(1)   20574 :                    fadd_sub_tab:
+(1)   20574 : 020666 020660              .word   fadd_sub_0, fadd_sub_1, fadd_sub_2, fadd_sub_3
+      20600 : 020652 020644
+(1)   20604 : 020636 020630              .word   fadd_sub_4, fadd_sub_5, fadd_sub_6, fadd_sub_7
+      20610 : 020622 020614
+(1)   20614 :                    fadd_sub_7:
+(1)   20614 : 006202                     asr     r2
+(1)   20616 : 006003                     ror     r3
+(1)   20620 : 006005                     ror     r5
+(1)   20622 :                    fadd_sub_6:
+(1)   20622 : 006202                     asr     r2
+(1)   20624 : 006003                     ror     r3
+(1)   20626 : 006005                     ror     r5
+(1)   20630 :                    fadd_sub_5:
+(1)   20630 : 006202                     asr     r2
+(1)   20632 : 006003                     ror     r3
+(1)   20634 : 006005                     ror     r5
+(1)   20636 :                    fadd_sub_4:
+(1)   20636 : 006202                     asr     r2
+(1)   20640 : 006003                     ror     r3
+(1)   20642 : 006005                     ror     r5
+(1)   20644 :                    fadd_sub_3:
+(1)   20644 : 006202                     asr     r2
+(1)   20646 : 006003                     ror     r3
+(1)   20650 : 006005                     ror     r5
+(1)   20652 :                    fadd_sub_2:
+(1)   20652 : 006202                     asr     r2
+(1)   20654 : 006003                     ror     r3
+(1)   20656 : 006005                     ror     r5
+(1)   20660 :                    fadd_sub_1:
+(1)   20660 : 006202                     asr     r2
+(1)   20662 : 006003                     ror     r3
+(1)   20664 : 006005                     ror     r5
+(1)   20666 :                    fadd_sub_0:
+(1)   20666 : 105005                     clrb    r5              ; the guard is a byte
+(1)   20670 : 005405                     neg     r5              ; C=borrow
+(1)   20672 : 005601                     sbc     r1
+(1)   20674 : 005600                     sbc     r0
+(1)   20676 : 160301                     sub     r3, r1
+(1)   20700 : 005600                     sbc     r0
+(1)   20702 : 160200                     sub     r2, r0          ; R0:R1:R5=A-B
+(1)   20704 : 105700                     tstb    r0
+(1)   20706 : 100445                     bmi     fadd_sub_pack   ; normalized
+(1)   20710 : 005002                     clr     r2              ; R2=left shifts*200
+(1)   20712 : 012703 000200              mov     #200, r3
+(1)   20716 :                    fadd_norm:
+(1)   20716 : 005700                     tst     r0
+(1)   20720 : 001016                     bne     fadd_norm_bit
+(1)   20722 : 010100                     mov     r1, r0          ; a byte left
+(1)   20724 : 050500                     bis     r5, r0
+(1)   20726 : 001443                     beq     fadd_sub_zero   ; A=B
+(1)   20730 : 010100                     mov     r1, r0
+(1)   20732 : 105000                     clrb    r0
+(1)   20734 : 000300                     swab    r0
+(1)   20736 : 000301                     swab    r1
+(1)   20740 : 105001                     clrb    r1
+(1)   20742 : 000305                     swab    r5
+(1)   20744 : 150501                     bisb    r5, r1
+(1)   20746 : 005005                     clr     r5
+(1)   20750 : 062702 002000              add     #8.*200, r2
+(1)   20754 : 000760                     br      fadd_norm
+(1)   20756 :                    fadd_norm_bit:
+(1)   20756 : 105700                     tstb    r0
+(1)   20760 : 100405                     bmi     fadd_norm_done
+(1)   20762 : 006305                     asl     r5
+(1)   20764 : 006101                     rol     r1
+(1)   20766 : 006100                     rol     r0
+(1)   20770 : 060302                     add     r3, r2
+(1)   20772 : 000771                     br      fadd_norm_bit
+(1)   20774 :                    fadd_norm_done:
+(1)   20774 : 012604                     mov     (sp)+, r4       ; sign and exponent
+(1)   20776 : 010403                     mov     r4, r3
+(1)   21000 : 042703 100000              bic     #100000, r3
+(1)   21004 : 020203                     cmp     r2, r3
+(1)   21006 : 103014                     bhis    fadd_sub_underflow
+(1)   21010 : 160204                     sub     r2, r4
+(1)   21012 : 042700 177600              bic     #177600, r0
+(1)   21016 : 050400                     bis     r4, r0
+(1)   21020 : 000403                     br      fadd_sub_exit
+(1)   21022 :                    fadd_sub_pack:
+(1)   21022 : 042700 177600              bic     #177600, r0
+(1)   21026 : 052600                     bis     (sp)+, r0
+(1)   21030 :                    fadd_sub_exit:
+(1)   21030 : 012605                     mov     (sp)+, r5
+(1)   21032 : 012604                     mov     (sp)+, r4
+(1)   21034 : 000207                     rts     pc
+(1)   21036 :                    fadd_sub_zero:
+(1)   21036 : 005726                     tst     (sp)+
+(1)   21040 :                    fadd_sub_underflow:
+(1)   21040 : 005000                     clr     r0
+(1)   21042 : 005001                     clr     r1
+(1)   21044 : 000771                     br      fadd_sub_exit
+(1)   21046 :
+(1)   21046 :                    ;;; FMUL's zero for a zero operand, before it to be in reach
+(1)   21046 :                    fmul_zero:
+(1)   21046 : 005726                     tst     (sp)+
+(1)   21050 : 005000                     clr     r0
+(1)   21052 : 005001                     clr     r1
+(1)   21054 : 012605                     mov     (sp)+, r5
+(1)   21056 : 012604                     mov     (sp)+, r4
+(1)   21060 : 000207                     rts     pc
+(1)   21062 :
+(1)   21062 :                    ;;; A=A*B
+(1)   21062 :                    ;;; With A's mantissa A1:A0, A1 its high 16 bits and A0 the low 8, and
+(1)   21062 :                    ;;; B's B1:B0 the same, the product is A1*B1+(A1*B0)/2^8+(A0*B1)/2^8,
+(1)   21062 :                    ;;; each quotient truncated: A1*B/2^8 from B's 24 bits plus A0*B1/2^8,
+(1)   21062 :                    ;;; or A1*A1+2*(A1*A0/2^8) for a square.
+(1)   21062 :                    ;;;
+(1)   21062 :                    ;;; Each product is shift and add, the multiplier's bits from the low
+(1)   21062 :                    ;;; end: a set bit adds the multiplicand to the high word, then the
+(1)   21062 :                    ;;; high word and the multiplier shift right together, the carry into
+(1)   21062 :                    ;;; the high word, the high word's low bit into the multiplier's top as
+(1)   21062 :                    ;;; the multiplier's next bit comes out into C. After n steps the high
+(1)   21062 :                    ;;; word is the product/2^n, truncated, the product's low bits in the
+(1)   21062 :                    ;;; multiplier's word.
+(1)   21062 :                    fmul:
+(1)   21062 : 010446                     mov     r4, -(sp)
+(1)   21064 : 010546                     mov     r5, -(sp)
+(1)   21066 : 010046                     mov     r0, -(sp)
+(1)   21070 : 074216                     xor     r2, (sp)        ; (SP) bit 15: sign of the product
+(1)   21072 : 010004                     mov     r0, r4
+(1)   21074 : 042704 100177              bic     #100177, r4     ; A's exponent*200
+(1)   21100 : 001762                     beq     fmul_zero
+(1)   21102 : 010205                     mov     r2, r5
+(1)   21104 : 042705 100177              bic     #100177, r5     ; B's
+(1)   21110 : 001756                     beq     fmul_zero
+(1)   21112 : 060405                     add     r4, r5          ; R5=sum of the exponents*200
+(1)   21114 : 010104                     mov     r1, r4
+(1)   21116 : 105004                     clrb    r4
+(1)   21120 : 150004                     bisb    r0, r4
+(1)   21122 : 000304                     swab    r4
+(1)   21124 : 052704 100000              bis     #100000, r4     ; R4=A1, A0 the low byte of R1
+(1)   21130 : 020002                     cmp     r0, r2
+(1)   21132 : 001002                     bne     fmul_ab_j
+(1)   21134 : 020103                     cmp     r1, r3
+(1)   21136 : 001402                     beq     fmul_sqr
+(1)   21140 :                    fmul_ab_j:
+(1)   21140 : 000167 000450              jmp     fmul_ab
+(1)   21144 :                    fmul_sqr:
+(1)   21144 : 010546                     mov     r5, -(sp)
+(1)   21146 : 005005                     clr     r5              ; R5=A1*A0/2^8, 8 steps
+(1)   21150 : 006001                     ror     r1
+(1)   21152 : 103001                     bcc     .+4
+(1)   21154 : 060405                     add     r4, r5
+(1)   21156 : 006005                     ror     r5
+(1)   21160 : 006001                     ror     r1
+(1)   21162 : 103001                     bcc     .+4
+(1)   21164 : 060405                     add     r4, r5
+(1)   21166 : 006005                     ror     r5
+(1)   21170 : 006001                     ror     r1
+(1)   21172 : 103001                     bcc     .+4
+(1)   21174 : 060405                     add     r4, r5
+(1)   21176 : 006005                     ror     r5
+(1)   21200 : 006001                     ror     r1
+(1)   21202 : 103001                     bcc     .+4
+(1)   21204 : 060405                     add     r4, r5
+(1)   21206 : 006005                     ror     r5
+(1)   21210 : 006001                     ror     r1
+(1)   21212 : 103001                     bcc     .+4
+(1)   21214 : 060405                     add     r4, r5
+(1)   21216 : 006005                     ror     r5
+(1)   21220 : 006001                     ror     r1
+(1)   21222 : 103001                     bcc     .+4
+(1)   21224 : 060405                     add     r4, r5
+(1)   21226 : 006005                     ror     r5
+(1)   21230 : 006001                     ror     r1
+(1)   21232 : 103001                     bcc     .+4
+(1)   21234 : 060405                     add     r4, r5
+(1)   21236 : 006005                     ror     r5
+(1)   21240 : 006001                     ror     r1
+(1)   21242 : 103001                     bcc     .+4
+(1)   21244 : 060405                     add     r4, r5
+(1)   21246 : 006005                     ror     r5
+(1)   21250 : 006001                     ror     r1
+(1)   21252 : 010403                     mov     r4, r3
+(1)   21254 : 005000                     clr     r0              ; R0:R3=A1*A1, 16 steps
+(1)   21256 : 006003                     ror     r3
+(1)   21260 : 103001                     bcc     .+4
+(1)   21262 : 060400                     add     r4, r0
+(1)   21264 : 006000                     ror     r0
+(1)   21266 : 006003                     ror     r3
+(1)   21270 : 103001                     bcc     .+4
+(1)   21272 : 060400                     add     r4, r0
+(1)   21274 : 006000                     ror     r0
+(1)   21276 : 006003                     ror     r3
+(1)   21300 : 103001                     bcc     .+4
+(1)   21302 : 060400                     add     r4, r0
+(1)   21304 : 006000                     ror     r0
+(1)   21306 : 006003                     ror     r3
+(1)   21310 : 103001                     bcc     .+4
+(1)   21312 : 060400                     add     r4, r0
+(1)   21314 : 006000                     ror     r0
+(1)   21316 : 006003                     ror     r3
+(1)   21320 : 103001                     bcc     .+4
+(1)   21322 : 060400                     add     r4, r0
+(1)   21324 : 006000                     ror     r0
+(1)   21326 : 006003                     ror     r3
+(1)   21330 : 103001                     bcc     .+4
+(1)   21332 : 060400                     add     r4, r0
+(1)   21334 : 006000                     ror     r0
+(1)   21336 : 006003                     ror     r3
+(1)   21340 : 103001                     bcc     .+4
+(1)   21342 : 060400                     add     r4, r0
+(1)   21344 : 006000                     ror     r0
+(1)   21346 : 006003                     ror     r3
+(1)   21350 : 103001                     bcc     .+4
+(1)   21352 : 060400                     add     r4, r0
+(1)   21354 : 006000                     ror     r0
+(1)   21356 : 006003                     ror     r3
+(1)   21360 : 103001                     bcc     .+4
+(1)   21362 : 060400                     add     r4, r0
+(1)   21364 : 006000                     ror     r0
+(1)   21366 : 006003                     ror     r3
+(1)   21370 : 103001                     bcc     .+4
+(1)   21372 : 060400                     add     r4, r0
+(1)   21374 : 006000                     ror     r0
+(1)   21376 : 006003                     ror     r3
+(1)   21400 : 103001                     bcc     .+4
+(1)   21402 : 060400                     add     r4, r0
+(1)   21404 : 006000                     ror     r0
+(1)   21406 : 006003                     ror     r3
+(1)   21410 : 103001                     bcc     .+4
+(1)   21412 : 060400                     add     r4, r0
+(1)   21414 : 006000                     ror     r0
+(1)   21416 : 006003                     ror     r3
+(1)   21420 : 103001                     bcc     .+4
+(1)   21422 : 060400                     add     r4, r0
+(1)   21424 : 006000                     ror     r0
+(1)   21426 : 006003                     ror     r3
+(1)   21430 : 103001                     bcc     .+4
+(1)   21432 : 060400                     add     r4, r0
+(1)   21434 : 006000                     ror     r0
+(1)   21436 : 006003                     ror     r3
+(1)   21440 : 103001                     bcc     .+4
+(1)   21442 : 060400                     add     r4, r0
+(1)   21444 : 006000                     ror     r0
+(1)   21446 : 006003                     ror     r3
+(1)   21450 : 103001                     bcc     .+4
+(1)   21452 : 060400                     add     r4, r0
+(1)   21454 : 006000                     ror     r0
+(1)   21456 : 006003                     ror     r3
+(1)   21460 : 010301                     mov     r3, r1
+(1)   21462 : 006305                     asl     r5
+(1)   21464 : 005500                     adc     r0
+(1)   21466 : 060501                     add     r5, r1
+(1)   21470 : 005500                     adc     r0              ; R0:R1=product
+(1)   21472 : 012605                     mov     (sp)+, r5
+(1)   21474 :                    fmul_normalize:
+(1)   21474 : 005700                     tst     r0
+(1)   21476 : 100404                     bmi     fmul_normal
+(1)   21500 : 006301                     asl     r1
+(1)   21502 : 006100                     rol     r0
+(1)   21504 : 162705 000200              sub     #200, r5
+(1)   21510 :                    fmul_normal:
+(1)   21510 : 020527 037400              cmp     r5, #126.*200
+(1)   21514 : 101423                     blos    fmul_underflow  ; exponent<=0
+(1)   21516 : 020527 137200              cmp     r5, #381.*200
+(1)   21522 : 103024                     bhis    fmul_overflow   ; exponent>=377
+(1)   21524 : 162705 037400              sub     #126.*200, r5   ; R5=exponent*200
+(1)   21530 : 105001                     clrb    r1
+(1)   21532 : 150001                     bisb    r0, r1
+(1)   21534 : 000301                     swab    r1
+(1)   21536 : 000300                     swab    r0
+(1)   21540 : 042700 177600              bic     #177600, r0
+(1)   21544 : 050500                     bis     r5, r0
+(1)   21546 : 005726                     tst     (sp)+
+(1)   21550 : 100002                     bpl     fmul_exit
+(1)   21552 : 052700 100000              bis     #100000, r0
+(1)   21556 :                    fmul_exit:
+(1)   21556 : 012605                     mov     (sp)+, r5
+(1)   21560 : 012604                     mov     (sp)+, r4
+(1)   21562 : 000207                     rts     pc
+(1)   21564 :                    fmul_underflow:
+(1)   21564 : 005726                     tst     (sp)+
+(1)   21566 : 005000                     clr     r0
+(1)   21570 : 005001                     clr     r1
+(1)   21572 : 000771                     br      fmul_exit
+(1)   21574 :                    fmul_overflow:
+(1)   21574 : 012600                     mov     (sp)+, r0
+(1)   21576 : 042700 077777              bic     #077777, r0
+(1)   21602 : 052700 077577              bis     #077577, r0
+(1)   21606 : 012701 177777              mov     #177777, r1
+(1)   21612 : 000761                     br      fmul_exit
+(1)   21614 :                    fmul_ab:
+(1)   21614 : 010300                     mov     r3, r0
+(1)   21616 : 105000                     clrb    r0
+(1)   21620 : 150200                     bisb    r2, r0
+(1)   21622 : 000300                     swab    r0
+(1)   21624 : 052700 100000              bis     #100000, r0     ; R0=B1
+(1)   21630 : 010546                     mov     r5, -(sp)
+(1)   21632 : 005005                     clr     r5              ; R5=A0*B1/2^8, 8 steps
+(1)   21634 : 006001                     ror     r1
+(1)   21636 : 103001                     bcc     .+4
+(1)   21640 : 060005                     add     r0, r5
+(1)   21642 : 006005                     ror     r5
+(1)   21644 : 006001                     ror     r1
+(1)   21646 : 103001                     bcc     .+4
+(1)   21650 : 060005                     add     r0, r5
+(1)   21652 : 006005                     ror     r5
+(1)   21654 : 006001                     ror     r1
+(1)   21656 : 103001                     bcc     .+4
+(1)   21660 : 060005                     add     r0, r5
+(1)   21662 : 006005                     ror     r5
+(1)   21664 : 006001                     ror     r1
+(1)   21666 : 103001                     bcc     .+4
+(1)   21670 : 060005                     add     r0, r5
+(1)   21672 : 006005                     ror     r5
+(1)   21674 : 006001                     ror     r1
+(1)   21676 : 103001                     bcc     .+4
+(1)   21700 : 060005                     add     r0, r5
+(1)   21702 : 006005                     ror     r5
+(1)   21704 : 006001                     ror     r1
+(1)   21706 : 103001                     bcc     .+4
+(1)   21710 : 060005                     add     r0, r5
+(1)   21712 : 006005                     ror     r5
+(1)   21714 : 006001                     ror     r1
+(1)   21716 : 103001                     bcc     .+4
+(1)   21720 : 060005                     add     r0, r5
+(1)   21722 : 006005                     ror     r5
+(1)   21724 : 006001                     ror     r1
+(1)   21726 : 103001                     bcc     .+4
+(1)   21730 : 060005                     add     r0, r5
+(1)   21732 : 006005                     ror     r5
+(1)   21734 : 006001                     ror     r1
+(1)   21736 : 005000                     clr     r0              ; R0=A1*B/2^24, 24 steps, B0 the low byte of R3
+(1)   21740 : 006003                     ror     r3
+(1)   21742 : 103001                     bcc     .+4
+(1)   21744 : 060400                     add     r4, r0
+(1)   21746 : 006000                     ror     r0
+(1)   21750 : 006003                     ror     r3
+(1)   21752 : 103001                     bcc     .+4
+(1)   21754 : 060400                     add     r4, r0
+(1)   21756 : 006000                     ror     r0
+(1)   21760 : 006003                     ror     r3
+(1)   21762 : 103001                     bcc     .+4
+(1)   21764 : 060400                     add     r4, r0
+(1)   21766 : 006000                     ror     r0
+(1)   21770 : 006003                     ror     r3
+(1)   21772 : 103001                     bcc     .+4
+(1)   21774 : 060400                     add     r4, r0
+(1)   21776 : 006000                     ror     r0
+(1)   22000 : 006003                     ror     r3
+(1)   22002 : 103001                     bcc     .+4
+(1)   22004 : 060400                     add     r4, r0
+(1)   22006 : 006000                     ror     r0
+(1)   22010 : 006003                     ror     r3
+(1)   22012 : 103001                     bcc     .+4
+(1)   22014 : 060400                     add     r4, r0
+(1)   22016 : 006000                     ror     r0
+(1)   22020 : 006003                     ror     r3
+(1)   22022 : 103001                     bcc     .+4
+(1)   22024 : 060400                     add     r4, r0
+(1)   22026 : 006000                     ror     r0
+(1)   22030 : 006003                     ror     r3
+(1)   22032 : 103001                     bcc     .+4
+(1)   22034 : 060400                     add     r4, r0
+(1)   22036 : 006000                     ror     r0
+(1)   22040 : 006003                     ror     r3
+(1)   22042 : 103001                     bcc     .+4
+(1)   22044 : 060400                     add     r4, r0
+(1)   22046 : 006000                     ror     r0
+(1)   22050 : 006003                     ror     r3
+(1)   22052 : 103001                     bcc     .+4
+(1)   22054 : 060400                     add     r4, r0
+(1)   22056 : 006000                     ror     r0
+(1)   22060 : 006003                     ror     r3
+(1)   22062 : 103001                     bcc     .+4
+(1)   22064 : 060400                     add     r4, r0
+(1)   22066 : 006000                     ror     r0
+(1)   22070 : 006003                     ror     r3
+(1)   22072 : 103001                     bcc     .+4
+(1)   22074 : 060400                     add     r4, r0
+(1)   22076 : 006000                     ror     r0
+(1)   22100 : 006003                     ror     r3
+(1)   22102 : 103001                     bcc     .+4
+(1)   22104 : 060400                     add     r4, r0
+(1)   22106 : 006000                     ror     r0
+(1)   22110 : 006003                     ror     r3
+(1)   22112 : 103001                     bcc     .+4
+(1)   22114 : 060400                     add     r4, r0
+(1)   22116 : 006000                     ror     r0
+(1)   22120 : 006003                     ror     r3
+(1)   22122 : 103001                     bcc     .+4
+(1)   22124 : 060400                     add     r4, r0
+(1)   22126 : 006000                     ror     r0
+(1)   22130 : 006003                     ror     r3
+(1)   22132 : 103001                     bcc     .+4
+(1)   22134 : 060400                     add     r4, r0
+(1)   22136 : 006000                     ror     r0
+(1)   22140 : 006003                     ror     r3
+(1)   22142 : 152702 000200              bisb    #200, r2        ; B's hidden bit
+(1)   22146 : 006002                     ror     r2
+(1)   22150 : 103001                     bcc     .+4
+(1)   22152 : 060400                     add     r4, r0
+(1)   22154 : 006000                     ror     r0
+(1)   22156 : 006002                     ror     r2
+(1)   22160 : 103001                     bcc     .+4
+(1)   22162 : 060400                     add     r4, r0
+(1)   22164 : 006000                     ror     r0
+(1)   22166 : 006002                     ror     r2
+(1)   22170 : 103001                     bcc     .+4
+(1)   22172 : 060400                     add     r4, r0
+(1)   22174 : 006000                     ror     r0
+(1)   22176 : 006002                     ror     r2
+(1)   22200 : 103001                     bcc     .+4
+(1)   22202 : 060400                     add     r4, r0
+(1)   22204 : 006000                     ror     r0
+(1)   22206 : 006002                     ror     r2
+(1)   22210 : 103001                     bcc     .+4
+(1)   22212 : 060400                     add     r4, r0
+(1)   22214 : 006000                     ror     r0
+(1)   22216 : 006002                     ror     r2
+(1)   22220 : 103001                     bcc     .+4
+(1)   22222 : 060400                     add     r4, r0
+(1)   22224 : 006000                     ror     r0
+(1)   22226 : 006002                     ror     r2
+(1)   22230 : 103001                     bcc     .+4
+(1)   22232 : 060400                     add     r4, r0
+(1)   22234 : 006000                     ror     r0
+(1)   22236 : 006002                     ror     r2
+(1)   22240 : 103001                     bcc     .+4
+(1)   22242 : 060400                     add     r4, r0
+(1)   22244 : 006000                     ror     r0
+(1)   22246 : 006002                     ror     r2
+(1)   22250 : 010201                     mov     r2, r1          ; R0:R1=A1*B/2^8
+(1)   22252 : 105001                     clrb    r1
+(1)   22254 : 000303                     swab    r3
+(1)   22256 : 150301                     bisb    r3, r1
+(1)   22260 : 060501                     add     r5, r1
+(1)   22262 : 005500                     adc     r0              ; R0:R1=product
+(1)   22264 : 012605                     mov     (sp)+, r5
+(1)   22266 : 000167 177202              jmp     fmul_normalize
+(1)   22272 :
+(1)   22272 :                    ;;; A=A/B; B=0 clamps, then A=0 gives 0
+(1)   22272 :                    ;;; Restoring division of the 24-bit mantissas, a quotient bit a step,
+(1)   22272 :                    ;;; the borrow shifted in and the quotient complemented at the end, a
+(1)   22272 :                    ;;; sentinel bit counting the 24 steps.
+(1)   22272 :                    fdiv:
+(1)   22272 : 010446                     mov     r4, -(sp)
+(1)   22274 : 010546                     mov     r5, -(sp)
+(1)   22276 : 010046                     mov     r0, -(sp)
+(1)   22300 : 074216                     xor     r2, (sp)        ; (SP) bit 15: sign of the quotient
+(1)   22302 : 010205                     mov     r2, r5
+(1)   22304 : 042705 100177              bic     #100177, r5     ; B's exponent*200
+(1)   22310 : 001502                     beq     fdiv_clamp      ; B=0
+(1)   22312 : 010004                     mov     r0, r4
+(1)   22314 : 042704 100177              bic     #100177, r4     ; A's
+(1)   22320 : 001472                     beq     fdiv_zero       ; A=0
+(1)   22322 : 160504                     sub     r5, r4
+(1)   22324 : 010446                     mov     r4, -(sp)       ; exponent difference*200
+(1)   22326 : 042700 177600              bic     #177600, r0
+(1)   22332 : 052700 000200              bis     #200, r0        ; R0:R1=A's mantissa
+(1)   22336 : 042702 177600              bic     #177600, r2
+(1)   22342 : 052702 000200              bis     #200, r2        ; R2:R3=B's
+(1)   22346 : 020002                     cmp     r0, r2
+(1)   22350 : 001001                     bne     fdiv_order
+(1)   22352 : 020103                     cmp     r1, r3
+(1)   22354 :                    fdiv_order:
+(1)   22354 : 103004                     bhis    fdiv_start
+(1)   22356 : 006301                     asl     r1
+(1)   22360 : 006100                     rol     r0
+(1)   22362 : 162716 000200              sub     #200, (sp)
+(1)   22366 :                    fdiv_start:
+(1)   22366 : 005004                     clr     r4
+(1)   22370 : 012705 000001              mov     #1, r5          ; R4:R5=quotient, the sentinel
+(1)   22374 :                    fdiv_loop:
+(1)   22374 : 020002                     cmp     r0, r2
+(1)   22376 : 001001                     bne     fdiv_cmp
+(1)   22400 : 020103                     cmp     r1, r3
+(1)   22402 :                    fdiv_cmp:
+(1)   22402 : 103403                     blo     fdiv_bit        ; C=1: quotient bit 0
+(1)   22404 : 160301                     sub     r3, r1
+(1)   22406 : 005600                     sbc     r0
+(1)   22410 : 160200                     sub     r2, r0          ; C=0: quotient bit 1
+(1)   22412 :                    fdiv_bit:
+(1)   22412 : 006105                     rol     r5
+(1)   22414 : 006104                     rol     r4
+(1)   22416 : 006301                     asl     r1
+(1)   22420 : 006100                     rol     r0
+(1)   22422 : 032704 000400              bit     #400, r4
+(1)   22426 : 001762                     beq     fdiv_loop
+(1)   22430 : 005105                     com     r5
+(1)   22432 : 005104                     com     r4
+(1)   22434 : 012601                     mov     (sp)+, r1
+(1)   22436 : 020127 140200              cmp     r1, #-127.*200
+(1)   22442 : 003421                     ble     fdiv_zero       ; exponent<=0
+(1)   22444 : 020127 040000              cmp     r1, #128.*200
+(1)   22450 : 002022                     bge     fdiv_clamp      ; exponent>=377
+(1)   22452 : 062701 037600              add     #127.*200, r1
+(1)   22456 : 042704 177600              bic     #177600, r4
+(1)   22462 : 050104                     bis     r1, r4
+(1)   22464 : 010400                     mov     r4, r0
+(1)   22466 : 010501                     mov     r5, r1
+(1)   22470 : 005726                     tst     (sp)+
+(1)   22472 : 100002                     bpl     fdiv_exit
+(1)   22474 : 052700 100000              bis     #100000, r0
+(1)   22500 :                    fdiv_exit:
+(1)   22500 : 012605                     mov     (sp)+, r5
+(1)   22502 : 012604                     mov     (sp)+, r4
+(1)   22504 : 000207                     rts     pc
+(1)   22506 :                    fdiv_zero:
+(1)   22506 : 005726                     tst     (sp)+
+(1)   22510 : 005000                     clr     r0
+(1)   22512 : 005001                     clr     r1
+(1)   22514 : 000771                     br      fdiv_exit
+(1)   22516 :                    fdiv_clamp:
+(1)   22516 : 012600                     mov     (sp)+, r0
+(1)   22520 : 042700 077777              bic     #077777, r0
+(1)   22524 : 052700 077577              bis     #077577, r0
+(1)   22530 : 012701 177777              mov     #177777, r1
+(1)   22534 : 000761                     br      fdiv_exit
+(1)   22536 :
+(1)   22536 :                    ;;; Compare A with B: N and Z as TST sets them for the sign of A-B, V
+(1)   22536 :                    ;;; and C clear, so that the signed branches follow; any float of
+(1)   22536 :                    ;;; exponent 0 is zero.
+(1)   22536 :                    fcmp:
+(1)   22536 : 010446                     mov     r4, -(sp)
+(1)   22540 : 010546                     mov     r5, -(sp)
+(1)   22542 : 010004                     mov     r0, r4          ; R4=A's high word, 0 for a zero
+(1)   22544 : 032704 077600              bit     #077600, r4
+(1)   22550 : 001001                     bne     fcmp_a
+(1)   22552 : 005004                     clr     r4
+(1)   22554 :                    fcmp_a:
+(1)   22554 : 010205                     mov     r2, r5          ; R5=B's
+(1)   22556 : 032705 077600              bit     #077600, r5
+(1)   22562 : 001001                     bne     fcmp_b
+(1)   22564 : 005005                     clr     r5
+(1)   22566 :                    fcmp_b:
+(1)   22566 : 005704                     tst     r4
+(1)   22570 : 100416                     bmi     fcmp_a_neg
+(1)   22572 : 005705                     tst     r5
+(1)   22574 : 100427                     bmi     fcmp_gt
+(1)   22576 : 020405                     cmp     r4, r5          ; both positive or zero
+(1)   22600 : 001003                     bne     fcmp_mag
+(1)   22602 : 005704                     tst     r4
+(1)   22604 : 001403                     beq     fcmp_eq         ; both zero
+(1)   22606 : 020103                     cmp     r1, r3
+(1)   22610 :                    fcmp_mag:
+(1)   22610 : 103414                     blo     fcmp_lt
+(1)   22612 : 101020                     bhi     fcmp_gt
+(1)   22614 :                    fcmp_eq:
+(1)   22614 : 012605                     mov     (sp)+, r5
+(1)   22616 : 012604                     mov     (sp)+, r4
+(1)   22620 : 000257                     ccc
+(1)   22622 : 000264                     sez
+(1)   22624 : 000207                     rts     pc
+(1)   22626 :                    fcmp_a_neg:
+(1)   22626 : 005705                     tst     r5
+(1)   22630 : 100004                     bpl     fcmp_lt
+(1)   22632 : 020504                     cmp     r5, r4          ; both negative, the larger magnitude less
+(1)   22634 : 001365                     bne     fcmp_mag
+(1)   22636 : 020301                     cmp     r3, r1
+(1)   22640 : 000763                     br      fcmp_mag
+(1)   22642 :                    fcmp_lt:
+(1)   22642 : 012605                     mov     (sp)+, r5
+(1)   22644 : 012604                     mov     (sp)+, r4
+(1)   22646 : 000257                     ccc
+(1)   22650 : 000270                     sen
+(1)   22652 : 000207                     rts     pc
+(1)   22654 :                    fcmp_gt:
+(1)   22654 : 012605                     mov     (sp)+, r5
+(1)   22656 : 012604                     mov     (sp)+, r4
+(1)   22660 : 000257                     ccc
+(1)   22662 : 000207                     rts     pc
+(1)   22664 :
+(1)   22664 :                    ;;; A=float(R1)
+(1)   22664 :                    flti:
+(1)   22664 : 005000                     clr     r0
+(1)   22666 : 010103                     mov     r1, r3          ; R3 bit 15: sign
+(1)   22670 : 001433                     beq     flti_exit       ; +0
+(1)   22672 : 100001                     bpl     flti_pos
+(1)   22674 : 005401                     neg     r1
+(1)   22676 :                    flti_pos:
+(1)   22676 : 012702 043400              mov     #142.*200, r2   ; R2=exponent of R1*2^-16, *200
+(1)   22702 : 032701 177400              bit     #177400, r1
+(1)   22706 : 001003                     bne     flti_bits
+(1)   22710 : 000301                     swab    r1
+(1)   22712 : 162702 002000              sub     #8.*200, r2
+(1)   22716 :                    flti_bits:
+(1)   22716 : 005701                     tst     r1
+(1)   22720 : 100404                     bmi     flti_pack
+(1)   22722 :                    flti_loop:
+(1)   22722 : 162702 000200              sub     #200, r2
+(1)   22726 : 006301                     asl     r1
+(1)   22730 : 100374                     bpl     flti_loop
+(1)   22732 :                    flti_pack:
+(1)   22732 : 010100                     mov     r1, r0
+(1)   22734 : 000300                     swab    r0
+(1)   22736 : 042700 177600              bic     #177600, r0
+(1)   22742 : 050200                     bis     r2, r0
+(1)   22744 : 000301                     swab    r1
+(1)   22746 : 105001                     clrb    r1
+(1)   22750 : 005703                     tst     r3
+(1)   22752 : 100002                     bpl     flti_exit
+(1)   22754 : 052700 100000              bis     #100000, r0
+(1)   22760 :                    flti_exit:
+(1)   22760 : 000207                     rts     pc
+(1)   22762 :
+(1)   22762 :                    ;;; A=float(R0:R1)
+(1)   22762 :                    fltl:
+(1)   22762 : 010003                     mov     r0, r3          ; R3 bit 15: sign
+(1)   22764 : 100003                     bpl     fltl_pos
+(1)   22766 : 005400                     neg     r0
+(1)   22770 : 005401                     neg     r1
+(1)   22772 : 005600                     sbc     r0
+(1)   22774 :                    fltl_pos:
+(1)   22774 : 012702 047400              mov     #158.*200, r2   ; R2=exponent of R0:R1*2^-32, *200
+(1)   23000 : 005700                     tst     r0
+(1)   23002 : 001006                     bne     fltl_byte
+(1)   23004 : 005701                     tst     r1
+(1)   23006 : 001437                     beq     fltl_exit       ; +0
+(1)   23010 : 010100                     mov     r1, r0
+(1)   23012 : 005001                     clr     r1
+(1)   23014 : 162702 004000              sub     #16.*200, r2
+(1)   23020 :                    fltl_byte:
+(1)   23020 : 032700 177400              bit     #177400, r0
+(1)   23024 : 001006                     bne     fltl_bits
+(1)   23026 : 000300                     swab    r0
+(1)   23030 : 000301                     swab    r1
+(1)   23032 : 150100                     bisb    r1, r0
+(1)   23034 : 105001                     clrb    r1
+(1)   23036 : 162702 002000              sub     #8.*200, r2
+(1)   23042 :                    fltl_bits:
+(1)   23042 : 005700                     tst     r0
+(1)   23044 : 100405                     bmi     fltl_pack
+(1)   23046 :                    fltl_loop:
+(1)   23046 : 162702 000200              sub     #200, r2
+(1)   23052 : 006301                     asl     r1
+(1)   23054 : 006100                     rol     r0
+(1)   23056 : 100373                     bpl     fltl_loop
+(1)   23060 :                    fltl_pack:
+(1)   23060 : 105001                     clrb    r1
+(1)   23062 : 150001                     bisb    r0, r1
+(1)   23064 : 000301                     swab    r1
+(1)   23066 : 000300                     swab    r0
+(1)   23070 : 042700 177600              bic     #177600, r0
+(1)   23074 : 050200                     bis     r2, r0
+(1)   23076 : 005703                     tst     r3
+(1)   23100 : 100002                     bpl     fltl_exit
+(1)   23102 : 052700 100000              bis     #100000, r0
+(1)   23106 :                    fltl_exit:
+(1)   23106 : 000207                     rts     pc
+(1)   23110 :
+(1)   23110 :                    ;;; R1=int(A), truncated toward zero, clamped
+(1)   23110 :                    fixi:
+(1)   23110 : 010003                     mov     r0, r3          ; R3 bit 15: sign
+(1)   23112 : 010002                     mov     r0, r2
+(1)   23114 : 006302                     asl     r2
+(1)   23116 : 105002                     clrb    r2
+(1)   23120 : 000302                     swab    r2              ; R2=exponent
+(1)   23122 : 162702 000216              sub     #142., r2
+(1)   23126 : 103037                     bhis    fixi_clamp      ; |A|>=2^15
+(1)   23130 : 062702 000017              add     #142.-127., r2
+(1)   23134 : 103032                     bcc     fixi_zero       ; |A|<1
+(1)   23136 : 000301                     swab    r1              ; R1=A's high 16 mantissa bits
+(1)   23140 : 042701 177400              bic     #177400, r1
+(1)   23144 : 000300                     swab    r0
+(1)   23146 : 105000                     clrb    r0
+(1)   23150 : 050001                     bis     r0, r1
+(1)   23152 : 052701 100000              bis     #100000, r1
+(1)   23156 : 162702 000017              sub     #15., r2        ; R2=-right shifts
+(1)   23162 : 020227 177770              cmp     r2, #-8.
+(1)   23166 : 003005                     bgt     fixi_bits
+(1)   23170 : 105001                     clrb    r1
+(1)   23172 : 000301                     swab    r1
+(1)   23174 : 062702 000010              add     #8., r2
+(1)   23200 : 001404                     beq     fixi_sign
+(1)   23202 :                    fixi_bits:
+(1)   23202 : 000241                     clc
+(1)   23204 : 006001                     ror     r1
+(1)   23206 : 005202                     inc     r2
+(1)   23210 : 001374                     bne     fixi_bits
+(1)   23212 :                    fixi_sign:
+(1)   23212 : 005703                     tst     r3
+(1)   23214 : 100001                     bpl     fixi_exit
+(1)   23216 : 005401                     neg     r1
+(1)   23220 :                    fixi_exit:
+(1)   23220 : 000207                     rts     pc
+(1)   23222 :                    fixi_zero:
+(1)   23222 : 005001                     clr     r1
+(1)   23224 : 000207                     rts     pc
+(1)   23226 :                    fixi_clamp:
+(1)   23226 : 012701 077777              mov     #077777, r1
+(1)   23232 : 005703                     tst     r3
+(1)   23234 : 100371                     bpl     fixi_exit
+(1)   23236 : 005201                     inc     r1
+(1)   23240 : 000207                     rts     pc
+(1)   23242 :
+(1)   23242 :                    ;;; R0:R1=int(A), truncated toward zero, clamped
+(1)   23242 :                    fixl:
+(1)   23242 : 010003                     mov     r0, r3          ; R3 bit 15: sign
+(1)   23244 : 010002                     mov     r0, r2
+(1)   23246 : 006302                     asl     r2
+(1)   23250 : 105002                     clrb    r2
+(1)   23252 : 000302                     swab    r2              ; R2=exponent
+(1)   23254 : 162702 000236              sub     #158., r2
+(1)   23260 : 103055                     bhis    fixl_clamp      ; |A|>=2^31
+(1)   23262 : 062702 000037              add     #158.-127., r2
+(1)   23266 : 103047                     bcc     fixl_zero       ; |A|<1
+(1)   23270 : 000300                     swab    r0              ; R0:R1=A's mantissa*2^8
+(1)   23272 : 105000                     clrb    r0
+(1)   23274 : 000301                     swab    r1
+(1)   23276 : 150100                     bisb    r1, r0
+(1)   23300 : 105001                     clrb    r1
+(1)   23302 : 052700 100000              bis     #100000, r0
+(1)   23306 : 162702 000037              sub     #31., r2        ; R2=-right shifts
+(1)   23312 : 020227 177760              cmp     r2, #-16.
+(1)   23316 : 003004                     bgt     fixl_byte
+(1)   23320 : 010001                     mov     r0, r1
+(1)   23322 : 005000                     clr     r0
+(1)   23324 : 062702 000020              add     #16., r2
+(1)   23330 :                    fixl_byte:
+(1)   23330 : 020227 177770              cmp     r2, #-8.
+(1)   23334 : 003007                     bgt     fixl_bits
+(1)   23336 : 105001                     clrb    r1
+(1)   23340 : 150001                     bisb    r0, r1
+(1)   23342 : 000301                     swab    r1
+(1)   23344 : 105000                     clrb    r0
+(1)   23346 : 000300                     swab    r0
+(1)   23350 : 062702 000010              add     #8., r2
+(1)   23354 :                    fixl_bits:
+(1)   23354 : 005702                     tst     r2
+(1)   23356 : 001405                     beq     fixl_sign
+(1)   23360 :                    fixl_loop:
+(1)   23360 : 000241                     clc
+(1)   23362 : 006000                     ror     r0
+(1)   23364 : 006001                     ror     r1
+(1)   23366 : 005202                     inc     r2
+(1)   23370 : 001373                     bne     fixl_loop
+(1)   23372 :                    fixl_sign:
+(1)   23372 : 005703                     tst     r3
+(1)   23374 : 100003                     bpl     fixl_exit
+(1)   23376 : 005400                     neg     r0
+(1)   23400 : 005401                     neg     r1
+(1)   23402 : 005600                     sbc     r0
+(1)   23404 :                    fixl_exit:
+(1)   23404 : 000207                     rts     pc
+(1)   23406 :                    fixl_zero:
+(1)   23406 : 005000                     clr     r0
+(1)   23410 : 005001                     clr     r1
+(1)   23412 : 000207                     rts     pc
+(1)   23414 :                    fixl_clamp:
+(1)   23414 : 012700 077777              mov     #077777, r0
+(1)   23420 : 012701 177777              mov     #177777, r1
+(1)   23424 : 005703                     tst     r3
+(1)   23426 : 100366                     bpl     fixl_exit
+(1)   23430 : 005001                     clr     r1
+(1)   23432 : 012700 100000              mov     #100000, r0
+(1)   23436 : 000207                     rts     pc
+(1)   23440 :
+      23440 :
+      23440 :                    ;;; DL11 Asynchronous Line Interface
+      23440 : =177560            DL11    =       177560
+      23440 : =60                DL11_VEC =      60
+      23440 :                            include "dl11.inc"
+(1)   23440 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)   23440 :                    ;;; DL11 Asynchronous Line Interface
+(1)   23440 :                    ;;; One register per word; the status and data are in the low byte.
+(1)   23440 : =177560            DL11_RCSR       =       DL11+0  ; Receiver status
+(1)   23440 : =177562            DL11_RBUF       =       DL11+2  ; Receiver buffer
+(1)   23440 : =177564            DL11_XCSR       =       DL11+4  ; Transmitter status
+(1)   23440 : =177566            DL11_XBUF       =       DL11+6  ; Transmitter buffer
+(1)   23440 :                    ;;; Receiver status
+(1)   23440 : =200               RCSR_DONE_bm    =       200     ; Receiver Done
+(1)   23440 : =100               RCSR_IE_bm      =       100     ; Receiver Interrupt Enable
+(1)   23440 :                    ;;; Transmitter status
+(1)   23440 : =200               XCSR_READY_bm   =       200     ; Transmitter Ready
+(1)   23440 : =100               XCSR_IE_bm      =       100     ; Transmitter Interrupt Enable
+(1)   23440 :                    ;;; Interrupt vectors
+(1)   23440 : =60                DL11_RVEC       =       DL11_VEC+0      ; Receiver
+(1)   23440 : =64                DL11_XVEC       =       DL11_VEC+4      ; Transmitter
+      23440 :
+         14 :                            org     VEC_BPT
+         14 : 000014 000340              .word   VEC_BPT, PSW_PRI7 ; for halt to system
+         20 :
+         24 :                            org     VEC_PWRFAIL
+         24 : 001000 000340              .word   initialize, PSW_PRI7
+         30 :
+     173000 :                            org     ORG_RESET
+     173000 : 000137 001000              jmp     @#initialize
+     173004 :
+       1000 :                            org     1000
+       1000 : =1000              stack   =       .
+       1000 :                    initialize:
+       1000 : 012706 001000              mov     #stack, sp
+       1004 :                            ;; Initialize DL11
+       1004 : 105037 177560              clrb    @#DL11_RCSR     ; Disable Rx interrupt
+       1010 : 105037 177564              clrb    @#DL11_XCSR     ; Disable Tx interrupt
+       1014 : 004767 000052              jsr     pc, arith_ffp
+       1020 : 000003                     bpt                     ; halt to system
+       1022 :
+       1022 :                    ;;; Put newline
+       1022 :                    newline:
+       1022 : 010046                     mov     r0, -(sp)
+       1024 : 112700 000015              movb    #15, r0
+       1030 : 004767 000020              jsr     pc, putchar
+       1034 : 112700 000012              movb    #12, r0
+       1040 : 004767 000010              jsr     pc, putchar
+       1044 : 012600                     mov     (sp)+, r0
+       1046 : 000207                     rts     pc
+       1050 :
+       1050 :                    ;;; Put space
+       1050 :                    ;;; @clobber R0
+       1050 :                    putspace:
+       1050 : 112700 000040              movb    #' , r0
+       1054 :                    ;;; Put character
+       1054 :                    ;;; @param R0 character
+       1054 :                    putchar:
+       1054 : 132737 000200              bitb    #XCSR_READY_bm, @#DL11_XCSR
+       1060 : 177564
+       1062 : 001774                     beq     putchar
+       1064 : 110037 177566              movb    r0, @#DL11_XBUF
+       1070 : 000207                     rts     pc
+       1072 :
+       1072 :                            include "arith_ffp.inc"
+(1)    1072 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    1072 :                    ;;; Call every entry of our own fast floating point, ffp.asm, on the
+(1)    1072 :                    ;;; cases of ../arith/arith_ffp.py, and print the results as the hex of
+(1)    1072 :                    ;;; their bits, which must match ../arith/arith_ffp.golden.
+(1)    1072 :
+(1)    1072 :                    ;;; Print every case; the library keeps R4 and R5
+(1)    1072 :                    ;;; @clobber R0-R5
+(1)    1072 :                    arith_ffp:
+(1)    1072 : 012705 001652              mov     #cases, r5
+(1)    1076 :                    arith_ffp_loop:
+(1)    1076 : 011504                     mov     @r5, r4
+(1)    1100 : 001406                     beq     arith_ffp_exit
+(1)    1102 : 004714                     jsr     pc, @r4
+(1)    1104 : 004767 177712              jsr     pc, newline
+(1)    1110 : 062705 000012              add     #CASE_SIZE, r5
+(1)    1114 : 000770                     br      arith_ffp_loop
+(1)    1116 :                    arith_ffp_exit:
+(1)    1116 : 000207                     rts     pc
+(1)    1120 :
+(1)    1120 :                    ;;; A case, which R5 points to: its routine below, and A and B, the high
+(1)    1120 :                    ;;; word first
+(1)    1120 : =2                 CASE_A  =       2
+(1)    1120 : =6                 CASE_B  =       6
+(1)    1120 : =12                CASE_SIZE =     12
+(1)    1120 :
+(1)    1120 :                    case_add:
+(1)    1120 : 112700 000053              movb    #'+, r0
+(1)    1124 : 004767 000304              jsr     pc, print_load
+(1)    1130 : 004767 016644              jsr     pc, ffpAdd
+(1)    1134 : 000424                     br      print_result
+(1)    1136 :                    case_sub:
+(1)    1136 : 112700 000055              movb    #'-, r0
+(1)    1142 : 004767 000266              jsr     pc, print_load
+(1)    1146 : 004767 016632              jsr     pc, ffpSub
+(1)    1152 : 000415                     br      print_result
+(1)    1154 :                    case_mul:
+(1)    1154 : 112700 000052              movb    #'*, r0
+(1)    1160 : 004767 000250              jsr     pc, print_load
+(1)    1164 : 004767 016620              jsr     pc, ffpMul
+(1)    1170 : 000406                     br      print_result
+(1)    1172 :                    case_div:
+(1)    1172 : 112700 000057              movb    #'/, r0
+(1)    1176 : 004767 000232              jsr     pc, print_load
+(1)    1202 : 004767 016606              jsr     pc, ffpDiv
+(1)    1206 :                    print_result:                   ; " = R0:R1"
+(1)    1206 : 004767 000266              jsr     pc, print_equal
+(1)    1212 : 000167 000324              jmp     put_hex32
+(1)    1216 :
+(1)    1216 :                    case_cmp:                       ; "A rel B"
+(1)    1216 : 004767 000216              jsr     pc, load_ab
+(1)    1222 : 004767 016572              jsr     pc, ffpCmp
+(1)    1226 : 001407                     beq     case_cmp_eq
+(1)    1230 : 003003                     bgt     case_cmp_gt
+(1)    1232 : 112700 000074              movb    #'<, r0
+(1)    1236 : 000405                     br      print_expr
+(1)    1240 :                    case_cmp_gt:
+(1)    1240 : 112700 000076              movb    #'>, r0
+(1)    1244 : 000402                     br      print_expr
+(1)    1246 :                    case_cmp_eq:
+(1)    1246 : 112700 000075              movb    #'=, r0
+(1)    1252 :
+(1)    1252 :                    ;;; Print "A op B"
+(1)    1252 :                    ;;; @param R0 op
+(1)    1252 :                    ;;; @clobber R0-R3
+(1)    1252 :                    print_expr:
+(1)    1252 : 010046                     mov     r0, -(sp)
+(1)    1254 : 004767 000160              jsr     pc, load_ab
+(1)    1260 : 004767 000256              jsr     pc, put_hex32
+(1)    1264 : 004767 177560              jsr     pc, putspace
+(1)    1270 : 012600                     mov     (sp)+, r0
+(1)    1272 : 004767 177556              jsr     pc, putchar
+(1)    1276 : 004767 177546              jsr     pc, putspace
+(1)    1302 : 016500 000006              mov     CASE_B(r5), r0
+(1)    1306 : 016501 000010              mov     CASE_B+2(r5), r1
+(1)    1312 : 000167 000224              jmp     put_hex32
+(1)    1316 :
+(1)    1316 :                    case_flti:                      ; "float word = result"
+(1)    1316 : 012701 001630              mov     #str_float, r1
+(1)    1322 : 004767 000200              jsr     pc, puts
+(1)    1326 : 016500 000004              mov     CASE_A+2(r5), r0
+(1)    1332 : 004767 000212              jsr     pc, put_hex16
+(1)    1336 : 016501 000004              mov     CASE_A+2(r5), r1
+(1)    1342 : 004767 016456              jsr     pc, ffpFlti
+(1)    1346 : 000717                     br      print_result
+(1)    1350 :                    case_fltl:                      ; "float long = result"
+(1)    1350 : 012701 001630              mov     #str_float, r1
+(1)    1354 : 004767 000102              jsr     pc, print_str_a
+(1)    1360 : 004767 016444              jsr     pc, ffpFltl
+(1)    1364 : 000710                     br      print_result
+(1)    1366 :                    case_fixi:                      ; "int A = word"
+(1)    1366 : 012701 001637              mov     #str_int, r1
+(1)    1372 : 004767 000064              jsr     pc, print_str_a
+(1)    1376 : 004767 016432              jsr     pc, ffpFixi
+(1)    1402 : 004767 000072              jsr     pc, print_equal
+(1)    1406 : 010100                     mov     r1, r0
+(1)    1410 : 000167 000134              jmp     put_hex16
+(1)    1414 :                    case_fixl:                      ; "long A = long"
+(1)    1414 : 012701 001644              mov     #str_long, r1
+(1)    1420 : 004767 000036              jsr     pc, print_str_a
+(1)    1424 : 004767 016410              jsr     pc, ffpFixl
+(1)    1430 : 000167 177552              jmp     print_result
+(1)    1434 :
+(1)    1434 :                    ;;; Print "A op B", and load the operands
+(1)    1434 :                    ;;; @param R0 op
+(1)    1434 :                    ;;; @return R0:R1 A
+(1)    1434 :                    ;;; @return R2:R3 B
+(1)    1434 :                    print_load:
+(1)    1434 : 004767 177612              jsr     pc, print_expr
+(1)    1440 :                    ;;; Load the operands
+(1)    1440 :                    ;;; @return R0:R1 A
+(1)    1440 :                    ;;; @return R2:R3 B
+(1)    1440 :                    load_ab:
+(1)    1440 : 016500 000002              mov     CASE_A(r5), r0
+(1)    1444 : 016501 000004              mov     CASE_A+2(r5), r1
+(1)    1450 : 016502 000006              mov     CASE_B(r5), r2
+(1)    1454 : 016503 000010              mov     CASE_B+2(r5), r3
+(1)    1460 : 000207                     rts     pc
+(1)    1462 :
+(1)    1462 :                    ;;; Print a string and A, and load the operands
+(1)    1462 :                    ;;; @param R1 string
+(1)    1462 :                    ;;; @return R0:R1 A
+(1)    1462 :                    ;;; @return R2:R3 B
+(1)    1462 :                    print_str_a:
+(1)    1462 : 004767 000040              jsr     pc, puts
+(1)    1466 : 004767 177746              jsr     pc, load_ab
+(1)    1472 : 004767 000044              jsr     pc, put_hex32
+(1)    1476 : 000760                     br      load_ab
+(1)    1500 :
+(1)    1500 :                    ;;; Print " = "
+(1)    1500 :                    print_equal:
+(1)    1500 : 010046                     mov     r0, -(sp)
+(1)    1502 : 004767 177342              jsr     pc, putspace
+(1)    1506 : 112700 000075              movb    #'=, r0
+(1)    1512 : 004767 177336              jsr     pc, putchar
+(1)    1516 : 004767 177326              jsr     pc, putspace
+(1)    1522 : 012600                     mov     (sp)+, r0
+(1)    1524 : 000207                     rts     pc
+(1)    1526 :
+(1)    1526 :                    ;;; Print a NUL-terminated string
+(1)    1526 :                    ;;; @param R1 string
+(1)    1526 :                    ;;; @clobber R0 R1
+(1)    1526 :                    puts:
+(1)    1526 : 112100                     movb    (r1)+, r0
+(1)    1530 : 001403                     beq     puts_end
+(1)    1532 : 004767 177316              jsr     pc, putchar
+(1)    1536 : 000773                     br      puts
+(1)    1540 :                    puts_end:
+(1)    1540 : 000207                     rts     pc
+(1)    1542 :
+(1)    1542 :                    ;;; Print uint32_t in hex
+(1)    1542 :                    ;;; @param R0:R1 value
+(1)    1542 :                    ;;; @clobber R0
+(1)    1542 :                    put_hex32:
+(1)    1542 : 004767 000002              jsr     pc, put_hex16
+(1)    1546 : 010100                     mov     r1, r0
+(1)    1550 :                    ;;; Print uint16_t in hex
+(1)    1550 :                    ;;; @param R0 value
+(1)    1550 :                    ;;; @clobber R0
+(1)    1550 :                    put_hex16:
+(1)    1550 : 010046                     mov     r0, -(sp)
+(1)    1552 : 000300                     swab    r0
+(1)    1554 : 004767 000002              jsr     pc, put_hex8
+(1)    1560 : 012600                     mov     (sp)+, r0
+(1)    1562 :                    put_hex8:
+(1)    1562 : 010046                     mov     r0, -(sp)
+(1)    1564 : 006200                     asr     r0
+(1)    1566 : 006200                     asr     r0
+(1)    1570 : 006200                     asr     r0
+(1)    1572 : 006200                     asr     r0
+(1)    1574 : 004767 000002              jsr     pc, put_hex4
+(1)    1600 : 012600                     mov     (sp)+, r0
+(1)    1602 :                    put_hex4:
+(1)    1602 : 042700 177760              bic     #^C17, r0
+(1)    1606 : 062700 000060              add     #'0, r0
+(1)    1612 : 020027 000071              cmp     r0, #'9
+(1)    1616 : 101402                     blos    put_hex4_out
+(1)    1620 : 062700 000007              add     #'A-'9-1, r0
+(1)    1624 :                    put_hex4_out:
+(1)    1624 : 000167 177224              jmp     putchar
+(1)    1630 :
+(1)    1630 : 066146 060557      str_float:      .byte   'f, 'l, 'o, 'a, 't, ' , 0
+       1634 : 020164    000
+(1)    1637 : 151    072156 000040   str_int:        .byte   'i, 'n, 't, ' , 0
+(1)    1644 : 067554 063556      str_long:       .byte   'l, 'o, 'n, 'g, ' , 0
+       1650 : 000040
+(1)    1652 :
+(1)    1652 :                            .even
+(1)    1652 :                    cases:
+(1)    1652 : 001120 037700              .word   case_add, 0x3FC0, 0x0000, 0x4010, 0x0000 ; 1.5 + 2.25
+       1656 : 000000 040020
+       1662 : 000000
+(1)    1664 : 001120 037700              .word   case_add, 0x3FC0, 0x0000, 0xC010, 0x0000 ; 1.5 + -2.25
+       1670 : 000000 140020
+       1674 : 000000
+(1)    1676 : 001120 137700              .word   case_add, 0xBFC0, 0x0000, 0xC010, 0x0000
+       1702 : 000000 140020
+       1706 : 000000
+(1)    1710 : 001120 040020              .word   case_add, 0x4010, 0x0000, 0xBFC0, 0x0000
+       1714 : 000000 137700
+       1720 : 000000
+(1)    1722 : 001120 037700              .word   case_add, 0x3FC0, 0x0000, 0xBFC0, 0x0000 ; equal and opposite: +0
+       1726 : 000000 137700
+       1732 : 000000
+(1)    1734 : 001120 000000              .word   case_add, 0x0000, 0x0000, 0xC010, 0x0000
+       1740 : 000000 140020
+       1744 : 000000
+(1)    1746 : 001120 140020              .word   case_add, 0xC010, 0x0000, 0x0000, 0x0000
+       1752 : 000000 000000
+       1756 : 000000
+(1)    1760 : 001120 100000              .word   case_add, 0x8000, 0x0000, 0x8000, 0x0000 ; -0 + -0: +0
+       1764 : 000000 100000
+       1770 : 000000
+(1)    1772 : 001120 037777              .word   case_add, 0x3FFF, 0xFFFF, 0x3F80, 0x0001 ; a carry out
+       1776 : 177777 037600
+       2002 : 000001
+(1)    2004 : 001120 037600              .word   case_add, 0x3F80, 0x0000, 0x3B80, 0x8081 ; aligned by 8 bits
+       2010 : 000000 035600
+       2014 : 100201
+(1)    2016 : 001120 037600              .word   case_add, 0x3F80, 0x0000, 0x3780, 0x8081 ; by 16
+       2022 : 000000 033600
+       2026 : 100201
+(1)    2030 : 001120 037600              .word   case_add, 0x3F80, 0x0000, 0x3380, 0x0000 ; by 24: too small to count
+       2034 : 000000 031600
+       2040 : 000000
+(1)    2042 : 001120 037600              .word   case_add, 0x3F80, 0x0000, 0x3C7F, 0xFFFF ; by 7
+       2046 : 000000 036177
+       2052 : 177777
+(1)    2054 : 001120 043100              .word   case_add, 0x4640, 0xE6B7, 0x42F6, 0xE979 ; 12345.678 + 123.456
+       2060 : 163267 041366
+       2064 : 164571
+(1)    2066 : 001120 043100              .word   case_add, 0x4640, 0xE6B7, 0xC2F6, 0xE979
+       2072 : 163267 141366
+       2076 : 164571
+(1)    2100 : 001120 037600              .word   case_add, 0x3F80, 0x0001, 0xBF80, 0x0000 ; all but the last bit cancel
+       2104 : 000001 137600
+       2110 : 000000
+(1)    2112 : 001120 077577              .word   case_add, 0x7F7F, 0xFFFF, 0x7F7F, 0xFFFF ; overflow
+       2116 : 177777 077577
+       2122 : 177777
+(1)    2124 : 001120 177577              .word   case_add, 0xFF7F, 0xFFFF, 0xFF00, 0x0000
+       2130 : 177777 177400
+       2134 : 000000
+(1)    2136 : 001120 000200              .word   case_add, 0x0080, 0x0001, 0x8080, 0x0000 ; underflow
+       2142 : 000001 100200
+       2146 : 000000
+(1)    2150 : 001136 037700              .word   case_sub, 0x3FC0, 0x0000, 0x4010, 0x0000
+       2154 : 000000 040020
+       2160 : 000000
+(1)    2162 : 001136 040020              .word   case_sub, 0x4010, 0x0000, 0x3FC0, 0x0000
+       2166 : 000000 037700
+       2172 : 000000
+(1)    2174 : 001136 137700              .word   case_sub, 0xBFC0, 0x0000, 0x4010, 0x0000
+       2200 : 000000 040020
+       2204 : 000000
+(1)    2206 : 001136 040111              .word   case_sub, 0x4049, 0x0FDB, 0x402D, 0xF854 ; pi - e
+       2212 : 007733 040055
+       2216 : 174124
+(1)    2220 : 001136 037600              .word   case_sub, 0x3F80, 0x0000, 0x3400, 0x0000 ; aligned by 23
+       2224 : 000000 032000
+       2230 : 000000
+(1)    2232 : 001136 037600              .word   case_sub, 0x3F80, 0x0000, 0x3BFF, 0xFF00
+       2236 : 000000 035777
+       2242 : 177400
+(1)    2244 : 001136 037600              .word   case_sub, 0x3F80, 0x8000, 0x3F80, 0x0001 ; 7 bits cancel
+       2250 : 100000 037600
+       2254 : 000001
+(1)    2256 : 001136 040111              .word   case_sub, 0x4049, 0x0FDB, 0x4049, 0x0FDB
+       2262 : 007733 040111
+       2266 : 007733
+(1)    2270 : 001136 000000              .word   case_sub, 0x0000, 0x0000, 0x3FC0, 0x0000
+       2274 : 000000 037700
+       2300 : 000000
+(1)    2302 : 001136 077577              .word   case_sub, 0x7F7F, 0xFFFF, 0xFF7F, 0xFFFF
+       2306 : 177777 177577
+       2312 : 177777
+(1)    2314 : 001154 037700              .word   case_mul, 0x3FC0, 0x0000, 0x4020, 0x0000 ; 1.5 * 2.5
+       2320 : 000000 040040
+       2324 : 000000
+(1)    2326 : 001154 037700              .word   case_mul, 0x3FC0, 0x0000, 0xC020, 0x0000
+       2332 : 000000 140040
+       2336 : 000000
+(1)    2340 : 001154 137700              .word   case_mul, 0xBFC0, 0x0000, 0xC020, 0x0000
+       2344 : 000000 140040
+       2350 : 000000
+(1)    2352 : 001154 040111              .word   case_mul, 0x4049, 0x0FDB, 0x402D, 0xF854
+       2356 : 007733 040055
+       2362 : 174124
+(1)    2364 : 001154 040111              .word   case_mul, 0x4049, 0x0FDB, 0x4049, 0x0FDB ; a square
+       2370 : 007733 040111
+       2374 : 007733
+(1)    2376 : 001154 140111              .word   case_mul, 0xC049, 0x0FDB, 0xC049, 0x0FDB
+       2402 : 007733 140111
+       2406 : 007733
+(1)    2410 : 001154 037600              .word   case_mul, 0x3F80, 0x00FF, 0x3F80, 0xFF01 ; the low bytes count
+       2414 : 000377 037600
+       2420 : 177401
+(1)    2422 : 001154 043100              .word   case_mul, 0x4640, 0xE6B7, 0xC2F6, 0xE97A
+       2426 : 163267 141366
+       2432 : 164572
+(1)    2434 : 001154 037777              .word   case_mul, 0x3FFF, 0xFE00, 0x3FFF, 0xFE00
+       2440 : 177000 037777
+       2444 : 177000
+(1)    2446 : 001154 000000              .word   case_mul, 0x0000, 0x0000, 0xC020, 0x0000
+       2452 : 000000 140040
+       2456 : 000000
+(1)    2460 : 001154 140040              .word   case_mul, 0xC020, 0x0000, 0x8000, 0x0000
+       2464 : 000000 100000
+       2470 : 000000
+(1)    2472 : 001154 077400              .word   case_mul, 0x7F00, 0x0000, 0x3FFF, 0xFFFF ; just in range
+       2476 : 000000 037777
+       2502 : 177777
+(1)    2504 : 001154 077400              .word   case_mul, 0x7F00, 0x0000, 0x4000, 0x0000 ; overflow
+       2510 : 000000 040000
+       2514 : 000000
+(1)    2516 : 001154 077400              .word   case_mul, 0x7F00, 0x0000, 0xC000, 0x0000
+       2522 : 000000 140000
+       2526 : 000000
+(1)    2530 : 001154 000200              .word   case_mul, 0x0080, 0x0000, 0x3F80, 0x0000 ; just in range
+       2534 : 000000 037600
+       2540 : 000000
+(1)    2542 : 001154 100200              .word   case_mul, 0x8080, 0x0000, 0x3F00, 0x0000 ; underflow
+       2546 : 000000 037400
+       2552 : 000000
+(1)    2554 : 001172 040360              .word   case_div, 0x40F0, 0x0000, 0x4020, 0x0000 ; 7.5 / 2.5
+       2560 : 000000 040040
+       2564 : 000000
+(1)    2566 : 001172 037600              .word   case_div, 0x3F80, 0x0000, 0x4040, 0x0000 ; 1 / 3
+       2572 : 000000 040100
+       2576 : 000000
+(1)    2600 : 001172 137600              .word   case_div, 0xBF80, 0x0000, 0x4040, 0x0000
+       2604 : 000000 040100
+       2610 : 000000
+(1)    2612 : 001172 140100              .word   case_div, 0xC040, 0x0000, 0xBF80, 0x0000
+       2616 : 000000 137600
+       2622 : 000000
+(1)    2624 : 001172 040111              .word   case_div, 0x4049, 0x0FDB, 0x402D, 0xF854
+       2630 : 007733 040055
+       2634 : 174124
+(1)    2636 : 001172 040055              .word   case_div, 0x402D, 0xF854, 0x4049, 0x0FDB
+       2642 : 174124 040111
+       2646 : 007733
+(1)    2650 : 001172 043100              .word   case_div, 0x4640, 0xE6B7, 0xC2F6, 0xE979
+       2654 : 163267 141366
+       2660 : 164571
+(1)    2662 : 001172 040111              .word   case_div, 0x4049, 0x0FDB, 0x4049, 0x0FDB
+       2666 : 007733 040111
+       2672 : 007733
+(1)    2674 : 001172 037600              .word   case_div, 0x3F80, 0x0000, 0x3FFF, 0xFFFF
+       2700 : 000000 037777
+       2704 : 177777
+(1)    2706 : 001172 000000              .word   case_div, 0x0000, 0x0000, 0xC040, 0x0000
+       2712 : 000000 140100
+       2716 : 000000
+(1)    2720 : 001172 037600              .word   case_div, 0x3F80, 0x0000, 0x0000, 0x0000 ; by zero: the largest
+       2724 : 000000 000000
+       2730 : 000000
+(1)    2732 : 001172 137600              .word   case_div, 0xBF80, 0x0000, 0x0000, 0x0000
+       2736 : 000000 000000
+       2742 : 000000
+(1)    2744 : 001172 000000              .word   case_div, 0x0000, 0x0000, 0x0000, 0x0000
+       2750 : 000000 000000
+       2754 : 000000
+(1)    2756 : 001172 077400              .word   case_div, 0x7F00, 0x0000, 0x3F00, 0x0000 ; overflow
+       2762 : 000000 037400
+       2766 : 000000
+(1)    2770 : 001172 077400              .word   case_div, 0x7F00, 0x0000, 0xBF00, 0x0000
+       2774 : 000000 137400
+       3000 : 000000
+(1)    3002 : 001172 000200              .word   case_div, 0x0080, 0x0000, 0x3F80, 0x0000 ; just in range
+       3006 : 000000 037600
+       3012 : 000000
+(1)    3014 : 001172 000200              .word   case_div, 0x0080, 0x0000, 0xC000, 0x0000 ; underflow
+       3020 : 000000 140000
+       3024 : 000000
+(1)    3026 : 001216 037700              .word   case_cmp, 0x3FC0, 0x0000, 0x4020, 0x0000
+       3032 : 000000 040040
+       3036 : 000000
+(1)    3040 : 001216 040040              .word   case_cmp, 0x4020, 0x0000, 0x3FC0, 0x0000
+       3044 : 000000 037700
+       3050 : 000000
+(1)    3052 : 001216 040040              .word   case_cmp, 0x4020, 0x0000, 0x4020, 0x0000
+       3056 : 000000 040040
+       3062 : 000000
+(1)    3064 : 001216 140040              .word   case_cmp, 0xC020, 0x0000, 0xBFC0, 0x0000
+       3070 : 000000 137700
+       3074 : 000000
+(1)    3076 : 001216 137700              .word   case_cmp, 0xBFC0, 0x0000, 0xC020, 0x0000
+       3102 : 000000 140040
+       3106 : 000000
+(1)    3110 : 001216 140040              .word   case_cmp, 0xC020, 0x0000, 0xC020, 0x0000
+       3114 : 000000 140040
+       3120 : 000000
+(1)    3122 : 001216 137700              .word   case_cmp, 0xBFC0, 0x0000, 0x3FC0, 0x0000
+       3126 : 000000 037700
+       3132 : 000000
+(1)    3134 : 001216 037700              .word   case_cmp, 0x3FC0, 0x0000, 0xBFC0, 0x0000
+       3140 : 000000 137700
+       3144 : 000000
+(1)    3146 : 001216 000000              .word   case_cmp, 0x0000, 0x0000, 0x8000, 0x0000 ; 0 = -0
+       3152 : 000000 100000
+       3156 : 000000
+(1)    3160 : 001216 000000              .word   case_cmp, 0x0000, 0x0000, 0xBFC0, 0x0000
+       3164 : 000000 137700
+       3170 : 000000
+(1)    3172 : 001216 000000              .word   case_cmp, 0x0000, 0x0000, 0x3FC0, 0x0000
+       3176 : 000000 037700
+       3202 : 000000
+(1)    3204 : 001216 037600              .word   case_cmp, 0x3F80, 0x8000, 0x3F80, 0x7FFF ; the low words decide
+       3210 : 100000 037600
+       3214 : 077777
+(1)    3216 : 001216 137600              .word   case_cmp, 0xBF80, 0x8000, 0xBF80, 0x7FFF
+       3222 : 100000 137600
+       3226 : 077777
+(1)    3230 : 001316 000000              .word   case_flti, 0x0000, 0x0000, 0, 0
+       3234 : 000000 000000
+       3240 : 000000
+(1)    3242 : 001316 000000              .word   case_flti, 0x0000, 0x0001, 0, 0
+       3246 : 000001 000000
+       3252 : 000000
+(1)    3254 : 001316 000000              .word   case_flti, 0x0000, 0xFFFF, 0, 0         ; -1
+       3260 : 177777 000000
+       3264 : 000000
+(1)    3266 : 001316 000000              .word   case_flti, 0x0000, 0x012C, 0, 0         ; 300
+       3272 : 000454 000000
+       3276 : 000000
+(1)    3300 : 001316 000000              .word   case_flti, 0x0000, 0x7FFF, 0, 0
+       3304 : 077777 000000
+       3310 : 000000
+(1)    3312 : 001316 000000              .word   case_flti, 0x0000, 0x8000, 0, 0         ; -32768
+       3316 : 100000 000000
+       3322 : 000000
+(1)    3324 : 001316 000000              .word   case_flti, 0x0000, 0x3039, 0, 0         ; 12345
+       3330 : 030071 000000
+       3334 : 000000
+(1)    3336 : 001350 000000              .word   case_fltl, 0x0000, 0x0000, 0, 0
+       3342 : 000000 000000
+       3346 : 000000
+(1)    3350 : 001350 000000              .word   case_fltl, 0x0000, 0x0001, 0, 0
+       3354 : 000001 000000
+       3360 : 000000
+(1)    3362 : 001350 177777              .word   case_fltl, 0xFFFF, 0xFFFF, 0, 0
+       3366 : 177777 000000
+       3372 : 000000
+(1)    3374 : 001350 003533              .word   case_fltl, 0x075B, 0xCD15, 0, 0         ; 123456789
+       3400 : 146425 000000
+       3404 : 000000
+(1)    3406 : 001350 174244              .word   case_fltl, 0xF8A4, 0x32EB, 0, 0         ; -123456789
+       3412 : 031353 000000
+       3416 : 000000
+(1)    3420 : 001350 077777              .word   case_fltl, 0x7FFF, 0xFFFF, 0, 0
+       3424 : 177777 000000
+       3430 : 000000
+(1)    3432 : 001350 100000              .word   case_fltl, 0x8000, 0x0000, 0, 0
+       3436 : 000000 000000
+       3442 : 000000
+(1)    3444 : 001350 000001              .word   case_fltl, 0x0001, 0x2345, 0, 0
+       3450 : 021505 000000
+       3454 : 000000
+(1)    3456 : 001350 177777              .word   case_fltl, 0xFFFF, 0x0000, 0, 0
+       3462 : 000000 000000
+       3466 : 000000
+(1)    3470 : 001366 000000              .word   case_fixi, 0x0000, 0x0000, 0, 0
+       3474 : 000000 000000
+       3500 : 000000
+(1)    3502 : 001366 037577              .word   case_fixi, 0x3F7F, 0xFFFF, 0, 0         ; just below 1
+       3506 : 177777 000000
+       3512 : 000000
+(1)    3514 : 001366 040040              .word   case_fixi, 0x4020, 0x0000, 0, 0         ; 2.5
+       3520 : 000000 000000
+       3524 : 000000
+(1)    3526 : 001366 140040              .word   case_fixi, 0xC020, 0x0000, 0, 0
+       3532 : 000000 000000
+       3536 : 000000
+(1)    3540 : 001366 043377              .word   case_fixi, 0x46FF, 0xFFFF, 0, 0         ; just below 32768
+       3544 : 177777 000000
+       3550 : 000000
+(1)    3552 : 001366 043400              .word   case_fixi, 0x4700, 0x0000, 0, 0
+       3556 : 000000 000000
+       3562 : 000000
+(1)    3564 : 001366 043100              .word   case_fixi, 0x4640, 0xE6B7, 0, 0         ; 12345.678
+       3570 : 163267 000000
+       3574 : 000000
+(1)    3576 : 001366 143400              .word   case_fixi, 0xC700, 0x0000, 0, 0         ; -32768
+       3602 : 000000 000000
+       3606 : 000000
+(1)    3610 : 001366 143600              .word   case_fixi, 0xC780, 0x0000, 0, 0
+       3614 : 000000 000000
+       3620 : 000000
+(1)    3622 : 001414 037577              .word   case_fixl, 0x3F7F, 0xFFFF, 0, 0
+       3626 : 177777 000000
+       3632 : 000000
+(1)    3634 : 001414 040040              .word   case_fixl, 0x4020, 0x0000, 0, 0
+       3640 : 000000 000000
+       3644 : 000000
+(1)    3646 : 001414 140040              .word   case_fixl, 0xC020, 0x0000, 0, 0
+       3652 : 000000 000000
+       3656 : 000000
+(1)    3660 : 001414 046353              .word   case_fixl, 0x4CEB, 0x79A3, 0, 0         ; 123456792
+       3664 : 074643 000000
+       3670 : 000000
+(1)    3672 : 001414 146353              .word   case_fixl, 0xCCEB, 0x79A3, 0, 0
+       3676 : 074643 000000
+       3702 : 000000
+(1)    3704 : 001414 043600              .word   case_fixl, 0x4780, 0x00FF, 0, 0         ; 65537.99
+       3710 : 000377 000000
+       3714 : 000000
+(1)    3716 : 001414 143100              .word   case_fixl, 0xC640, 0xE6B7, 0, 0
+       3722 : 163267 000000
+       3726 : 000000
+(1)    3730 : 001414 047377              .word   case_fixl, 0x4EFF, 0xFFFF, 0, 0
+       3734 : 177777 000000
+       3740 : 000000
+(1)    3742 : 001414 047400              .word   case_fixl, 0x4F00, 0x0000, 0, 0         ; 2^31
+       3746 : 000000 000000
+       3752 : 000000
+(1)    3754 : 001414 147400              .word   case_fixl, 0xCF00, 0x0000, 0, 0
+       3760 : 000000 000000
+       3764 : 000000
+(1)    3766 : 001414 147600              .word   case_fixl, 0xCF80, 0x0000, 0, 0
+       3772 : 000000 000000
+       3776 : 000000
+(1)    4000 : 000000                     .word   0
