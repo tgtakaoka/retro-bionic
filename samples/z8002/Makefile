@@ -8,7 +8,7 @@ ASM=asm
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
 	cpm8000.lst cpm8000bios.hex cpm8000glue.hex pcpm8000bios.hex fpefix.hex \
 	fmandel_z8070.hex z8070_fpe.ihx cpm8002.hex pcpm8002.hex \
-	fmandel_ffp.hex ffp.hex
+	fmandel_ffp.hex ffp.hex arith_ffp.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<

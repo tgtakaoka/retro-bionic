@@ -6,6 +6,7 @@ For the Z8002. The console is the i8251 at 0140H.
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `fmandel_z8070` | `fmandel` on Zilog's Z8070 emulator; not in the repository |
 | `fpefix` | A fix that the build patches into that emulator |
 | `cpm8002`, `cpm8000bios`, `cpm8000glue`, `pcpm8002`, `pcpm8000bios` | CP/M-8000 1.1's and 1.2's cold boots, BIOSes and glue |
