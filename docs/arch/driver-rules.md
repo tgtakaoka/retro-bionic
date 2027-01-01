@@ -479,8 +479,9 @@ capture.
 5. Trigger on the end of reset, on the edge that releases the parked CPU for a step, and on
    the interrupt request for `echoitr`. Don't trigger on a reset's pulse width, which
    varies.
-6. Keep 50 µs before the trigger and 50 µs after the sequence; `--probe` finds its end. Each
-   chip needs its own window.
+6. Keep 50 µs before the trigger and 50 µs after the sequence; `--probe` finds its end. After
+   a reset's register save, keep only about 6 µs, enough to see the CPU parked. Each chip
+   needs its own window.
 7. For steps, halt `mandelbrot` and send `SSSSSS` in one write; with a coprocessor, step
    some of its instructions too. For `echoitr`, send one character.
 8. Save with channel names, decoders and rows 48 high. Have a board's first reset capture
