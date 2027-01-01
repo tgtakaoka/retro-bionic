@@ -1,0 +1,996 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "ffp.asm"       ; the library, at FFP, and z8001.inc
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            cpu     z8001
+(1)       0 :                            include "z8001.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; Z8001. A sample says `cpu z8001` for segmented code, its addresses
+(2)       0 :                    ;;; seg<<16|off written <<seg>>off, or `cpu z8002` for code that runs
+(2)       0 :                    ;;; nonsegmented, its addresses offsets in the PC's segment.
+(2)       0 :
+(2)       0 :                    ;;; Reset reads the FCW at 0002H, then the PC's segment at 0004H and its
+(2)       0 :                    ;;; offset at 0006H, the reset entry of a Program Status Area at 0000H in
+(2)       0 :                    ;;; segment 0.
+(2)       0 : =0                 ORG_RESET:      equ     0000H
+(2)       0 :                    ;;; Program Status Area offsets: a reserved word, an FCW, then a PC's
+(2)       0 :                    ;;; segment and offset.
+(2)       0 : =8                 PSA_EPA:        equ     08H     ; extended instruction trap
+(2)       0 : =10                PSA_PRIV:       equ     10H     ; privileged instruction trap
+(2)       0 : =18                PSA_SC:         equ     18H     ; system call
+(2)       0 : =20                PSA_SEGT:       equ     20H     ; segment trap
+(2)       0 : =28                PSA_NMI:        equ     28H     ; non-maskable interrupt
+(2)       0 : =30                PSA_NVI:        equ     30H     ; non-vectored interrupt
+(2)       0 : =38                PSA_VI:         equ     38H     ; vectored interrupt: the FCW, then a PC
+(2)       0 :                                                    ; for each even identifier from 3CH, the
+(2)       0 :                                                    ; one for identifier n at PSA_VI+4+2*n
+(2)       0 :                    ;;; Flag and Control Word
+(2)       0 : =8000              FCW_SEG:        equ     8000H   ; segmented mode
+(2)       0 : =4000              FCW_SN:         equ     4000H   ; system mode
+(2)       0 : =2000              FCW_EPA:        equ     2000H   ; extended processor architecture
+(2)       0 : =1000              FCW_VIE:        equ     1000H   ; vectored interrupt enable
+(2)       0 : =800               FCW_NVIE:       equ     0800H   ; non-vectored interrupt enable
+(2)       0 :
+(2)       0 :                    ;;; Where the segmented samples live, each in a segment of its own.
+(2)       0 : =10000             CODE:           equ     010000H ; code, segment 1
+(2)       0 : =100               CODE_SEG:       equ     0100H   ; its segment word: the number in bits 14-8
+(2)       0 : =20000             SEGDATA:        equ     020000H ; their DATA: queues and variables, segment 2
+(2)       0 : =3001000           STACK:          equ     03001000H ; RR14: segment 3, offset 1000H
+(2)       0 :                    ;;; The normal mode stack, NSPSEG and NSPOFF: segment 4, offset 1000H.
+(2)       0 : =400               USTACK_SEG:     equ     0400H
+(2)       0 : =1000              USTACK_OFF:     equ     1000H
+(2)       0 :
+(2)       0 :                    ;;; SC #SC_EXIT hands control back to the debugger, as a breakpoint does.
+(2)       0 : =FF                SC_EXIT:        equ     0FFH
+(1)       0 :                            include "ffp_entry.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; The entry points of our own fast floating point, ffp.asm, through its
+(2)       0 :                    ;;; jump table at FFP, segmented. Each takes A in RR0, B in RR2, returns
+(2)       0 :                    ;;; in RR0 and may change R0-R7; FCMP changes only the flags.
+(2)       0 : =5000              FFP:    equ     00005000H       ; segment 0
+(2)       0 : =5000              FADD:   equ     FFP+0*6         ; RR0=RR0+RR2
+(2)       0 : =5006              FSUB:   equ     FFP+1*6         ; RR0=RR0-RR2
+(2)       0 : =500C              FMUL:   equ     FFP+2*6         ; RR0=RR0*RR2
+(2)       0 : =5012              FDIV:   equ     FFP+3*6         ; RR0=RR0/RR2
+(2)       0 : =5018              FCMP:   equ     FFP+4*6         ; flags=RR0 compared with RR2
+(2)       0 : =501E              FLTI:   equ     FFP+5*6         ; RR0=float(R1)
+(2)       0 : =5024              FLTL:   equ     FFP+6*6         ; RR0=float(RR0)
+(2)       0 : =502A              FIXI:   equ     FFP+7*6         ; R1=int(RR0)
+(2)       0 : =5030              FIXL:   equ     FFP+8*6         ; RR0=long(RR0)
+(1)       0 :
+(1)       0 :                    ;;; ../z8002/ffp.inc as segmented firmware, entered through a jump table
+(1)       0 :                    ;;; at FFP in ffp_entry.inc's order. fmandel_ffp loads it off the SD card
+(1)       0 :                    ;;; as z8001/ffp.hex.
+(1)    5000 :                            org     FFP
+(1)    5000 : 5E08 8000 503A             jp      ffp_fadd
+(1)    5006 : 5E08 8000 5036             jp      ffp_fsub
+(1)    500C : 5E08 8000 50C0             jp      ffp_fmul
+(1)    5012 : 5E08 8000 5178             jp      ffp_fdiv
+(1)    5018 : 5E08 8000 51D6             jp      ffp_fcmp
+(1)    501E : 5E08 8000 5236             jp      ffp_flti
+(1)    5024 : 5E08 8000 5238             jp      ffp_fltl
+(1)    502A : 5E08 8000 5286             jp      ffp_fixi
+(1)    5030 : 5E08 8000 52C2             jp      ffp_fixl
+(1)    5036 :
+(1)    5036 :                            include "../z8002/ffp.inc"
+(2)    5036 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    5036 :
+(2)    5036 :                    ;;; Our own fast single-precision floating point, in the spirit of
+(2)    5036 :                    ;;; Motorola's MC68343 Fast Floating Point: IEEE single layout, but
+(2)    5036 :                    ;;; truncated results, no rounding modes, no infinities, NaNs or flags.
+(2)    5036 :                    ;;;
+(2)    5036 :                    ;;; A biased exponent of 0 is zero, whatever the mantissa. Results never
+(2)    5036 :                    ;;; have the exponent 0FFH, and operands with it are out of range: a zero
+(2)    5036 :                    ;;; result is +0, an underflow +0, and an overflow the largest finite
+(2)    5036 :                    ;;; number of its sign. FMUL drops the product of the operands' low
+(2)    5036 :                    ;;; mantissa bits, as FFP does.
+(2)    5036 :                    ;;;
+(2)    5036 :                    ;;; A and the result are in RR0, B in RR2; R0-R7 are scratch, except in
+(2)    5036 :                    ;;; FCMP, which keeps every register. The code only jumps relative, so
+(2)    5036 :                    ;;; the same routines run segmented on the Z8001 (ffp_entry.inc).
+(2)    5036 :
+(2)    5036 :                    ;;; FSUB: RR0=RR0-RR2
+(2)    5036 :                    ffp_fsub:
+(2)    5036 : 0902 8000                  xor     r2, #8000H
+(2)    503A :                    ;;; FADD: RR0=RR0+RR2
+(2)    503A :                    ffp_fadd:
+(2)    503A : 9404                       ldl     rr4, rr0
+(2)    503C : 9644                       addl    rr4, rr4        ; RH4=exponent of A
+(2)    503E : 9426                       ldl     rr6, rr2
+(2)    5040 : 9666                       addl    rr6, rr6        ; RH6=exponent of B
+(2)    5042 : 9064                       cpl     rr4, rr6
+(2)    5044 : EF03                       jr      uge, fadd_ordered ; |A|>=|B|
+(2)    5046 : AD20                       ex      r0, r2
+(2)    5048 : AD31                       ex      r1, r3
+(2)    504A : AC64                       exb     rh4, rh6
+(2)    504C :                    fadd_ordered:
+(2)    504C : 8C64                       testb   rh6
+(2)    504E : E633                       jr      z, fadd_b_zero
+(2)    5050 : A04E                       ldb     rl6, rh4
+(2)    5052 : 826E                       subb    rl6, rh6        ; RL6=exponent difference
+(2)    5054 : 0A0E 1919                  cpb     rl6, #25
+(2)    5058 : EF30                       jr      uge, fadd_return ; B is below A's last bit
+(2)    505A : C600                       ldb     rh6, #0
+(2)    505C : 8D62                       neg     r6              ; R6=-difference, the shift count
+(2)    505E : A107                       ld      r7, r0          ; bit 15: the sign of the result
+(2)    5060 : A105                       ld      r5, r0
+(2)    5062 : 8925                       xor     r5, r2          ; bit 15: the signs differ
+(2)    5064 :                    ;;; The mantissas, left aligned with the hidden bit
+(2)    5064 : A080                       ldb     rh0, rl0
+(2)    5066 : A407                       setb    rh0, #7
+(2)    5068 : A018                       ldb     rl0, rh1
+(2)    506A : A091                       ldb     rh1, rl1
+(2)    506C : C900                       ldb     rl1, #0
+(2)    506E : A0A2                       ldb     rh2, rl2
+(2)    5070 : A427                       setb    rh2, #7
+(2)    5072 : A03A                       ldb     rl2, rh3
+(2)    5074 : A0B3                       ldb     rh3, rl3
+(2)    5076 : CB00                       ldb     rl3, #0
+(2)    5078 : B327 0600                  sdll    rr2, r6         ; B aligned to A
+(2)    507C : A75F                       bit     r5, #15
+(2)    507E : EE09                       jr      nz, fadd_sub
+(2)    5080 : 9620                       addl    rr0, rr2
+(2)    5082 : EF0E                       jr      nc, fadd_pack
+(2)    5084 : B30C                       rrc     r0, #1          ; the carry back in
+(2)    5086 : B31C                       rrc     r1, #1
+(2)    5088 : 0A04 FEFE                  cpb     rh4, #0FEH
+(2)    508C : EF17                       jr      uge, fadd_over
+(2)    508E : A840                       incb    rh4, #1
+(2)    5090 : E807                       jr      fadd_pack
+(2)    5092 :                    fadd_sub:
+(2)    5092 : 9220                       subl    rr0, rr2
+(2)    5094 : E614                       jr      z, fadd_zero
+(2)    5096 : E504                       jr      mi, fadd_pack
+(2)    5098 :                    fadd_norm:
+(2)    5098 : AA40                       decb    rh4, #1
+(2)    509A : E611                       jr      z, fadd_zero
+(2)    509C : 9600                       addl    rr0, rr0
+(2)    509E : EDFC                       jr      pl, fadd_norm
+(2)    50A0 :                    ;;; RR0=mantissa from bit 31, RH4=exponent, bit 15 of R7=sign
+(2)    50A0 :                    fadd_pack:
+(2)    50A0 : A019                       ldb     rl1, rh1
+(2)    50A2 : A081                       ldb     rh1, rl0
+(2)    50A4 : A046                       ldb     rh6, rh4
+(2)    50A6 : CE00                       ldb     rl6, #0
+(2)    50A8 : B370                       rl      r7, #1          ; C=sign
+(2)    50AA : B36C                       rrc     r6, #1          ; R6=sign|exponent<<7
+(2)    50AC : A008                       ldb     rl0, rh0
+(2)    50AE : A287                       resb    rl0, #7
+(2)    50B0 : 84E8                       orb     rl0, rl6
+(2)    50B2 : A060                       ldb     rh0, rh6
+(2)    50B4 : 9E08                       ret
+(2)    50B6 :                    fadd_b_zero:
+(2)    50B6 : 8C44                       testb   rh4
+(2)    50B8 : E602                       jr      z, fadd_zero    ; both are zero
+(2)    50BA :                    fadd_return:
+(2)    50BA : 9E08                       ret
+(2)    50BC :                    fadd_over:
+(2)    50BC : E853                       jr      ffp_clamp
+(2)    50BE :                    fadd_zero:
+(2)    50BE : E85A                       jr      ffp_zero
+(2)    50C0 :
+(2)    50C0 :                    ;;; FMUL: RR0=RR0*RR2
+(2)    50C0 :                    ;;; Each mantissa is H, its top 15 bits, and L, the low 9 bits shifted
+(2)    50C0 :                    ;;; up 6, so MULT's signed products are those of positive numbers.
+(2)    50C0 :                    ffp_fmul:
+(2)    50C0 : A106                       ld      r6, r0
+(2)    50C2 : 0706 7F80                  and     r6, #7F80H      ; R6=exponent of A<<7
+(2)    50C6 : E656                       jr      z, ffp_zero
+(2)    50C8 : 9020                       cpl     rr0, rr2
+(2)    50CA : E636                       jr      eq, fmul_square
+(2)    50CC : A127                       ld      r7, r2
+(2)    50CE : 0707 7F80                  and     r7, #7F80H
+(2)    50D2 : E650                       jr      z, ffp_zero
+(2)    50D4 : 8176                       add     r6, r7
+(2)    50D6 : 0306 3F80                  sub     r6, #127*128    ; (exponent-1)<<7 if H1*H2>=2^29
+(2)    50DA : A107                       ld      r7, r0
+(2)    50DC : 8927                       xor     r7, r2          ; bit 15: the sign of the result
+(2)    50DE : A084                       ldb     rh4, rl0
+(2)    50E0 : A447                       setb    rh4, #7
+(2)    50E2 : A01C                       ldb     rl4, rh1
+(2)    50E4 : A095                       ldb     rh5, rl1
+(2)    50E6 : CD00                       ldb     rl5, #0
+(2)    50E8 : B344                       rr      r4, #1
+(2)    50EA : A34F                       res     r4, #15         ; R4=H1
+(2)    50EC : B35E                       rrc     r5, #2          ; R5=L1
+(2)    50EE : A0A0                       ldb     rh0, rl2
+(2)    50F0 : A407                       setb    rh0, #7
+(2)    50F2 : A038                       ldb     rl0, rh3
+(2)    50F4 : A0B1                       ldb     rh1, rl3
+(2)    50F6 : C900                       ldb     rl1, #0
+(2)    50F8 : B304                       rr      r0, #1
+(2)    50FA : A30F                       res     r0, #15         ; R0=H2
+(2)    50FC : B31E                       rrc     r1, #2          ; R1=L2
+(2)    50FE : A113                       ld      r3, r1
+(2)    5100 : 9942                       mult    rr2, r4         ; RR2=L2*H1
+(2)    5102 : A141                       ld      r1, r4
+(2)    5104 : 9904                       mult    rr4, r0         ; RR4=L1*H2
+(2)    5106 : 9642                       addl    rr2, rr4
+(2)    5108 : A105                       ld      r5, r0
+(2)    510A : 9914                       mult    rr4, r1         ; RR4=H1*H2
+(2)    510C :                    fmul_add:
+(2)    510C : 9622                       addl    rr2, rr2        ; R2=(L2*H1+L1*H2)>>15
+(2)    510E : 8125                       add     r5, r2
+(2)    5110 : EF01                       jr      nc, fmul_sum
+(2)    5112 : A940                       inc     r4, #1
+(2)    5114 :                    fmul_sum:
+(2)    5114 : 9644                       addl    rr4, rr4
+(2)    5116 : 9644                       addl    rr4, rr4
+(2)    5118 : E503                       jr      mi, fmul_norm   ; the product from bit 31
+(2)    511A : 9644                       addl    rr4, rr4
+(2)    511C : 0306 0080                  sub     r6, #80H
+(2)    5120 :                    fmul_norm:
+(2)    5120 : 0B06 7E80                  cp      r6, #253*128
+(2)    5124 : EB1C                       jr      ugt, fmul_range
+(2)    5126 : A059                       ldb     rl1, rh5
+(2)    5128 : A0C1                       ldb     rh1, rl4
+(2)    512A : A048                       ldb     rl0, rh4
+(2)    512C : C000                       ldb     rh0, #0
+(2)    512E : 8160                       add     r0, r6          ; the hidden bit makes the exponent
+(2)    5130 : 0707 8000                  and     r7, #8000H
+(2)    5134 : 8570                       or      r0, r7
+(2)    5136 : 9E08                       ret
+(2)    5138 :                    ;;; A squared: H*H and 2*L*H
+(2)    5138 :                    fmul_square:
+(2)    5138 : 8166                       add     r6, r6
+(2)    513A : 0306 3F80                  sub     r6, #127*128    ; (exponent-1)<<7 if H*H>=2^29
+(2)    513E : BD70                       ldk     r7, #0          ; positive
+(2)    5140 : A084                       ldb     rh4, rl0
+(2)    5142 : A447                       setb    rh4, #7
+(2)    5144 : A01C                       ldb     rl4, rh1
+(2)    5146 : A095                       ldb     rh5, rl1
+(2)    5148 : CD00                       ldb     rl5, #0
+(2)    514A : B344                       rr      r4, #1
+(2)    514C : A34F                       res     r4, #15         ; R4=H
+(2)    514E : B35E                       rrc     r5, #2          ; R5=L
+(2)    5150 : A153                       ld      r3, r5
+(2)    5152 : 9942                       mult    rr2, r4         ; RR2=L*H
+(2)    5154 : A141                       ld      r1, r4
+(2)    5156 : 9940                       mult    rr0, r4         ; RR0=H*H
+(2)    5158 : 9404                       ldl     rr4, rr0
+(2)    515A : 9622                       addl    rr2, rr2
+(2)    515C : E8D7                       jr      fmul_add
+(2)    515E :                    fmul_range:
+(2)    515E : 0B06 C000                  cp      r6, #0C000H
+(2)    5162 : EF08                       jr      uge, ffp_zero   ; underflow
+(2)    5164 :                    ;;; The largest number of the sign in bit 15 of R7
+(2)    5164 :                    ffp_clamp:
+(2)    5164 : 2100 7F7F                  ld      r0, #7F7FH
+(2)    5168 : 2101 FFFF                  ld      r1, #0FFFFH
+(2)    516C : 8D74                       test    r7
+(2)    516E : 9E0D                       ret     pl
+(2)    5170 : A50F                       set     r0, #15
+(2)    5172 : 9E08                       ret
+(2)    5174 :
+(2)    5174 :                    ffp_zero:
+(2)    5174 : 9200                       subl    rr0, rr0
+(2)    5176 : 9E08                       ret
+(2)    5178 :
+(2)    5178 :                    ;;; FDIV: RR0=RR0/RR2; a zero RR2 gives the largest number of the sign
+(2)    5178 :                    ;;; The quotient of the 24-bit mantissas, the dividend shifted up 24.
+(2)    5178 :                    ffp_fdiv:
+(2)    5178 : A107                       ld      r7, r0
+(2)    517A : 8927                       xor     r7, r2          ; bit 15: the sign of the result
+(2)    517C : A125                       ld      r5, r2
+(2)    517E : 0705 7F80                  and     r5, #7F80H
+(2)    5182 : E6F0                       jr      z, ffp_clamp    ; division by zero
+(2)    5184 : A106                       ld      r6, r0
+(2)    5186 : 0706 7F80                  and     r6, #7F80H
+(2)    518A : E6F4                       jr      z, ffp_zero
+(2)    518C : 8356                       sub     r6, r5
+(2)    518E : 0106 3F00                  add     r6, #126*128    ; (exponent-1)<<7 if the quotient>=2^24
+(2)    5192 : C200                       ldb     rh2, #0
+(2)    5194 : A4A7                       setb    rl2, #7         ; RR2=B's mantissa
+(2)    5196 : A085                       ldb     rh5, rl0
+(2)    5198 : A457                       setb    rh5, #7
+(2)    519A : A01D                       ldb     rl5, rh1
+(2)    519C : A160                       ld      r0, r6
+(2)    519E : A096                       ldb     rh6, rl1
+(2)    51A0 : CE00                       ldb     rl6, #0
+(2)    51A2 : A171                       ld      r1, r7
+(2)    51A4 : BD70                       ldk     r7, #0
+(2)    51A6 : BD40                       ldk     r4, #0          ; RQ4=A's mantissa<<24
+(2)    51A8 : 9A24                       divl    rq4, rr2        ; RR6=quotient
+(2)    51AA : 0B06 0100                  cp      r6, #100H
+(2)    51AE : EF03                       jr      uge, fdiv_shift
+(2)    51B0 : 0300 0080                  sub     r0, #80H
+(2)    51B4 : E802                       jr      fdiv_norm
+(2)    51B6 :                    fdiv_shift:
+(2)    51B6 : B365 FFFF                  srll    rr6, #1
+(2)    51BA :                    fdiv_norm:
+(2)    51BA : 0B00 7E80                  cp      r0, #253*128
+(2)    51BE : EB06                       jr      ugt, fdiv_range
+(2)    51C0 : 8160                       add     r0, r6          ; the hidden bit makes the exponent
+(2)    51C2 : 0701 8000                  and     r1, #8000H
+(2)    51C6 : 8510                       or      r0, r1
+(2)    51C8 : A171                       ld      r1, r7
+(2)    51CA : 9E08                       ret
+(2)    51CC :                    fdiv_range:
+(2)    51CC : A117                       ld      r7, r1
+(2)    51CE : 0B00 BF00                  cp      r0, #0BF00H
+(2)    51D2 : E7C8                       jr      ult, ffp_clamp
+(2)    51D4 : E8CF                       jr      ffp_zero
+(2)    51D6 :
+(2)    51D6 :                    ;;; FCMP: compare RR0 with RR2, the flags as CPL of two longs leaves
+(2)    51D6 :                    ;;; them; keeps every register
+(2)    51D6 :                    ffp_fcmp:
+(2)    51D6 : 8D04                       test    r0
+(2)    51D8 : E50A                       jr      mi, fcmp_slow
+(2)    51DA : 8D24                       test    r2
+(2)    51DC : E508                       jr      mi, fcmp_slow
+(2)    51DE : 0B00 0080                  cp      r0, #80H
+(2)    51E2 : E705                       jr      ult, fcmp_slow  ; A is zero
+(2)    51E4 : 0B02 0080                  cp      r2, #80H
+(2)    51E8 : E702                       jr      ult, fcmp_slow  ; B is zero
+(2)    51EA : 9020                       cpl     rr0, rr2        ; both positive
+(2)    51EC : 9E08                       ret
+(2)    51EE :                    ;;; Both as longs that compare in order: zero, or a negative's magnitude
+(2)    51EE :                    ;;; negated.
+(2)    51EE :                    fcmp_slow:
+(2)    51EE : 91E4                       pushl   @sp, rr4
+(2)    51F0 : 91E6                       pushl   @sp, rr6
+(2)    51F2 : 9404                       ldl     rr4, rr0
+(2)    51F4 : A106                       ld      r6, r0
+(2)    51F6 : 0706 7F80                  and     r6, #7F80H
+(2)    51FA : EE02                       jr      nz, fcmp_a_nonzero
+(2)    51FC : 9244                       subl    rr4, rr4
+(2)    51FE : E808                       jr      fcmp_b
+(2)    5200 :                    fcmp_a_nonzero:
+(2)    5200 : 8D44                       test    r4
+(2)    5202 : ED06                       jr      pl, fcmp_b
+(2)    5204 : A34F                       res     r4, #15
+(2)    5206 : 8D40                       com     r4
+(2)    5208 : 8D50                       com     r5
+(2)    520A : 1604 0000 0001             addl    rr4, #1
+(2)    5210 :                    fcmp_b:
+(2)    5210 : A126                       ld      r6, r2
+(2)    5212 : 0706 7F80                  and     r6, #7F80H
+(2)    5216 : EE02                       jr      nz, fcmp_b_nonzero
+(2)    5218 : 9266                       subl    rr6, rr6
+(2)    521A : E809                       jr      fcmp_compare
+(2)    521C :                    fcmp_b_nonzero:
+(2)    521C : 9426                       ldl     rr6, rr2
+(2)    521E : 8D64                       test    r6
+(2)    5220 : ED06                       jr      pl, fcmp_compare
+(2)    5222 : A36F                       res     r6, #15
+(2)    5224 : 8D60                       com     r6
+(2)    5226 : 8D70                       com     r7
+(2)    5228 : 1606 0000 0001             addl    rr6, #1
+(2)    522E :                    fcmp_compare:
+(2)    522E : 9064                       cpl     rr4, rr6
+(2)    5230 : 95E6                       popl    rr6, @sp
+(2)    5232 : 95E4                       popl    rr4, @sp
+(2)    5234 : 9E08                       ret
+(2)    5236 :
+(2)    5236 :                    ;;; FLTI: RR0=float(R1)
+(2)    5236 :                    ffp_flti:
+(2)    5236 : B10A                       exts    rr0
+(2)    5238 :                    ;;; FLTL: RR0=float(RR0), truncated
+(2)    5238 :                    ffp_fltl:
+(2)    5238 : A107                       ld      r7, r0          ; bit 15: the sign
+(2)    523A : 9C08                       testl   rr0
+(2)    523C : 9E06                       ret     z
+(2)    523E : ED05                       jr      pl, fltl_positive
+(2)    5240 : 8D00                       com     r0
+(2)    5242 : 8D10                       com     r1
+(2)    5244 : 1600 0000 0001             addl    rr0, #1
+(2)    524A :                    fltl_positive:
+(2)    524A : C69E                       ldb     rh6, #127+31    ; the exponent if bit 31 is the top one
+(2)    524C : 8D04                       test    r0
+(2)    524E : EE04                       jr      nz, fltl_byte
+(2)    5250 : A110                       ld      r0, r1
+(2)    5252 : 8D18                       clr     r1
+(2)    5254 : 0206 1010                  subb    rh6, #16
+(2)    5258 :                    fltl_byte:
+(2)    5258 : 8C04                       testb   rh0
+(2)    525A : EE06                       jr      nz, fltl_bit
+(2)    525C : A080                       ldb     rh0, rl0
+(2)    525E : A018                       ldb     rl0, rh1
+(2)    5260 : A091                       ldb     rh1, rl1
+(2)    5262 : C900                       ldb     rl1, #0
+(2)    5264 : 0206 0808                  subb    rh6, #8
+(2)    5268 :                    fltl_bit:
+(2)    5268 : 8D04                       test    r0
+(2)    526A : E503                       jr      mi, fltl_pack
+(2)    526C : 9600                       addl    rr0, rr0
+(2)    526E : AA60                       decb    rh6, #1
+(2)    5270 : E8FB                       jr      fltl_bit
+(2)    5272 :                    fltl_pack:
+(2)    5272 : A019                       ldb     rl1, rh1        ; the mantissa truncated
+(2)    5274 : A081                       ldb     rh1, rl0
+(2)    5276 : CE00                       ldb     rl6, #0
+(2)    5278 : B370                       rl      r7, #1          ; C=sign
+(2)    527A : B36C                       rrc     r6, #1          ; R6=sign|exponent<<7
+(2)    527C : A008                       ldb     rl0, rh0
+(2)    527E : A287                       resb    rl0, #7
+(2)    5280 : 84E8                       orb     rl0, rl6
+(2)    5282 : A060                       ldb     rh0, rh6
+(2)    5284 : 9E08                       ret
+(2)    5286 :
+(2)    5286 :                    ;;; FIXI: R1=int(RR0), truncated toward zero; out of range gives 7FFFH
+(2)    5286 :                    ;;; or 8000H
+(2)    5286 :                    ffp_fixi:
+(2)    5286 : A107                       ld      r7, r0          ; bit 15: the sign
+(2)    5288 : A106                       ld      r6, r0
+(2)    528A : 8166                       add     r6, r6          ; RH6=exponent
+(2)    528C : 0A06 7F7F                  cpb     rh6, #127
+(2)    5290 : E710                       jr      ult, fixi_zero  ; below 1
+(2)    5292 : 0A06 8E8E                  cpb     rh6, #127+15
+(2)    5296 : EF0F                       jr      uge, fixi_clamp
+(2)    5298 : A019                       ldb     rl1, rh1
+(2)    529A : A081                       ldb     rh1, rl0
+(2)    529C : A417                       setb    rh1, #7         ; R1=the mantissa's top 16 bits
+(2)    529E : A06E                       ldb     rl6, rh6
+(2)    52A0 : 020E 8E8E                  subb    rl6, #127+15
+(2)    52A4 : C6FF                       ldb     rh6, #0FFH      ; R6=exponent-142, the shift count
+(2)    52A6 : B313 0600                  sdl     r1, r6
+(2)    52AA : 8D74                       test    r7
+(2)    52AC : 9E0D                       ret     pl
+(2)    52AE : 8D12                       neg     r1
+(2)    52B0 : 9E08                       ret
+(2)    52B2 :                    fixi_zero:
+(2)    52B2 : 8D18                       clr     r1
+(2)    52B4 : 9E08                       ret
+(2)    52B6 :                    fixi_clamp:
+(2)    52B6 : 2101 7FFF                  ld      r1, #7FFFH
+(2)    52BA : 8D74                       test    r7
+(2)    52BC : 9E0D                       ret     pl
+(2)    52BE : A910                       inc     r1, #1
+(2)    52C0 : 9E08                       ret
+(2)    52C2 :
+(2)    52C2 :                    ;;; FIXL: RR0=int(RR0), truncated toward zero; out of range gives
+(2)    52C2 :                    ;;; 7FFFFFFFH or 80000000H
+(2)    52C2 :                    ffp_fixl:
+(2)    52C2 : A107                       ld      r7, r0          ; bit 15: the sign
+(2)    52C4 : A106                       ld      r6, r0
+(2)    52C6 : 8166                       add     r6, r6          ; RH6=exponent
+(2)    52C8 : 0A06 7F7F                  cpb     rh6, #127
+(2)    52CC : E716                       jr      ult, fixl_zero  ; below 1
+(2)    52CE : 0A06 9E9E                  cpb     rh6, #127+31
+(2)    52D2 : EF15                       jr      uge, fixl_clamp
+(2)    52D4 : A080                       ldb     rh0, rl0
+(2)    52D6 : A407                       setb    rh0, #7
+(2)    52D8 : A018                       ldb     rl0, rh1
+(2)    52DA : A091                       ldb     rh1, rl1
+(2)    52DC : C900                       ldb     rl1, #0         ; RR0=the mantissa from bit 31
+(2)    52DE : A06E                       ldb     rl6, rh6
+(2)    52E0 : 020E 9E9E                  subb    rl6, #127+31
+(2)    52E4 : C6FF                       ldb     rh6, #0FFH      ; R6=exponent-158, the shift count
+(2)    52E6 : B307 0600                  sdll    rr0, r6
+(2)    52EA : 8D74                       test    r7
+(2)    52EC : 9E0D                       ret     pl
+(2)    52EE : 8D00                       com     r0
+(2)    52F0 : 8D10                       com     r1
+(2)    52F2 : 1600 0000 0001             addl    rr0, #1
+(2)    52F8 : 9E08                       ret
+(2)    52FA :                    fixl_zero:
+(2)    52FA : 9200                       subl    rr0, rr0
+(2)    52FC : 9E08                       ret
+(2)    52FE :                    fixl_clamp:
+(2)    52FE : 2100 7FFF                  ld      r0, #7FFFH
+(2)    5302 : 2101 FFFF                  ld      r1, #0FFFFH
+(2)    5306 : 8D74                       test    r7
+(2)    5308 : 9E0D                       ret     pl
+(2)    530A : 1600 0000 0001             addl    rr0, #1
+(2)    5310 : 9E08                       ret
+       5312 :                            include "../z8002/usart.inc"
+(1)    5312 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    5312 :                    ;;; i8251 Universal Synchronous/Asynchronous Receiver/Transmitter
+(1)    5312 : =140               USART:  equ     140H
+(1)    5312 : =140               USARTD: equ     USART+0         ; Data register
+(1)    5312 : =141               USARTS: equ     USART+1         ; Status register
+(1)    5312 : =141               USARTC: equ     USART+1         ; Control register
+(1)    5312 : =142               USARTRV:        equ     USART+2 ; Receive interrupt identifier
+(1)    5312 : =143               USARTTV:        equ     USART+3 ; Transmit interrupt identifier
+(1)    5312 :                    ;;; The identifiers the USART answers its vectored interrupts with: even,
+(1)    5312 :                    ;;; as the Z8001 requires.
+(1)    5312 : =2                 RX_ID:          equ     2
+(1)    5312 : =4                 TX_ID:          equ     4
+(1)    5312 :                            include "../z80/i8251.inc"
+(2)    5312 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    5312 :
+(2)    5312 :                    ;;; i8251 USART device emulator.
+(2)    5312 :                    ;;; Bit definition of mode register
+(2)    5312 : =6                 MODE_STOP_gp:   equ     6
+(2)    5312 : =C0                MODE_STOP_gm:   equ     11000000B
+(2)    5312 : =40                MODE_STOP1_gc:  equ     (1 << MODE_STOP_gp)
+(2)    5312 : =80                MODE_STOP15_gc: equ     (2 << MODE_STOP_gp)
+(2)    5312 : =C0                MODE_STOP2_gc:  equ     (3 << MODE_STOP_gp)
+(2)    5312 : =20                MODE_EVEN_bm:   equ     00100000B
+(2)    5312 : =10                MODE_PARITY_bm: equ     00010000B
+(2)    5312 : =2                 MODE_LEN_gp:    equ     2
+(2)    5312 : =C                 MODE_LEN_gm:    equ     00001100B
+(2)    5312 : =0                 MODE_LEN5_gc:   equ     (0 << MODE_LEN_gp)
+(2)    5312 : =4                 MODE_LEN6_gc:   equ     (1 << MODE_LEN_gp)
+(2)    5312 : =8                 MODE_LEN7_gc:   equ     (2 << MODE_LEN_gp)
+(2)    5312 : =C                 MODE_LEN8_gc:   equ     (3 << MODE_LEN_gp)
+(2)    5312 : =0                 MODE_BAUD_gp:   equ     0
+(2)    5312 : =3                 MODE_BAUD_gm:   equ     00000011B
+(2)    5312 : =1                 MODE_BAUD_X1:   equ     (1 << MODE_BAUD_gp)
+(2)    5312 : =2                 MODE_BAUD_X16:  equ (2 << MODE_BAUD_gp)
+(2)    5312 : =3                 MODE_BAUD_X64:  equ (3 << MODE_BAUD_gp)
+(2)    5312 :                    ;;; Bit Definition of command register
+(2)    5312 : =80                CMD_EH_bm:      equ     10000000B   ; Enter hunt mode
+(2)    5312 : =40                CMD_IR_bm:      equ     01000000B   ; Internal Reset
+(2)    5312 : =20                CMD_RTS_bm:     equ     00100000B   ; Request To Send
+(2)    5312 : =10                CMD_ER_bm:      equ     00010000B   ; Error Reset
+(2)    5312 : =8                 CMD_SBRK_bm:    equ     00001000B   ; Send Break
+(2)    5312 : =4                 CMD_RxEN_bm:    equ     00000100B   ; Receive Enable
+(2)    5312 : =2                 CMD_DTR_bm:     equ     00000010B   ; Data Terminal Ready
+(2)    5312 : =1                 CMD_TxEN_bm:    equ     00000001B   ; Transmit enable
+(2)    5312 :
+(2)    5312 :                    ;;; Bit definition of status register
+(2)    5312 : =80                ST_DSR_bm:      equ     10000000B   ; Data Set Ready
+(2)    5312 : =40                ST_BRK_bm:      equ     01000000B   ; BREAK detected
+(2)    5312 : =20                ST_FE_bm:       equ     00100000B   ; Framing Error
+(2)    5312 : =10                ST_OE_bm:       equ     00010000B   ; Overrun Error
+(2)    5312 : =8                 ST_PE_bm:       equ     00001000B   ; Parity Error
+(2)    5312 : =2                 ST_TxEMPTY_bp:  equ     2           ; Transmitter empty
+(2)    5312 : =1                 ST_RxRDY_bp:    equ     1           ; Receiver ready
+(2)    5312 : =0                 ST_TxRDY_bp:    equ     0           ; Transmitter ready
+(1)    5312 :                    ;;; Async 1stop 8data x16
+(1)    5312 : =4E                ASYNC_MODE:     equ     MODE_STOP1_gc|MODE_LEN8_gc|MODE_BAUD_X16
+(1)    5312 :                    ;;; RTS/DTR, error reset, Rx enable, Tx enable
+(1)    5312 : =37                RX_EN_TX_EN:    equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm|CMD_TxEN_bm
+(1)    5312 : =36                RX_EN_TX_DIS:   equ     CMD_RTS_bm|CMD_DTR_bm|CMD_ER_bm|CMD_RxEN_bm
+       5312 :
+          0 :                            org     ORG_RESET
+          0 : 0000                       word    0
+          2 : C000                       word    FCW_SEG|FCW_SN  ; segmented system mode, interrupts disabled
+          4 : 0100 0100                  word    CODE_SEG, init_usart-CODE
+          8 :
+      10100 :                            org     CODE+0100H
+      10100 :                    init_usart:
+      10100 : 140E 0300 1000             ldl     sp, #STACK
+      10106 : 8C88                       clrb    rl0
+      10108 : 3A86 0141                  outb    USARTC, rl0
+      1010C : 3A86 0141                  outb    USARTC, rl0
+      10110 : 3A86 0141                  outb    USARTC, rl0     ; safest way to sync mode
+      10114 : C840                       ldb     rl0, #CMD_IR_bm
+      10116 : 3A86 0141                  outb    USARTC, rl0     ; reset
+      1011A : 8D07                       nop
+      1011C : 8D07                       nop
+      1011E : C84E                       ldb     rl0, #ASYNC_MODE
+      10120 : 3A86 0141                  outb    USARTC, rl0
+      10124 : 8D07                       nop
+      10126 : 8D07                       nop
+      10128 : C837                       ldb     rl0, #RX_EN_TX_EN
+      1012A : 3A86 0141                  outb    USARTC, rl0
+      1012E :
+      1012E : 5F00 8100 016C             call    arith_ffp
+      10134 :                    halt_to_system:
+      10134 : 7FFF                       sc      #SC_EXIT
+      10136 :
+      10136 :                    ;;; Put character
+      10136 :                    ;;; @param RL0
+      10136 :                    putchar:
+      10136 : 93E0                       push    @sp, r0
+      10138 :                    putchar_loop:
+      10138 : 3A84 0141                  inb     rl0, USARTS
+      1013C : A680                       bitb    rl0, #ST_TxRDY_bp
+      1013E : E6FC                       jr      z, putchar_loop
+      10140 : 97E0                       pop     r0, @sp
+      10142 : 3A86 0140                  outb    USARTD, rl0
+      10146 : 9E08                       ret
+      10148 :
+      10148 :                    newline:
+      10148 : 93E0                       push    @sp, r0
+      1014A : C80D                       ldb     rl0, #0DH
+      1014C : 5F00 8100 0136             call    putchar
+      10152 : C80A                       ldb     rl0, #0AH
+      10154 : 5F00 8100 0136             call    putchar
+      1015A : 97E0                       pop     r0, @sp
+      1015C : 9E08                       ret
+      1015E :
+      1015E :                    putspace:
+      1015E : 93E0                       push    @sp, r0
+      10160 : C820                       ldb     rl0, #' '
+      10162 : 5F00 8100 0136             call    putchar
+      10168 : 97E0                       pop     r0, @sp
+      1016A : 9E08                       ret
+      1016C :
+      1016C :                            include "arith_ffp.inc"
+(1)   1016C :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)   1016C :                    ;;; Call every entry of our own fast floating point, ffp.asm, on the
+(1)   1016C :                    ;;; cases of ../arith/arith_ffp.py, and print the results as the hex of
+(1)   1016C :                    ;;; their bits, which must match ../arith/arith_ffp.golden.
+(1)   1016C :
+(1)   1016C :                    ;;; Print every case; the library keeps R8-R11
+(1)   1016C :                    ;;; @clobber R0-R11
+(1)   1016C :                    arith_ffp:
+(1)   1016C : 7608 8100 0310             lda     rr8, cases
+(1)   10172 : 210A 0100                  ld      r10, #CODE_SEG  ; the routines' segment
+(1)   10176 :                    arith_ffp_loop:
+(1)   10176 : 218B                       ld      r11, @rr8
+(1)   10178 : 8DB4                       test    r11
+(1)   1017A : 9E06                       ret     z
+(1)   1017C : 1FA0                       call    @rr10
+(1)   1017E : 5F00 8100 0148             call    newline
+(1)   10184 : A999                       inc     r9, #CASE_SIZE
+(1)   10186 : E8F7                       jr      arith_ffp_loop
+(1)   10188 :
+(1)   10188 :                    ;;; A case, which RR8 points to: the offset of its routine below,
+(1)   10188 :                    ;;; and A and B
+(1)   10188 : =2                 CASE_A:         equ     2
+(1)   10188 : =6                 CASE_B:         equ     6
+(1)   10188 : =A                 CASE_SIZE:      equ     10
+(1)   10188 :
+(1)   10188 :                    case_add:
+(1)   10188 : C82B                       ldb     rl0, #'+'
+(1)   1018A : 5F00 8100 0292             call    print_load
+(1)   10190 : 5F00 8000 5000             call    FADD
+(1)   10196 : E817                       jr      print_result
+(1)   10198 :                    case_sub:
+(1)   10198 : C82D                       ldb     rl0, #'-'
+(1)   1019A : 5F00 8100 0292             call    print_load
+(1)   101A0 : 5F00 8000 5006             call    FSUB
+(1)   101A6 : E80F                       jr      print_result
+(1)   101A8 :                    case_mul:
+(1)   101A8 : C82A                       ldb     rl0, #'*'
+(1)   101AA : 5F00 8100 0292             call    print_load
+(1)   101B0 : 5F00 8000 500C             call    FMUL
+(1)   101B6 : E807                       jr      print_result
+(1)   101B8 :                    case_div:
+(1)   101B8 : C82F                       ldb     rl0, #'/'
+(1)   101BA : 5F00 8100 0292             call    print_load
+(1)   101C0 : 5F00 8000 5012             call    FDIV
+(1)   101C6 :                    print_result:                   ; " = RR0"
+(1)   101C6 : 5F00 8100 02A2             call    print_equal
+(1)   101CC : 9402                       ldl     rr2, rr0
+(1)   101CE : 5E08 8100 02CC             jp      put_hex32
+(1)   101D4 :
+(1)   101D4 :                    case_cmp:                       ; "A rel B"
+(1)   101D4 : 5F00 8100 0298             call    load_ab
+(1)   101DA : 5F00 8000 5018             call    FCMP
+(1)   101E0 : E605                       jr      eq, case_cmp_eq
+(1)   101E2 : EA02                       jr      gt, case_cmp_gt
+(1)   101E4 : C83C                       ldb     rl0, #'<'
+(1)   101E6 : E803                       jr      print_expr
+(1)   101E8 :                    case_cmp_gt:
+(1)   101E8 : C83E                       ldb     rl0, #'>'
+(1)   101EA : E801                       jr      print_expr
+(1)   101EC :                    case_cmp_eq:
+(1)   101EC : C83D                       ldb     rl0, #'='
+(1)   101EE :
+(1)   101EE :                    ;;; Print "A op B"
+(1)   101EE :                    ;;; @param RL0 op
+(1)   101EE :                    ;;; @clobber R0-R4
+(1)   101EE :                    print_expr:
+(1)   101EE : 93E0                       push    @sp, r0
+(1)   101F0 : 3582 0002                  ldl     rr2, rr8(#CASE_A)
+(1)   101F4 : 5F00 8100 02CC             call    put_hex32
+(1)   101FA : 5F00 8100 015E             call    putspace
+(1)   10200 : 97E0                       pop     r0, @sp
+(1)   10202 : 5F00 8100 0136             call    putchar
+(1)   10208 : 5F00 8100 015E             call    putspace
+(1)   1020E : 3582 0006                  ldl     rr2, rr8(#CASE_B)
+(1)   10212 : 5E08 8100 02CC             jp      put_hex32
+(1)   10218 :
+(1)   10218 :                    case_flti:                      ; "float word = result"
+(1)   10218 : 7602 8100 02FE             lda     rr2, str_float
+(1)   1021E : 5F00 8100 02BC             call    puts
+(1)   10224 : 5F00 8100 0298             call    load_ab
+(1)   1022A : 5F00 8100 02D6             call    put_hex16
+(1)   10230 : 5F00 8100 0298             call    load_ab
+(1)   10236 : 5F00 8000 501E             call    FLTI
+(1)   1023C : E8C4                       jr      print_result
+(1)   1023E :                    case_fltl:                      ; "float long = result"
+(1)   1023E : 7602 8100 02FE             lda     rr2, str_float
+(1)   10244 : 5F00 8100 0280             call    print_str_a
+(1)   1024A : 5F00 8000 5024             call    FLTL
+(1)   10250 : E8BA                       jr      print_result
+(1)   10252 :                    case_fixi:                      ; "int A = word"
+(1)   10252 : 7602 8100 0305             lda     rr2, str_int
+(1)   10258 : 5F00 8100 0280             call    print_str_a
+(1)   1025E : 5F00 8000 502A             call    FIXI
+(1)   10264 : 5F00 8100 02A2             call    print_equal
+(1)   1026A : E835                       jr      put_hex16
+(1)   1026C :                    case_fixl:                      ; "long A = long"
+(1)   1026C : 7602 8100 030A             lda     rr2, str_long
+(1)   10272 : 5F00 8100 0280             call    print_str_a
+(1)   10278 : 5F00 8000 5030             call    FIXL
+(1)   1027E : E8A3                       jr      print_result
+(1)   10280 :
+(1)   10280 :                    ;;; Print a string and A, and load the operands
+(1)   10280 :                    ;;; @param RR2 string
+(1)   10280 :                    ;;; @return RR0 A
+(1)   10280 :                    ;;; @return RR2 B
+(1)   10280 :                    ;;; @clobber R4
+(1)   10280 :                    print_str_a:
+(1)   10280 : 5F00 8100 02BC             call    puts
+(1)   10286 : 3582 0002                  ldl     rr2, rr8(#CASE_A)
+(1)   1028A : 5F00 8100 02CC             call    put_hex32
+(1)   10290 : E803                       jr      load_ab
+(1)   10292 :
+(1)   10292 :                    ;;; Print "A op B", and load the operands
+(1)   10292 :                    ;;; @param RL0 op
+(1)   10292 :                    ;;; @return RR0 A
+(1)   10292 :                    ;;; @return RR2 B
+(1)   10292 :                    ;;; @clobber R4
+(1)   10292 :                    print_load:
+(1)   10292 : 5F00 8100 01EE             call    print_expr
+(1)   10298 :                    ;;; Load the operands
+(1)   10298 :                    ;;; @return RR0 A
+(1)   10298 :                    ;;; @return RR2 B
+(1)   10298 :                    load_ab:
+(1)   10298 : 3580 0002                  ldl     rr0, rr8(#CASE_A)
+(1)   1029C : 3582 0006                  ldl     rr2, rr8(#CASE_B)
+(1)   102A0 : 9E08                       ret
+(1)   102A2 :
+(1)   102A2 :                    ;;; Print " = "
+(1)   102A2 :                    print_equal:
+(1)   102A2 : 93E0                       push    @sp, r0
+(1)   102A4 : 5F00 8100 015E             call    putspace
+(1)   102AA : C83D                       ldb     rl0, #'='
+(1)   102AC : 5F00 8100 0136             call    putchar
+(1)   102B2 : 5F00 8100 015E             call    putspace
+(1)   102B8 : 97E0                       pop     r0, @sp
+(1)   102BA : 9E08                       ret
+(1)   102BC :
+(1)   102BC :                    ;;; Print a NUL-terminated string
+(1)   102BC :                    ;;; @param RR2 string
+(1)   102BC :                    ;;; @clobber R0 R3
+(1)   102BC :                    puts:
+(1)   102BC : 2028                       ldb     rl0, @rr2
+(1)   102BE : 8C84                       testb   rl0
+(1)   102C0 : 9E06                       ret     z
+(1)   102C2 : 5F00 8100 0136             call    putchar
+(1)   102C8 : A930                       inc     r3, #1
+(1)   102CA : E8F8                       jr      puts
+(1)   102CC :
+(1)   102CC :                    ;;; Print uint32_t in hex
+(1)   102CC :                    ;;; @param RR2 value
+(1)   102CC :                    ;;; @clobber R0 R1 R4
+(1)   102CC :                    put_hex32:
+(1)   102CC : A121                       ld      r1, r2
+(1)   102CE : 5F00 8100 02D6             call    put_hex16
+(1)   102D4 : A131                       ld      r1, r3
+(1)   102D6 :                    ;;; Print uint16_t in hex
+(1)   102D6 :                    ;;; @param R1 value
+(1)   102D6 :                    ;;; @clobber R0 R4
+(1)   102D6 :                    put_hex16:
+(1)   102D6 : 2104 0004                  ld      r4, #4          ; digits
+(1)   102DA :                    put_hex_loop:
+(1)   102DA : B312                       rl      r1, #2
+(1)   102DC : B312                       rl      r1, #2          ; the top digit to bits 0-3
+(1)   102DE : A098                       ldb     rl0, rl1
+(1)   102E0 : 0608 0F0F                  andb    rl0, #0FH
+(1)   102E4 : 0008 3030                  addb    rl0, #'0'
+(1)   102E8 : 0A08 3939                  cpb     rl0, #'9'
+(1)   102EC : E302                       jr      ule, put_hex_out
+(1)   102EE : 0008 0707                  addb    rl0, #'A'-'9'-1
+(1)   102F2 :                    put_hex_out:
+(1)   102F2 : 5F00 8100 0136             call    putchar
+(1)   102F8 : AB40                       dec     r4, #1
+(1)   102FA : EEEF                       jr      nz, put_hex_loop
+(1)   102FC : 9E08                       ret
+(1)   102FE :
+(1)   102FE : 666C 6F61 7420     str_float:      byte    'float ', 0
+      10304 : 00
+(1)   10305 :   69 6E74 2000     str_int:        byte    'int ', 0
+(1)   1030A : 6C6F 6E67 2000     str_long:       byte    'long ', 0
+(1)   10310 :
+(1)   10310 :                            align   2
+(1)   10310 :                    cases:
+(1)   10310 : 0188 3FC0 0000             word    case_add-CODE, 3FC0H, 0000H, 4010H, 0000H       ; 1.5 + 2.25
+      10316 : 4010 0000
+(1)   1031A : 0188 3FC0 0000             word    case_add-CODE, 3FC0H, 0000H, 0C010H, 0000H      ; 1.5 + -2.25
+      10320 : C010 0000
+(1)   10324 : 0188 BFC0 0000             word    case_add-CODE, 0BFC0H, 0000H, 0C010H, 0000H
+      1032A : C010 0000
+(1)   1032E : 0188 4010 0000             word    case_add-CODE, 4010H, 0000H, 0BFC0H, 0000H
+      10334 : BFC0 0000
+(1)   10338 : 0188 3FC0 0000             word    case_add-CODE, 3FC0H, 0000H, 0BFC0H, 0000H      ; equal and opposite: +0
+      1033E : BFC0 0000
+(1)   10342 : 0188 0000 0000             word    case_add-CODE, 0000H, 0000H, 0C010H, 0000H
+      10348 : C010 0000
+(1)   1034C : 0188 C010 0000             word    case_add-CODE, 0C010H, 0000H, 0000H, 0000H
+      10352 : 0000 0000
+(1)   10356 : 0188 8000 0000             word    case_add-CODE, 8000H, 0000H, 8000H, 0000H       ; -0 + -0: +0
+      1035C : 8000 0000
+(1)   10360 : 0188 3FFF FFFF             word    case_add-CODE, 3FFFH, 0FFFFH, 3F80H, 0001H      ; a carry out
+      10366 : 3F80 0001
+(1)   1036A : 0188 3F80 0000             word    case_add-CODE, 3F80H, 0000H, 3B80H, 8081H       ; aligned by 8 bits
+      10370 : 3B80 8081
+(1)   10374 : 0188 3F80 0000             word    case_add-CODE, 3F80H, 0000H, 3780H, 8081H       ; by 16
+      1037A : 3780 8081
+(1)   1037E : 0188 3F80 0000             word    case_add-CODE, 3F80H, 0000H, 3380H, 0000H       ; by 24: too small to count
+      10384 : 3380 0000
+(1)   10388 : 0188 3F80 0000             word    case_add-CODE, 3F80H, 0000H, 3C7FH, 0FFFFH      ; by 7
+      1038E : 3C7F FFFF
+(1)   10392 : 0188 4640 E6B7             word    case_add-CODE, 4640H, 0E6B7H, 42F6H, 0E979H     ; 12345.678 + 123.456
+      10398 : 42F6 E979
+(1)   1039C : 0188 4640 E6B7             word    case_add-CODE, 4640H, 0E6B7H, 0C2F6H, 0E979H
+      103A2 : C2F6 E979
+(1)   103A6 : 0188 3F80 0001             word    case_add-CODE, 3F80H, 0001H, 0BF80H, 0000H      ; all but the last bit cancel
+      103AC : BF80 0000
+(1)   103B0 : 0188 7F7F FFFF             word    case_add-CODE, 7F7FH, 0FFFFH, 7F7FH, 0FFFFH     ; overflow
+      103B6 : 7F7F FFFF
+(1)   103BA : 0188 FF7F FFFF             word    case_add-CODE, 0FF7FH, 0FFFFH, 0FF00H, 0000H
+      103C0 : FF00 0000
+(1)   103C4 : 0188 0080 0001             word    case_add-CODE, 0080H, 0001H, 8080H, 0000H       ; underflow
+      103CA : 8080 0000
+(1)   103CE : 0198 3FC0 0000             word    case_sub-CODE, 3FC0H, 0000H, 4010H, 0000H
+      103D4 : 4010 0000
+(1)   103D8 : 0198 4010 0000             word    case_sub-CODE, 4010H, 0000H, 3FC0H, 0000H
+      103DE : 3FC0 0000
+(1)   103E2 : 0198 BFC0 0000             word    case_sub-CODE, 0BFC0H, 0000H, 4010H, 0000H
+      103E8 : 4010 0000
+(1)   103EC : 0198 4049 0FDB             word    case_sub-CODE, 4049H, 0FDBH, 402DH, 0F854H      ; pi - e
+      103F2 : 402D F854
+(1)   103F6 : 0198 3F80 0000             word    case_sub-CODE, 3F80H, 0000H, 3400H, 0000H       ; aligned by 23
+      103FC : 3400 0000
+(1)   10400 : 0198 3F80 0000             word    case_sub-CODE, 3F80H, 0000H, 3BFFH, 0FF00H
+      10406 : 3BFF FF00
+(1)   1040A : 0198 3F80 8000             word    case_sub-CODE, 3F80H, 8000H, 3F80H, 0001H       ; 7 bits cancel
+      10410 : 3F80 0001
+(1)   10414 : 0198 4049 0FDB             word    case_sub-CODE, 4049H, 0FDBH, 4049H, 0FDBH
+      1041A : 4049 0FDB
+(1)   1041E : 0198 0000 0000             word    case_sub-CODE, 0000H, 0000H, 3FC0H, 0000H
+      10424 : 3FC0 0000
+(1)   10428 : 0198 7F7F FFFF             word    case_sub-CODE, 7F7FH, 0FFFFH, 0FF7FH, 0FFFFH
+      1042E : FF7F FFFF
+(1)   10432 : 01A8 3FC0 0000             word    case_mul-CODE, 3FC0H, 0000H, 4020H, 0000H       ; 1.5 * 2.5
+      10438 : 4020 0000
+(1)   1043C : 01A8 3FC0 0000             word    case_mul-CODE, 3FC0H, 0000H, 0C020H, 0000H
+      10442 : C020 0000
+(1)   10446 : 01A8 BFC0 0000             word    case_mul-CODE, 0BFC0H, 0000H, 0C020H, 0000H
+      1044C : C020 0000
+(1)   10450 : 01A8 4049 0FDB             word    case_mul-CODE, 4049H, 0FDBH, 402DH, 0F854H
+      10456 : 402D F854
+(1)   1045A : 01A8 4049 0FDB             word    case_mul-CODE, 4049H, 0FDBH, 4049H, 0FDBH       ; a square
+      10460 : 4049 0FDB
+(1)   10464 : 01A8 C049 0FDB             word    case_mul-CODE, 0C049H, 0FDBH, 0C049H, 0FDBH
+      1046A : C049 0FDB
+(1)   1046E : 01A8 3F80 00FF             word    case_mul-CODE, 3F80H, 00FFH, 3F80H, 0FF01H      ; the low bytes count
+      10474 : 3F80 FF01
+(1)   10478 : 01A8 4640 E6B7             word    case_mul-CODE, 4640H, 0E6B7H, 0C2F6H, 0E97AH
+      1047E : C2F6 E97A
+(1)   10482 : 01A8 3FFF FE00             word    case_mul-CODE, 3FFFH, 0FE00H, 3FFFH, 0FE00H
+      10488 : 3FFF FE00
+(1)   1048C : 01A8 0000 0000             word    case_mul-CODE, 0000H, 0000H, 0C020H, 0000H
+      10492 : C020 0000
+(1)   10496 : 01A8 C020 0000             word    case_mul-CODE, 0C020H, 0000H, 8000H, 0000H
+      1049C : 8000 0000
+(1)   104A0 : 01A8 7F00 0000             word    case_mul-CODE, 7F00H, 0000H, 3FFFH, 0FFFFH      ; just in range
+      104A6 : 3FFF FFFF
+(1)   104AA : 01A8 7F00 0000             word    case_mul-CODE, 7F00H, 0000H, 4000H, 0000H       ; overflow
+      104B0 : 4000 0000
+(1)   104B4 : 01A8 7F00 0000             word    case_mul-CODE, 7F00H, 0000H, 0C000H, 0000H
+      104BA : C000 0000
+(1)   104BE : 01A8 0080 0000             word    case_mul-CODE, 0080H, 0000H, 3F80H, 0000H       ; just in range
+      104C4 : 3F80 0000
+(1)   104C8 : 01A8 8080 0000             word    case_mul-CODE, 8080H, 0000H, 3F00H, 0000H       ; underflow
+      104CE : 3F00 0000
+(1)   104D2 : 01B8 40F0 0000             word    case_div-CODE, 40F0H, 0000H, 4020H, 0000H       ; 7.5 / 2.5
+      104D8 : 4020 0000
+(1)   104DC : 01B8 3F80 0000             word    case_div-CODE, 3F80H, 0000H, 4040H, 0000H       ; 1 / 3
+      104E2 : 4040 0000
+(1)   104E6 : 01B8 BF80 0000             word    case_div-CODE, 0BF80H, 0000H, 4040H, 0000H
+      104EC : 4040 0000
+(1)   104F0 : 01B8 C040 0000             word    case_div-CODE, 0C040H, 0000H, 0BF80H, 0000H
+      104F6 : BF80 0000
+(1)   104FA : 01B8 4049 0FDB             word    case_div-CODE, 4049H, 0FDBH, 402DH, 0F854H
+      10500 : 402D F854
+(1)   10504 : 01B8 402D F854             word    case_div-CODE, 402DH, 0F854H, 4049H, 0FDBH
+      1050A : 4049 0FDB
+(1)   1050E : 01B8 4640 E6B7             word    case_div-CODE, 4640H, 0E6B7H, 0C2F6H, 0E979H
+      10514 : C2F6 E979
+(1)   10518 : 01B8 4049 0FDB             word    case_div-CODE, 4049H, 0FDBH, 4049H, 0FDBH
+      1051E : 4049 0FDB
+(1)   10522 : 01B8 3F80 0000             word    case_div-CODE, 3F80H, 0000H, 3FFFH, 0FFFFH
+      10528 : 3FFF FFFF
+(1)   1052C : 01B8 0000 0000             word    case_div-CODE, 0000H, 0000H, 0C040H, 0000H
+      10532 : C040 0000
+(1)   10536 : 01B8 3F80 0000             word    case_div-CODE, 3F80H, 0000H, 0000H, 0000H       ; by zero: the largest
+      1053C : 0000 0000
+(1)   10540 : 01B8 BF80 0000             word    case_div-CODE, 0BF80H, 0000H, 0000H, 0000H
+      10546 : 0000 0000
+(1)   1054A : 01B8 0000 0000             word    case_div-CODE, 0000H, 0000H, 0000H, 0000H
+      10550 : 0000 0000
+(1)   10554 : 01B8 7F00 0000             word    case_div-CODE, 7F00H, 0000H, 3F00H, 0000H       ; overflow
+      1055A : 3F00 0000
+(1)   1055E : 01B8 7F00 0000             word    case_div-CODE, 7F00H, 0000H, 0BF00H, 0000H
+      10564 : BF00 0000
+(1)   10568 : 01B8 0080 0000             word    case_div-CODE, 0080H, 0000H, 3F80H, 0000H       ; just in range
+      1056E : 3F80 0000
+(1)   10572 : 01B8 0080 0000             word    case_div-CODE, 0080H, 0000H, 0C000H, 0000H      ; underflow
+      10578 : C000 0000
+(1)   1057C : 01D4 3FC0 0000             word    case_cmp-CODE, 3FC0H, 0000H, 4020H, 0000H
+      10582 : 4020 0000
+(1)   10586 : 01D4 4020 0000             word    case_cmp-CODE, 4020H, 0000H, 3FC0H, 0000H
+      1058C : 3FC0 0000
+(1)   10590 : 01D4 4020 0000             word    case_cmp-CODE, 4020H, 0000H, 4020H, 0000H
+      10596 : 4020 0000
+(1)   1059A : 01D4 C020 0000             word    case_cmp-CODE, 0C020H, 0000H, 0BFC0H, 0000H
+      105A0 : BFC0 0000
+(1)   105A4 : 01D4 BFC0 0000             word    case_cmp-CODE, 0BFC0H, 0000H, 0C020H, 0000H
+      105AA : C020 0000
+(1)   105AE : 01D4 C020 0000             word    case_cmp-CODE, 0C020H, 0000H, 0C020H, 0000H
+      105B4 : C020 0000
+(1)   105B8 : 01D4 BFC0 0000             word    case_cmp-CODE, 0BFC0H, 0000H, 3FC0H, 0000H
+      105BE : 3FC0 0000
+(1)   105C2 : 01D4 3FC0 0000             word    case_cmp-CODE, 3FC0H, 0000H, 0BFC0H, 0000H
+      105C8 : BFC0 0000
+(1)   105CC : 01D4 0000 0000             word    case_cmp-CODE, 0000H, 0000H, 8000H, 0000H       ; 0 = -0
+      105D2 : 8000 0000
+(1)   105D6 : 01D4 0000 0000             word    case_cmp-CODE, 0000H, 0000H, 0BFC0H, 0000H
+      105DC : BFC0 0000
+(1)   105E0 : 01D4 0000 0000             word    case_cmp-CODE, 0000H, 0000H, 3FC0H, 0000H
+      105E6 : 3FC0 0000
+(1)   105EA : 01D4 3F80 8000             word    case_cmp-CODE, 3F80H, 8000H, 3F80H, 7FFFH       ; the low words decide
+      105F0 : 3F80 7FFF
+(1)   105F4 : 01D4 BF80 8000             word    case_cmp-CODE, 0BF80H, 8000H, 0BF80H, 7FFFH
+      105FA : BF80 7FFF
+(1)   105FE : 0218 0000 0000             word    case_flti-CODE, 0000H, 0000H, 0, 0
+      10604 : 0000 0000
+(1)   10608 : 0218 0000 0001             word    case_flti-CODE, 0000H, 0001H, 0, 0
+      1060E : 0000 0000
+(1)   10612 : 0218 0000 FFFF             word    case_flti-CODE, 0000H, 0FFFFH, 0, 0             ; -1
+      10618 : 0000 0000
+(1)   1061C : 0218 0000 012C             word    case_flti-CODE, 0000H, 012CH, 0, 0              ; 300
+      10622 : 0000 0000
+(1)   10626 : 0218 0000 7FFF             word    case_flti-CODE, 0000H, 7FFFH, 0, 0
+      1062C : 0000 0000
+(1)   10630 : 0218 0000 8000             word    case_flti-CODE, 0000H, 8000H, 0, 0              ; -32768
+      10636 : 0000 0000
+(1)   1063A : 0218 0000 3039             word    case_flti-CODE, 0000H, 3039H, 0, 0              ; 12345
+      10640 : 0000 0000
+(1)   10644 : 023E 0000 0000             word    case_fltl-CODE, 0000H, 0000H, 0, 0
+      1064A : 0000 0000
+(1)   1064E : 023E 0000 0001             word    case_fltl-CODE, 0000H, 0001H, 0, 0
+      10654 : 0000 0000
+(1)   10658 : 023E FFFF FFFF             word    case_fltl-CODE, 0FFFFH, 0FFFFH, 0, 0
+      1065E : 0000 0000
+(1)   10662 : 023E 075B CD15             word    case_fltl-CODE, 075BH, 0CD15H, 0, 0             ; 123456789
+      10668 : 0000 0000
+(1)   1066C : 023E F8A4 32EB             word    case_fltl-CODE, 0F8A4H, 32EBH, 0, 0             ; -123456789
+      10672 : 0000 0000
+(1)   10676 : 023E 7FFF FFFF             word    case_fltl-CODE, 7FFFH, 0FFFFH, 0, 0
+      1067C : 0000 0000
+(1)   10680 : 023E 8000 0000             word    case_fltl-CODE, 8000H, 0000H, 0, 0
+      10686 : 0000 0000
+(1)   1068A : 023E 0001 2345             word    case_fltl-CODE, 0001H, 2345H, 0, 0
+      10690 : 0000 0000
+(1)   10694 : 023E FFFF 0000             word    case_fltl-CODE, 0FFFFH, 0000H, 0, 0
+      1069A : 0000 0000
+(1)   1069E : 0252 0000 0000             word    case_fixi-CODE, 0000H, 0000H, 0, 0
+      106A4 : 0000 0000
+(1)   106A8 : 0252 3F7F FFFF             word    case_fixi-CODE, 3F7FH, 0FFFFH, 0, 0             ; just below 1
+      106AE : 0000 0000
+(1)   106B2 : 0252 4020 0000             word    case_fixi-CODE, 4020H, 0000H, 0, 0              ; 2.5
+      106B8 : 0000 0000
+(1)   106BC : 0252 C020 0000             word    case_fixi-CODE, 0C020H, 0000H, 0, 0
+      106C2 : 0000 0000
+(1)   106C6 : 0252 46FF FFFF             word    case_fixi-CODE, 46FFH, 0FFFFH, 0, 0             ; just below 32768
+      106CC : 0000 0000
+(1)   106D0 : 0252 4700 0000             word    case_fixi-CODE, 4700H, 0000H, 0, 0
+      106D6 : 0000 0000
+(1)   106DA : 0252 4640 E6B7             word    case_fixi-CODE, 4640H, 0E6B7H, 0, 0             ; 12345.678
+      106E0 : 0000 0000
+(1)   106E4 : 0252 C700 0000             word    case_fixi-CODE, 0C700H, 0000H, 0, 0             ; -32768
+      106EA : 0000 0000
+(1)   106EE : 0252 C780 0000             word    case_fixi-CODE, 0C780H, 0000H, 0, 0
+      106F4 : 0000 0000
+(1)   106F8 : 026C 3F7F FFFF             word    case_fixl-CODE, 3F7FH, 0FFFFH, 0, 0
+      106FE : 0000 0000
+(1)   10702 : 026C 4020 0000             word    case_fixl-CODE, 4020H, 0000H, 0, 0
+      10708 : 0000 0000
+(1)   1070C : 026C C020 0000             word    case_fixl-CODE, 0C020H, 0000H, 0, 0
+      10712 : 0000 0000
+(1)   10716 : 026C 4CEB 79A3             word    case_fixl-CODE, 4CEBH, 79A3H, 0, 0              ; 123456792
+      1071C : 0000 0000
+(1)   10720 : 026C CCEB 79A3             word    case_fixl-CODE, 0CCEBH, 79A3H, 0, 0
+      10726 : 0000 0000
+(1)   1072A : 026C 4780 00FF             word    case_fixl-CODE, 4780H, 00FFH, 0, 0              ; 65537.99
+      10730 : 0000 0000
+(1)   10734 : 026C C640 E6B7             word    case_fixl-CODE, 0C640H, 0E6B7H, 0, 0
+      1073A : 0000 0000
+(1)   1073E : 026C 4EFF FFFF             word    case_fixl-CODE, 4EFFH, 0FFFFH, 0, 0
+      10744 : 0000 0000
+(1)   10748 : 026C 4F00 0000             word    case_fixl-CODE, 4F00H, 0000H, 0, 0              ; 2^31
+      1074E : 0000 0000
+(1)   10752 : 026C CF00 0000             word    case_fixl-CODE, 0CF00H, 0000H, 0, 0
+      10758 : 0000 0000
+(1)   1075C : 026C CF80 0000             word    case_fixl-CODE, 0CF80H, 0000H, 0, 0
+      10762 : 0000 0000
+(1)   10766 : 0000                       word    0

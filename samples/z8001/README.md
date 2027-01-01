@@ -7,6 +7,7 @@ Segmented programs for the Z8001. The console is the i8251 at 0140H.
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `*_nonseg` | The shared samples nonsegmented, in the Z8002's code |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `fmandel_z8070` | `fmandel` on Zilog's Z8070 emulator; not in the repository |
 | `cpm8001`, `cpm8000bios`, `pcpm8001`, `pcpm8000bios` | CP/M-8000 1.1's and 1.2's cold boots and BIOSes |
 
