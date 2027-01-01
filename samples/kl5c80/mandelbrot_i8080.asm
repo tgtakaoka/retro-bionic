@@ -1,8 +1,9 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
-;;; The i8080 mandelbrot taking interrupts in mode 1, for chips such as
-;;; the KL5C8400 in KC80 mode that have no mode 0 or 2: the interrupt
-;;; setup and handler are the Z80 build's.
-        include "i8080.inc"
+;;; The i8080 mandelbrot taking interrupts in mode 2, for chips such as
+;;; the KL5C80A12 that have no mode 0: the interrupt setup and handler
+;;; are the Z80 build's.
+        include "../i8080/i8080.inc"
+        include "../z80/kl5c80a12.inc"
         include "../z80/usart.inc"
 
         org     2000H
@@ -17,9 +18,11 @@ stack:  equ     $
         org     ORG_RESET
         jmp     init
 
-        ;; Mode 1 entry for both the USART's Rx and Tx
-        org     ORG_RST7
-        jmp     isr_intr
+        ;; Mode 2 vector for both the USART's Rx and Tx, and for the
+        ;; KL5C80A12's IR0
+        org     0080H
+vector:
+        dw      isr_intr
 
         org     0100H
 init:
@@ -45,12 +48,11 @@ init_usart:
         nop
         mvi     a, RX_EN_TX_DIS
         out     USARTC
-        ;; Mode 1 ignores the vectors; non-zero enables each interrupt.
-        mvi     a, ORG_RST7
-        out     USARTRV         ; enable RxRDY interrupt
-        out     USARTTV         ; enable TxRDY interrupt
-        cpu     z80
-        im      1
+        mvi     a, LOW vector
+        out     USARTRV         ; set RxRDY interrupt vector
+        out     USARTTV         ; set TxRDY interrupt vector
+        ;; IR0 is left level triggered as reset leaves it.
+        include "../z80/mode2.inc"
         cpu     8080
         ei
 
@@ -103,11 +105,10 @@ putspace:
         mvi     A, ' '
         jmp     putchar
 
-        include "mandelbrot.inc"
-        include "arith.inc"
-        include "queue.inc"
+        include "../i8080/mandelbrot.inc"
+        include "../i8080/arith.inc"
+        include "../i8080/queue.inc"
 
-;;; Rx and Tx share the entry: receive if RxRDY, then send if TxRDY
         include "../z80/usart_mode2.inc"
 
         end

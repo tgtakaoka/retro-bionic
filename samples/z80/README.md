@@ -1,12 +1,11 @@
 # Z80 samples
 
-For the Z80, NSC800 and KL5C8400 (KC80); the Z80 family's other chips run most of them. The
-console is the i8251 at 40H.
+For the Z80 and NSC800; the Z80 family's other chips run most of them. The console is the
+i8251 at 40H.
 
 | Program | What it is |
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
-| `mandelbrot_mode1` | `mandelbrot` with mode 1 interrupts, the only ones the KL5C8400 takes |
 | `fmandel_ffp` | `fmandel` on `ffp` |
 | `cpm80` | CP/M 2.2's cold boot, the 8080's |
 

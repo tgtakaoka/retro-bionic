@@ -303,7 +303,7 @@ update the drawing and the comments at the top of `pins_*.cpp` too.
 4. Commit the source, the listing and the image, so that nobody has to build it to try it.
 5. Describe it in the directory's `README.md`.
 
-A variant is named after its original, as `mandelbrot_mode2` is.
+A variant is named after its original, as `mandelbrot_i8080` is.
 
 ## Testing on a board
 

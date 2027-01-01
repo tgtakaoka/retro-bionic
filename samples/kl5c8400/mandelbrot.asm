@@ -1,8 +1,8 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
 ;;; The Z80 mandelbrot taking interrupts in mode 1, for chips such as the
 ;;; KL5C8400 in KC80 mode that have no mode 0 or 2.
-        include "z80.inc"
-        include "usart.inc"
+        include "../z80/z80.inc"
+        include "../z80/usart.inc"
 
         org     2000H
 rx_queue_size:  equ     128
@@ -110,10 +110,10 @@ putspace:
         ld      A, ' '
         jr      putchar
 
-        include "mandelbrot.inc"
-        include "arith.inc"
-        include "queue.inc"
+        include "../z80/mandelbrot.inc"
+        include "../z80/arith.inc"
+        include "../z80/queue.inc"
 
 ;;; Rx and Tx share the entry: receive if RxRDY, then send if TxRDY
-        include "usart_mode2.inc"
+        include "../z80/usart_mode2.inc"
         end
