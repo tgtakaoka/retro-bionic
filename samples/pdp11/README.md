@@ -7,6 +7,7 @@ In base PDP-11 instructions, for the DCT11 and DCJ11; the DCJ11 has
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
