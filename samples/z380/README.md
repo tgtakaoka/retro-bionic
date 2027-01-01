@@ -6,6 +6,7 @@ For the Z380. The console is the i8251 at 0140H.
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `cpm80` | CP/M 2.2's cold boot, which wraps memory at 64K |
 
 ## Devices
