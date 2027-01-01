@@ -218,6 +218,10 @@ uint8_t Mems::opCodeWidth() const {
     return 8;
 }
 
+bool Mems::wordDump() const {
+    return opCodeWidth() == 16 || addressUnit() == 2 || wordAccess();
+}
+
 uint8_t Mems::listRadix() const {
 #ifdef WITH_DISASSEMBLER
     if (_disassembler)
@@ -289,10 +293,9 @@ void Mems::dumpMemory(uint32_t addr, uint16_t len, bool prog) const {
     auto end = addr + len;
     if (end > addrMax)
         end = addrMax + 1;
-    const auto bits = opCodeWidth();
     const auto unit = addressUnit();
     // Quantize address to a multiple of 8 or 16.
-    const auto chunk = (bits == 16 || unit == 2 || wordAccess()) ? 2 : 1;
+    const auto chunk = wordDump() ? 2 : 1;
     const auto step = 16 / unit;
     for (addr &= ~(step - 1); addr < end; addr += step) {
         printAddress(addr);

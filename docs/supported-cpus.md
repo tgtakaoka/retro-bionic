@@ -29,7 +29,7 @@ The boards that boot an operating system from the SD card are listed in
 <tr><td><code>cdp1802</code></td><td>✅</td><td><code>CDP1802, CDP1804A</code></td><td></td></tr>
 <tr><td><code>cp1600</code></td><td>✅</td><td><code>CP1610</code></td><td></td></tr>
 <tr><td><code>f3850</code></td><td>✅</td><td><code>F3850</code></td><td>Fairchild F8</td></tr>
-<tr><td rowspan="4"><code>h8300</code></td><td>🚧</td><td><code>HD6413238F10</code></td><td>H8/300</td></tr>
+<tr><td rowspan="4"><code>h8300</code></td><td>✅</td><td><code>HD6413238F10</code></td><td>H8/300</td></tr>
 <tr><td>🚧</td><td><code>HD6413002F16, HD6433048F16</code></td><td>H8/300H</td></tr>
 <tr><td>🚧</td><td><code>HD64F2148FA20V</code></td><td>H8S/2000</td></tr>
 <tr><td>🚧</td><td><code>HD64F2633F25V</code></td><td>H8S/2600</td></tr>
