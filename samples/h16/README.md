@@ -8,6 +8,7 @@ For the HD641016. The console is the MC6850 at $FFDF00.
 | `encoding` | Probes the opcodes on which the manual and the assemblers differ, and prints what the chip does |
 | `ringbank` | An Ackermann function on the ring register banks, overflowing to the stack |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
