@@ -8,6 +8,7 @@ console is the MC6850 at $DF00.
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `mc68xx` | Tells the family's chips apart, and halts without printing |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `MSPATCH` | Console patch for the BASIC below |
 
 ## Running
