@@ -12,37 +12,46 @@ namespace kl5c8400 {
 using z80::InstZ80;
 using z80::MemsZ80;
 using z80::RegsZ80;
+using z80::waitUntil;
 
 // clang-format off
 /**
- * KL5C8400 bus cycles in KC80 mode (CNFG low), 0 wait.
- *           |  T1   |  T2   |  T3   |  T1   |  T2   |  T3   |  T4   |
- *            ___     ___     ___     ___     ___     ___     ___     ___
- *  CLK  ____|   |___|   |___|   |___|   |___|   |___|   |___|   |___|   |___
- *       ____ ______________________ _______________________________ ______
- * ADDR  ____X______________________X_______________________________X______
- *       __________               __________                   _____________
- * #MRD            \_____________/         ...#MWR, #IORD, #IOWR \______/ (I/O)
- *       ____________________________________________________________________
- *  #M1  (high in an opcode fetch; low from mid T2 in a memory read/write,
- *        from T3 in an I/O cycle)
+ * KL5C8400 bus cycles in KC80 mode (CNFG low), memory with 1 wait.
+ *           |  T1   |  T2   |  Tw   |  T3   |  T1   |
+ *            ___     ___     ___     ___     ___
+ *  CLK  ____|   |___|   |___|   |___|   |___|   |___|
+ *       ____ ______________________________ ________
+ * ADDR  ____X______________________________X________
+ *       __________                     ___________
+ * #MRD            \___________________/           \__
+ *       ______________                 _______________
+ * #MWR                \_______________/
+ *       ______________                 _______________
+ *  #M1                \_______________/  (high in an opcode fetch)
+ *                            _________________
+ * #WAIT ____________________/                 \_______
  *
- * #MRD falls in T1 low, #MWR, #IORD and #IOWR just after T2 rises. The CPU
- * latches read data at the last falling edge, T3 in a memory cycle and T4
- * in an I/O cycle, and the strobe rises after it. #WAIT is sampled at T3
- * (memory) or T4 (I/O) rising.
+ * #MRD falls in T1 low, #MWR, #IORD and #IOWR just after T2 rises. An I/O
+ * cycle has a clock more, and #M1 falls in its T3. The CPU latches read
+ * data at the last falling edge, and the strobe rises after it. #WAIT is
+ * sampled as the last T rises, or a Tw in its place.
  */
 // clang-format on
 
 namespace {
 
-// The data sheet rates the clock 0-33 MHz but gives no AC timing. Strobes
-// and #M1 follow a clock edge by 8-16 ns (measured), and are sampled at the
-// end of the phase it starts.
-constexpr auto clk_hi_ns = 20;
-constexpr auto clk_lo_ns = 20;
+// CLK runs free from the PWM, and #WAIT, low except to end a cycle, holds
+// the CPU in each bus cycle. The data sheet rates the clock 0-33 MHz but
+// gives no AC timing; strobes and #M1 follow a clock edge by 8-16 ns
+// (measured).
+
+// 150 MHz / 6. At 30 MHz a run fails.
+constexpr uint32_t clk_hz = 25000000;
+constexpr uint32_t clk_max_hz = 33000000;
+constexpr uint32_t clk_min_hz = 2000000;
+constexpr auto clk_half_min_ns = 13;
 // RESET_ must stay low for at least three clocks.
-constexpr auto reset_clocks = 5;
+constexpr auto reset_ns = 5 * (1000000000 / clk_min_hz);
 // Clocks to wait for a bus cycle, far past an instruction's internal states.
 constexpr auto cycle_clocks = 1000;
 // Clocks a strobe lasts at most: four for an I/O cycle.
@@ -50,20 +59,14 @@ constexpr auto strobe_clocks = 8;
 // Bus cycles execute() takes before giving up on its injection.
 constexpr auto inject_cycles = 256;
 
-void clk_hi() {
-    digitalWriteFast(PIN_CLK, HIGH);
-    delayNanoseconds(clk_hi_ns);
-}
-
-void clk_lo() {
-    digitalWriteFast(PIN_CLK, LOW);
-    delayNanoseconds(clk_lo_ns);
-}
-
-void clk_cycle() {
-    clk_hi();
-    clk_lo();
-}
+// #M1 falls after T2 rises, half a clock past #MRD, by its lag.
+constexpr uint32_t m1_lag_cycles = F_CPU / 1000000 * 20 / 1000;
+// A #WAIT pulse spans one rising edge with its setup and hold.
+constexpr uint32_t pulse_margin_cycles = F_CPU / 1000000 * 10 / 1000;
+// Clocks with no strobe before an interrupt acknowledge, #M1 low, is let
+// go; and any other held cycle, past the longest internal states.
+constexpr auto intack_clocks = 8;
+constexpr auto held_clocks = 64;
 
 inline void assert_nmi() {
     digitalWriteFast(PIN_NMI, LOW);
@@ -81,19 +84,26 @@ inline void negate_int() {
     digitalWriteFast(PIN_INT, HIGH);
 }
 
+inline void assert_wait() {
+    digitalWriteFast(PIN_WAIT, LOW);
+}
+
+inline void negate_wait() {
+    digitalWriteFast(PIN_WAIT, HIGH);
+}
+
 void negate_reset() {
     digitalWriteFast(PIN_RESET, HIGH);
 }
 
 constexpr uint8_t PINS_LOW[] = {
-        PIN_CLK,
         PIN_RESET,
         PIN_CNFG,  // KC80 mode
+        PIN_WAIT,
 };
 
 constexpr uint8_t PINS_HIGH[] = {
         PIN_BUSREQ,
-        PIN_WAIT,
         PIN_INT,
         PIN_NMI,
 };
@@ -134,50 +144,79 @@ constexpr uint8_t PINS_INPUT[] = {
 
 }  // namespace
 
-PinsKl5c8400::PinsKl5c8400() : PinsZ80Base() {
+PinsKl5c8400::PinsKl5c8400()
+    : PinsZ80Base(), _clock(clk_half_min_ns, clk_min_hz) {
     _devs = new DevsZ80();
     _regs = new RegsZ80(this);
     _mems = new MemsZ80();
+#ifdef TUNE_CLOCK
+    _clockInput = clk_hz;
+#endif
 }
 
 void PinsKl5c8400::resetPins() {
-    // CNFG is set before RESET_ rises and never changes.
+    // RESET_ and #WAIT are asserted first: a glitch on CLK is harmless. CNFG
+    // is set before RESET_ rises and never changes.
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
-
-    for (auto i = 0; i < reset_clocks; i++)
-        clk_cycle();
+#ifdef TUNE_CLOCK
+    const auto hz = _clockInput;
+#else
+    const auto hz = clk_hz;
+#endif
+    _clock.begin(hz);
+    setClockRate(hz);
+    _clock.start();
+    delayNanoseconds(reset_ns);
     negate_reset();
     Cycles::reset();
-    // The first fetch, from 0000H.
+    // #WAIT holds the first fetch, from 0000H.
     prepareWait();
     _regs->setIp(InstZ80::ORG_RESET);
     _regs->save();
 }
 
-// Clocks the CPU from a low clock to its next strobe and stops there, in T2
-// high: #M1 has settled by then, telling an opcode fetch from a memory read.
+uint32_t PinsKl5c8400::setClockRate(uint32_t hz) {
+    if (hz > clk_max_hz)
+        return 0;
+    const auto rate = _clock.setRate(hz);
+    if (rate) {
+        _clkCycles = F_CPU / rate;
+        _m1Cycles = _clkCycles / 2 + m1_lag_cycles;
+    }
+    return rate;
+}
+
+// Returns the cycle a strobe starts, held by #WAIT.
 Signals *PinsKl5c8400::prepareCycle() const {
     const auto s = Signals::put();
-    for (auto n = 0; n < cycle_clocks; ++n) {
-        clk_hi();
-        if (s->getControl()) {  // #MWR, #IORD or #IOWR
-            s->getAddress();
+    auto start = ARM_DWT_CYCCNT;
+    auto pulses = 0;
+    while (!s->getControl()) {
+        const uint32_t clocks = s->m1() ? intack_clocks : held_clocks;
+        if (ARM_DWT_CYCCNT - start < clocks * _clkCycles)
+            continue;
+        if (++pulses > cycle_clocks / held_clocks) {
+            cli.println("?halt: no bus cycle");
+            s->noCycle();
             return s;
         }
-        clk_lo();
-        if (Signals::busy()) {  // #MRD, in T1 low
-            clk_hi();
-            s->getControl();
-            s->getAddress();
-            return s;
-        }
+        // Held with no strobe, as in an interrupt acknowledge. One sample
+        // of #WAIT high lets it go; the next cycle's is over a clock later.
+        noInterrupts();
+        start = ARM_DWT_CYCCNT;
+        negate_wait();
+        while (ARM_DWT_CYCCNT - start < _clkCycles + pulse_margin_cycles)
+            ;
+        assert_wait();
+        interrupts();
     }
-    // Give up rather than wedge the board, leaving the halt switch to stop
-    // the run.
-    cli.println("?halt: no bus cycle");
-    s->noCycle();
+    start = ARM_DWT_CYCCNT;
+    s->getAddress();
+    while (ARM_DWT_CYCCNT - start < _m1Cycles)
+        ;
+    s->getControl();
     return s;
 }
 
@@ -188,15 +227,7 @@ Signals *PinsKl5c8400::completeCycle(Signals *s) const {
         if (s->readMemory())
             s->data = mems<MemsZ80>()->read_byte(s->addr);
         s->outData();
-        Cycles::next();
-        // The CPU latches the data as T3 falls, and #MRD rises.
-        clk_lo();
-        clk_hi();
-        clk_lo();
-        s->inputMode();
-        return s;
-    }
-    if (s->mwr()) {  // Memory write
+    } else if (s->mwr()) {  // Memory write
         s->getData();
         if (s->writeMemory())
             mems<MemsZ80>()->write_byte(s->addr, s->data);
@@ -212,20 +243,20 @@ Signals *PinsKl5c8400::completeCycle(Signals *s) const {
                 _devs->write(ioaddr, s->data);
         }
     }
-    Cycles::next();
-    // Clock on until the strobe rises: an I/O cycle takes one clock more.
-    for (auto n = 0; n < strobe_clocks; ++n) {
-        clk_lo();
-        if (!Signals::busy())
-            break;
-        clk_hi();
-    }
+    // An interrupt here would leave #WAIT high into the next cycle, which
+    // then ends unserved.
+    noInterrupts();
+    negate_wait();
+    waitUntil([] { return !Signals::busy(); }, strobe_clocks * _clkCycles);
+    // The CPU may drive the bus from its next T1 low.
     s->inputMode();
+    assert_wait();
+    interrupts();
+    Cycles::next();
     return s;
 }
 
-// The core is static, so a CPU parked at its next strobe with the clock
-// stopped just waits there.
+// The CPU comes to its next cycle by itself and waits there.
 Signals *PinsKl5c8400::prepareWait() const {
     return prepareCycle();
 }

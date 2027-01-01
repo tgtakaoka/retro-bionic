@@ -37,6 +37,10 @@ bool Signals::fetch() const {
     return (cntl() & (CNTL_M1 | CNTL_MRD)) == CNTL_M1;
 }
 
+bool Signals::m1() const {
+    return (cntl() & CNTL_M1) == 0;
+}
+
 bool Signals::mrd() const {
     return (cntl() & CNTL_MRD) == 0;
 }

@@ -66,6 +66,7 @@
 #define PIN_BUSACK 30   /* P8.23 */
 
 #include "pins_z80_base.h"
+#include "pwm_clock.h"
 #include "signals_kl5c8400.h"
 
 namespace debugger {
@@ -75,7 +76,7 @@ struct PinsKl5c8400 final : z80::PinsZ80Base {
     PinsKl5c8400();
 
     void resetPins() override;
-    // The core is static: a parked CPU needs no clock.
+    // The clock runs by itself.
     void idle() override {}
     bool step(bool show) override;
     void run() override;
@@ -84,6 +85,12 @@ struct PinsKl5c8400 final : z80::PinsZ80Base {
     void printCycles() override;
 
 private:
+    PwmClock<PIN_CLK> _clock;
+    // Teensy cycles in a CLK clock, and from a strobe to a settled #M1.
+    uint32_t _clkCycles = 0;
+    uint32_t _m1Cycles = 0;
+
+    uint32_t setClockRate(uint32_t hz);
     Signals *prepareCycle() const;
     Signals *completeCycle(Signals *signals) const;
     Signals *prepareWait() const;
