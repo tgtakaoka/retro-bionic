@@ -66,7 +66,7 @@ and the CPU's 5 V, and a 48-pin socket with a lever, which takes a target board.
 
 Each kind of CPU has a small target board, with the few parts that chip needs. A memory chip
 on it holds the board's name, so the Teensy knows which CPU you plugged in. There are
-[84 of them](schematics), and all are open: KiCad projects, with files ready for a PCB maker.
+[85 of them](schematics), and all are open: KiCad projects, with files ready for a PCB maker.
 
 [More about the hardware](docs/hardware.md)
 
@@ -82,7 +82,7 @@ on it holds the board's name, so the Teensy knows which CPU you plugged in. Ther
 
 ## Supported CPUs
 
-64 kinds, from 8-bit microcontrollers to the 68000:
+96 CPUs, coprocessors included, from 8-bit microcontrollers to the 68000:
 
 | Vendor | Architectures |
 | --- | --- |

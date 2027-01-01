@@ -67,7 +67,7 @@ Brings the power for both boards, and the three serial lines to your PC.
 
 ![BionicTMS9900 target board and the TMS9900NL it carries](images/bionic-tms9900.jpg)
 
-There are 84 target boards, in [`schematics/`](../schematics), one for each CPU and package.
+There are 85 target boards, in [`schematics/`](../schematics), one for each CPU and package.
 Most hold little more than the CPU and its identity EEPROM. Others need some of the parts
 below; the TMS9900's, in the photo, has them all.
 

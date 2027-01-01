@@ -20,6 +20,7 @@ struct Signals final : SignalsBase<Signals> {
 
     bool nobus() const;
     bool fetch() const;
+    bool m1() const;
     bool mrd() const;
     bool mwr() const;
     bool iord() const;
