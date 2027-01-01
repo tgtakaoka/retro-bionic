@@ -1,0 +1,918 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            include "ffp.asm"       ; the library, at FFP, and ns32016.inc
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            include "ns32016.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; NS32016
+(2)       0 :                            cpu     ns32032
+(2)       0 :
+(2)       0 :                    ;;; Processor Status Register
+(2)       0 : =1                 PSR_C:  equ     0x0001          ; Carry
+(2)       0 : =2                 PSR_T:  equ     0x0002          ; Trace
+(2)       0 : =4                 PSR_L:  equ     0x0004          ; Lower
+(2)       0 : =20                PSR_F:  equ     0x0020          ; general condition Flag
+(2)       0 : =40                PSR_Z:  equ     0x0040          ; Zero
+(2)       0 : =80                PSR_N:  equ     0x0080          ; Negative
+(2)       0 : =100               PSR_U:  equ     0x0100          ; User mode
+(2)       0 : =200               PSR_S:  equ     0x0200          ; Stack select: SP1
+(2)       0 : =400               PSR_P:  equ     0x0400          ; trace Pending
+(2)       0 : =800               PSR_I:  equ     0x0800          ; Interrupt enable
+(2)       0 :
+(2)       0 :                    ;;; Dispatch table vectors: INTBASE+4*vector holds a procedure
+(2)       0 :                    ;;; descriptor, the module descriptor's address in the low word and the
+(2)       0 :                    ;;; offset from the module's program base in the high word.
+(2)       0 : =0                 VEC_NVI:        equ     0       ; non-vectored INT
+(2)       0 : =1                 VEC_NMI:        equ     1
+(2)       0 : =2                 VEC_ABT:        equ     2
+(2)       0 : =3                 VEC_SLAVE:      equ     3       ; FPU exception
+(2)       0 : =4                 VEC_ILL:        equ     4       ; illegal operation
+(2)       0 : =5                 VEC_SVC:        equ     5
+(2)       0 : =6                 VEC_DVZ:        equ     6       ; divide by zero
+(2)       0 : =7                 VEC_FLG:        equ     7
+(2)       0 : =8                 VEC_BPT:        equ     8       ; the debugger's: halt to system
+(2)       0 : =9                 VEC_TRC:        equ     9       ; the debugger's: step
+(2)       0 : =A                 VEC_UND:        equ     10      ; undefined, an FPU instruction without CFG.F
+(2)       0 :
+(2)       0 :                    ;;; The board's MC6850 ACIA: control/status at the even byte, data at the
+(2)       0 :                    ;;; odd one.
+(2)       0 : =FFFC00            ACIA:   equ     0xFFFC00
+(1)       0 :                            include "ffp_entry.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; The entry points of our own fast floating point, ffp.asm, through its
+(2)       0 :                    ;;; jump table at FFP. Each takes A in R0, B in R1, returns in R0 and may
+(2)       0 :                    ;;; change R0-R5; FCMP changes only the flags.
+(2)       0 : =1000              FFP:    equ     0x1000          ; above the stack; a short BSR reaches it
+(2)       0 : =1000              FADD:   equ     FFP+0*4         ; R0=R0+R1
+(2)       0 : =1004              FSUB:   equ     FFP+1*4         ; R0=R0-R1
+(2)       0 : =1008              FMUL:   equ     FFP+2*4         ; R0=R0*R1
+(2)       0 : =100C              FDIV:   equ     FFP+3*4         ; R0=R0/R1
+(2)       0 : =1010              FCMP:   equ     FFP+4*4         ; flags=R0 compared with R1
+(2)       0 : =1014              FLTI:   equ     FFP+5*4         ; R0=float(R0.W)
+(2)       0 : =1018              FLTL:   equ     FFP+6*4         ; R0=float(R0)
+(2)       0 : =101C              FIXI:   equ     FFP+7*4         ; R0=int(R0), a word sign extended
+(2)       0 : =1020              FIXL:   equ     FFP+8*4         ; R0=long(R0)
+(1)       0 :
+(1)       0 :                    ;;; ffp.inc as firmware, entered through a jump table at FFP in
+(1)       0 :                    ;;; ffp_entry.inc's order. fmandel_ffp loads it off the SD card as
+(1)       0 :                    ;;; ns32016/ffp.hex.
+(1)    1000 :                            org     FADD
+(1)    1000 : EA 2A                      br      ffp_fadd
+(1)    1004 :                            org     FSUB
+(1)    1004 : EA 1F                      br      ffp_fsub
+(1)    1008 :                            org     FMUL
+(1)    1008 : EA 80 E4                   br      ffp_fmul
+(1)    100C :                            org     FDIV
+(1)    100C : EA 81 80                   br      ffp_fdiv
+(1)    1010 :                            org     FCMP
+(1)    1010 : EA 81 F4                   br      ffp_fcmp
+(1)    1014 :                            org     FLTI
+(1)    1014 : EA 82 2A                   br      ffp_flti
+(1)    1018 :                            org     FLTL
+(1)    1018 : EA 82 29                   br      ffp_fltl
+(1)    101C :                            org     FIXI
+(1)    101C : EA 82 61                   br      ffp_fixi
+(1)    1020 :                            org     FIXL
+(1)    1020 : EA 82 6B                   br      ffp_fixl
+(1)    1023 :
+(1)    1023 :                            include "ffp.inc"
+(2)    1023 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    1023 :
+(2)    1023 :                    ;;; Our own fast single-precision floating point, in the spirit of
+(2)    1023 :                    ;;; Motorola's MC68343 Fast Floating Point: IEEE single layout, but
+(2)    1023 :                    ;;; truncated results, no rounding modes, no infinities, NaNs or flags.
+(2)    1023 :                    ;;;
+(2)    1023 :                    ;;; A biased exponent of 0 is zero, whatever the mantissa. Results never
+(2)    1023 :                    ;;; have the exponent 0xFF, and operands with it are out of range: a zero
+(2)    1023 :                    ;;; result is +0, an underflow +0, and an overflow the largest finite
+(2)    1023 :                    ;;; number of its sign.
+(2)    1023 :                    ;;;
+(2)    1023 :                    ;;; A and the result are in R0, B in R1; R2-R5 are scratch, except in
+(2)    1023 :                    ;;; FCMP, which keeps every register. R6 and R7 are kept.
+(2)    1023 :
+(2)    1023 :                    ;;; FSUB: R0=R0-R1
+(2)    1023 :                    ffp_fsub:
+(2)    1023 : 4E 7B A0 00 00 00          ibitd   31, r1
+       1029 : 1F
+(2)    102A :                    ;;; FADD: R0=R0+R1
+(2)    102A :                    ffp_fadd:
+(2)    102A : 97 00                      movd    r0, r2
+(2)    102C : 83 10                      addd    r2, r2          ; R2=|A|<<1
+(2)    102E : D7 08                      movd    r1, r3
+(2)    1030 : C3 18                      addd    r3, r3          ; R3=|B|<<1
+(2)    1032 : C7 10                      cmpd    r2, r3
+(2)    1034 : AA 80 5F                   blo     fadd_swap
+(2)    1037 :                    fadd_ordered:                   ; |A|>=|B|
+(2)    1037 : 4E 97 A0 E8                lshd    -24, r2         ; R2=exponent of A
+(2)    103B : 4E D7 A0 E8                lshd    -24, r3
+(2)    103F : 1F 18                      cmpqd   0, r3
+(2)    1041 : 0A 80 4B                   beq     fadd_b_zero
+(2)    1044 : E3 10                      subd    r2, r3          ; R3=exponent of B-exponent of A
+(2)    1046 : 05 1D FF E8                cmpw    r3, -24
+(2)    104A : CA 29                      blt     fadd_return     ; B is below A's last bit
+(2)    104C : 57 09                      movd    r1, r5
+(2)    104E : 7B 01                      xord    r0, r5          ; bit 31: the signs differ
+(2)    1050 : 17 A1 00 7F FF FF          movd    0x7FFFFF, r4    ; R4=the fraction's bits
+(2)    1056 : 6B 20                      andd    r4, r1
+(2)    1058 : 4E 5B A0 00 00 00          sbitd   23, r1          ; R1=B's mantissa
+       105E : 17
+(2)    105F : 1F 28                      cmpqd   0, r5
+(2)    1061 : 6A 80 41                   bgt     fadd_sub
+(2)    1064 : 4E 57 18                   lshd    r3, r1          ; aligned to A's
+(2)    1067 : 57 01                      movd    r0, r5
+(2)    1069 : 6B 21                      andd    r4, r5
+(2)    106B : 43 09                      addd    r1, r5          ; R5=the sum less A's hidden bit
+(2)    106D : 07 29                      cmpd    r5, r4
+(2)    106F : 4A 06                      bhi     fadd_carry
+(2)    1071 : 03 08                      addd    r1, r0
+(2)    1073 :                    fadd_return:
+(2)    1073 : 12 00                      ret     0
+(2)    1075 :                    fadd_carry:
+(2)    1075 : 04 15 FE                   cmpb    r2, -2
+(2)    1078 : 0A 10                      beq     fadd_clamp      ; exponent 0xFF
+(2)    107A : 0B 20                      bicd    r4, r0
+(2)    107C : 43 21                      addd    r4, r5
+(2)    107E : 8F 28                      addqd   1, r5           ; R5=the sum, of 25 bits
+(2)    1080 : 4E 57 A1 FF                lshd    -1, r5
+(2)    1084 : 03 28                      addd    r5, r0          ; the hidden bit makes the exponent up
+(2)    1086 : 12 00                      ret     0
+(2)    1088 :                    fadd_clamp:
+(2)    1088 : 1B 20                      ord     r4, r0
+(2)    108A : 12 00                      ret     0
+(2)    108C :                    fadd_b_zero:
+(2)    108C : 1F 10                      cmpqd   0, r2
+(2)    108E : 0A 80 5A                   beq     ffp_zero        ; both are zero
+(2)    1091 : 12 00                      ret     0
+(2)    1093 :                    fadd_swap:
+(2)    1093 : 17 01                      movd    r0, r4
+(2)    1095 : 17 08                      movd    r1, r0
+(2)    1097 : 57 20                      movd    r4, r1
+(2)    1099 : 17 11                      movd    r2, r4
+(2)    109B : 97 18                      movd    r3, r2
+(2)    109D : D7 20                      movd    r4, r3
+(2)    109F : EA BF 98                   br      fadd_ordered
+(2)    10A2 :                    ;;; The mantissas from bit 31, so B's keeps 8 bits below A's last
+(2)    10A2 :                    fadd_sub:
+(2)    10A2 : E7 58 08                   addr    8(r3), r3
+(2)    10A5 : 4E 57 18                   lshd    r3, r1
+(2)    10A8 : 57 01                      movd    r0, r5
+(2)    10AA : 4E 5B A1 00 00 00          sbitd   23, r5
+       10B0 : 17
+(2)    10B1 : 4E 57 A1 08                lshd    8, r5
+(2)    10B5 : 63 09                      subd    r1, r5
+(2)    10B7 : 1F 28                      cmpqd   0, r5
+(2)    10B9 : 6A 10                      bgt     fadd_pack
+(2)    10BB : 0A 2D                      beq     ffp_zero
+(2)    10BD :                    fadd_norm:
+(2)    10BD : 8F 17                      addqd   -1, r2
+(2)    10BF : 43 29                      addd    r5, r5
+(2)    10C1 : 1F 28                      cmpqd   0, r5
+(2)    10C3 : CA 7A                      blt     fadd_norm
+(2)    10C5 : 1F 10                      cmpqd   0, r2
+(2)    10C7 : DA 21                      bge     ffp_zero        ; underflow
+(2)    10C9 :                    fadd_pack:
+(2)    10C9 : D7 00                      movd    r0, r3          ; R3=the sign
+(2)    10CB : 17 28                      movd    r5, r0
+(2)    10CD :                    ;;; Pack R3's sign, R2=exponent and R0=mantissa from bit 31.
+(2)    10CD :                    ffp_pack:
+(2)    10CD : 4E 17 A0 F8                lshd    -8, r0
+(2)    10D1 : 8F 17                      addqd   -1, r2          ; the hidden bit makes it up
+(2)    10D3 : 4E 97 A0 17                lshd    23, r2
+(2)    10D7 : 03 10                      addd    r2, r0
+(2)    10D9 : 1F 18                      cmpqd   0, r3
+(2)    10DB : 6A 04                      bgt     pack_negative
+(2)    10DD : 12 00                      ret     0
+(2)    10DF :                    pack_negative:
+(2)    10DF : 4E 1B A0 00 00 00          sbitd   31, r0
+       10E5 : 1F
+(2)    10E6 : 12 00                      ret     0
+(2)    10E8 :                    ffp_zero:
+(2)    10E8 : 5F 00                      movqd   0, r0
+(2)    10EA : 12 00                      ret     0
+(2)    10EC :
+(2)    10EC :                    ;;; FMUL: R0=R0*R1
+(2)    10EC :                    ;;; A's mantissa from bit 31 times B's from bit 23 leaves the product's
+(2)    10EC :                    ;;; top 24 bits in the high long, 23 if it is below 2.
+(2)    10EC :                    ffp_fmul:
+(2)    10EC : D7 A0 7F 80 00 00          movd    0x7F800000, r3
+(2)    10F2 : 57 19                      movd    r3, r5
+(2)    10F4 : EB 00                      andd    r0, r3          ; R3=exponent of A, in place
+(2)    10F6 : 1F 18                      cmpqd   0, r3
+(2)    10F8 : 0A 70                      beq     ffp_zero
+(2)    10FA : 17 A1 00 80 00 00          movd    0x800000, r4    ; R4=the hidden bit
+(2)    1100 : 47 00                      cmpd    r0, r1
+(2)    1102 : 1A 80 46                   bne     fmul_general
+(2)    1105 : 5F 10                      movqd   0, r2           ; a square is positive
+(2)    1107 : C3 18                      addd    r3, r3
+(2)    1109 :                    fmul_multiply:
+(2)    1109 : 1B 20                      ord     r4, r0
+(2)    110B : 4E 17 A0 08                lshd    8, r0
+(2)    110F : 6B A0 00 7F FF FF          andd    0x7FFFFF, r1
+(2)    1115 : 5B 20                      ord     r4, r1
+(2)    1117 : CE 27 08                   meid    r1, r0          ; R1:R0=the product
+(2)    111A : E3 A0 40 00 00 00          subd    128<<23, r3     ; R3=exponent-1 if the product is below 2
+(2)    1120 : 07 1D 7E 80 00 00          cmpd    r3, 253<<23
+(2)    1126 : BA 32                      bhs     fmul_range
+(2)    1128 :                    fmul_pack:
+(2)    1128 : 07 09                      cmpd    r1, r4
+(2)    112A : BA 11                      bhs     fmul_high
+(2)    112C : 03 00                      addd    r0, r0
+(2)    112E : 53 08                      addcd   r1, r1
+(2)    1130 : 43 18                      addd    r3, r1
+(2)    1132 : 17 08                      movd    r1, r0
+(2)    1134 : 1F 10                      cmpqd   0, r2
+(2)    1136 : 6A BF A9                   bgt     pack_negative
+(2)    1139 : 12 00                      ret     0
+(2)    113B :                    fmul_high:
+(2)    113B : C3 20                      addd    r4, r3
+(2)    113D : 43 18                      addd    r3, r1
+(2)    113F : 17 08                      movd    r1, r0
+(2)    1141 : 1F 10                      cmpqd   0, r2
+(2)    1143 : 6A BF 9C                   bgt     pack_negative
+(2)    1146 : 12 00                      ret     0
+(2)    1148 :                    fmul_general:
+(2)    1148 : 6B 09                      andd    r1, r5
+(2)    114A : 1F 28                      cmpqd   0, r5
+(2)    114C : 0A BF 9C                   beq     ffp_zero
+(2)    114F : 97 00                      movd    r0, r2
+(2)    1151 : BB 08                      xord    r1, r2          ; bit 31: the sign
+(2)    1153 : C3 28                      addd    r5, r3
+(2)    1155 : EA BF B4                   br      fmul_multiply
+(2)    1158 :                    ;;; R3 is out of 0..252: a product of 2 or more makes -1 good, one below
+(2)    1158 :                    ;;; 2 makes 253 good.
+(2)    1158 :                    fmul_range:
+(2)    1158 : 1A 13                      bne     fmul_not_253
+(2)    115A : 07 09                      cmpd    r1, r4
+(2)    115C : AA 4C                      blo     fmul_pack
+(2)    115E :                    ffp_clamp:
+(2)    115E : 17 A0 7F 7F FF FF          movd    0x7F7FFFFF, r0  ; the largest number of R2's sign
+(2)    1164 : 1F 10                      cmpqd   0, r2
+(2)    1166 : 6A BF 79                   bgt     pack_negative
+(2)    1169 : 12 00                      ret     0
+(2)    116B :                    fmul_not_253:
+(2)    116B : 07 1D FF 80 00 00          cmpd    r3, -1<<23
+(2)    1171 : 1A 0A                      bne     fmul_far
+(2)    1173 : 07 09                      cmpd    r1, r4
+(2)    1175 : BA BF B3                   bhs     fmul_pack
+(2)    1178 : EA BF 70                   br      ffp_zero
+(2)    117B :                    fmul_far:
+(2)    117B : 1F 18                      cmpqd   0, r3
+(2)    117D : 6A 04                      bgt     fmul_negative
+(2)    117F : EA 5F                      br      ffp_clamp
+(2)    1181 :                    fmul_negative:                  ; 256 and up look negative too
+(2)    1181 : 07 1D C0 00 00 00          cmpd    r3, 384<<23
+(2)    1187 : AA 57                      blo     ffp_clamp
+(2)    1189 : EA BF 5F                   br      ffp_zero
+(2)    118C :
+(2)    118C :                    ;;; FDIV: R0=R0/R1; a zero R1 gives the largest number of the sign
+(2)    118C :                    ffp_fdiv:
+(2)    118C : 97 00                      movd    r0, r2
+(2)    118E : BB 08                      xord    r1, r2          ; bit 31: the sign
+(2)    1190 : 17 01                      movd    r0, r4
+(2)    1192 : 03 21                      addd    r4, r4
+(2)    1194 : 4E 17 A1 E8                lshd    -24, r4         ; R4=exponent of A
+(2)    1198 : 57 09                      movd    r1, r5
+(2)    119A : 43 29                      addd    r5, r5
+(2)    119C : 4E 57 A1 E8                lshd    -24, r5         ; R5=exponent of B
+(2)    11A0 : 1F 28                      cmpqd   0, r5
+(2)    11A2 : 0A BF BC                   beq     ffp_clamp       ; division by zero
+(2)    11A5 : 1F 20                      cmpqd   0, r4
+(2)    11A7 : 0A BF 41                   beq     ffp_zero
+(2)    11AA : 23 29                      subd    r5, r4          ; R4=exponent-127 if the quotient is 1 or more
+(2)    11AC : D7 08                      movd    r1, r3
+(2)    11AE : EB A0 00 7F FF FF          andd    0x7FFFFF, r3
+(2)    11B4 : 4E DB A0 00 00 00          sbitd   23, r3          ; R3=B's mantissa
+       11BA : 17
+(2)    11BB : 2B A0 00 7F FF FF          andd    0x7FFFFF, r0
+(2)    11C1 : 4E 1B A0 00 00 00          sbitd   23, r0
+       11C7 : 17
+(2)    11C8 : 57 00                      movd    r0, r1
+(2)    11CA : 4E 17 A0 18                lshd    24, r0
+(2)    11CE : 4E 57 A0 F8                lshd    -8, r1          ; R1:R0=A's mantissa<<24
+(2)    11D2 : CE 2F 18                   deid    r3, r0          ; R1=the quotient, of 24 or 25 bits
+(2)    11D5 : 77 A0 00 00 00 18          tbitd   24, r1
+(2)    11DB : 8A 0A                      bfs     fdiv_one
+(2)    11DD : 8F 27                      addqd   -1, r4
+(2)    11DF : 4E 57 A0 08                lshd    8, r1
+(2)    11E3 : EA 06                      br      fdiv_pack
+(2)    11E5 :                    fdiv_one:
+(2)    11E5 : 4E 57 A0 07                lshd    7, r1
+(2)    11E9 :                    fdiv_pack:
+(2)    11E9 : 17 08                      movd    r1, r0
+(2)    11EB : D7 10                      movd    r2, r3
+(2)    11ED : A7 60 80 7F                addr    127(r4), r2     ; R2=exponent
+(2)    11F1 : 1F 10                      cmpqd   0, r2
+(2)    11F3 : DA BE F5                   bge     ffp_zero        ; underflow
+(2)    11F6 : 07 15 00 00 00 FE          cmpd    r2, 254
+(2)    11FC : 7A BE D1                   ble     ffp_pack
+(2)    11FF : 97 18                      movd    r3, r2
+(2)    1201 : EA BF 5D                   br      ffp_clamp
+(2)    1204 :
+(2)    1204 :                    ;;; FCMP: compare R0 with R1, the flags as CMPD R0,R1 of two longs leaves
+(2)    1204 :                    ;;; them; keeps every register
+(2)    1204 :                    ffp_fcmp:
+(2)    1204 : 07 0D 00 80 00 00          cmpd    r1, 0x800000
+(2)    120A : CA 06                      blt     fcmp_slow       ; B is negative or zero
+(2)    120C : 47 00                      cmpd    r0, r1          ; A in order against a positive B
+(2)    120E : 12 00                      ret     0
+(2)    1210 :                    ;;; Both as longs that compare in order: zero, or a negative's magnitude
+(2)    1210 :                    ;;; negated.
+(2)    1210 :                    fcmp_slow:
+(2)    1210 : 62 07                      save    [r0,r1,r2]
+(2)    1212 : 02 0E                      bsr     fcmp_key
+(2)    1214 : 97 00                      movd    r0, r2
+(2)    1216 : 17 08                      movd    r1, r0
+(2)    1218 : 02 08                      bsr     fcmp_key
+(2)    121A : 07 10                      cmpd    r2, r0
+(2)    121C : 72 E0                      restore [r0,r1,r2]      ; keeps the flags
+(2)    121E : 12 00                      ret     0
+(2)    1220 :                    ;;; R0=the long R0 compares as
+(2)    1220 :                    fcmp_key:
+(2)    1220 : 07 05 00 80 00 00          cmpd    r0, 0x800000
+(2)    1226 : DA 16                      bge     fcmp_key_return
+(2)    1228 : 4E 0B A0 00 00 00          cbitd   31, r0
+       122E : 1F
+(2)    122F : 4E 23 00                   negd    r0, r0
+(2)    1232 : 07 05 FF 80 00 00          cmpd    r0, -0x800000
+(2)    1238 : 7A 04                      ble     fcmp_key_return
+(2)    123A : 5F 00                      movqd   0, r0           ; exponent 0
+(2)    123C :                    fcmp_key_return:
+(2)    123C : 12 00                      ret     0
+(2)    123E :
+(2)    123E :                    ;;; FLTI: R0=float(R0.W)
+(2)    123E :                    ffp_flti:
+(2)    123E : CE 1D 00                   movxwd  r0, r0
+(2)    1241 :                    ;;; FLTL: R0=float(R0), truncated
+(2)    1241 :                    ffp_fltl:
+(2)    1241 : 1F 00                      cmpqd   0, r0
+(2)    1243 : 0A 38                      beq     fltl_return
+(2)    1245 : D7 00                      movd    r0, r3          ; R3=the sign
+(2)    1247 : 4E 33 00                   absd    r0, r0
+(2)    124A : 97 A0 00 00 00 9E          movd    158, r2         ; exponent if bit 31 is the top one
+(2)    1250 : 07 05 00 01 00 00          cmpd    r0, 0x10000
+(2)    1256 : BA 0C                      bhs     fltl_byte
+(2)    1258 : 4E 17 A0 10                lshd    16, r0
+(2)    125C : A3 A0 00 00 00 10          subd    16, r2
+(2)    1262 :                    fltl_byte:
+(2)    1262 : 07 05 01 00 00 00          cmpd    r0, 0x1000000
+(2)    1268 : BA 08                      bhs     fltl_bit
+(2)    126A : 4E 17 A0 08                lshd    8, r0
+(2)    126E : 0F 14                      addqd   -8, r2
+(2)    1270 :                    fltl_bit:
+(2)    1270 : 1F 00                      cmpqd   0, r0
+(2)    1272 : 6A BE 5B                   bgt     ffp_pack
+(2)    1275 : 8F 17                      addqd   -1, r2
+(2)    1277 : 03 00                      addd    r0, r0
+(2)    1279 : EA 77                      br      fltl_bit
+(2)    127B :                    fltl_return:
+(2)    127B : 12 00                      ret     0
+(2)    127D :
+(2)    127D :                    ;;; FIXI: R0=int(R0) as a word, sign extended to the long; truncated
+(2)    127D :                    ;;; toward zero; out of range gives 0x7FFF or -0x8000
+(2)    127D :                    ffp_fixi:
+(2)    127D : 57 A1 00 00 7F FF          movd    0x7FFF, r5
+(2)    1283 : 17 A1 00 00 00 8D          movd    126+15, r4
+(2)    1289 : EA 0E                      br      fix
+(2)    128B :                    ;;; FIXL: R0=int(R0), truncated toward zero; out of range gives
+(2)    128B :                    ;;; 0x7FFFFFFF or -0x80000000
+(2)    128B :                    ffp_fixl:
+(2)    128B : 57 A1 7F FF FF FF          movd    0x7FFFFFFF, r5
+(2)    1291 : 17 A1 00 00 00 9D          movd    126+31, r4
+(2)    1297 :                    ;;; R5=the largest result, R4=the largest exponent
+(2)    1297 :                    fix:
+(2)    1297 : D7 00                      movd    r0, r3          ; R3=the sign
+(2)    1299 : 97 00                      movd    r0, r2
+(2)    129B : 83 10                      addd    r2, r2
+(2)    129D : 4E 97 A0 E8                lshd    -24, r2         ; R2=exponent
+(2)    12A1 : 07 11                      cmpd    r2, r4
+(2)    12A3 : 6A 2A                      bgt     fix_clamp
+(2)    12A5 : A3 A0 00 00 00 9E          subd    158, r2         ; R2=-the shift down from bit 31
+(2)    12AB : 07 15 FF FF FF E1          cmpd    r2, -31
+(2)    12B1 : CA BE 37                   blt     ffp_zero        ; below 1
+(2)    12B4 : 4E 17 A0 08                lshd    8, r0
+(2)    12B8 : 4E 1B A0 00 00 00          sbitd   31, r0
+       12BE : 1F
+(2)    12BF : 4E 17 10                   lshd    r2, r0
+(2)    12C2 : 1F 18                      cmpqd   0, r3
+(2)    12C4 : 6A 04                      bgt     fix_negative
+(2)    12C6 : 12 00                      ret     0
+(2)    12C8 :                    fix_negative:
+(2)    12C8 : 4E 23 00                   negd    r0, r0
+(2)    12CB : 12 00                      ret     0
+(2)    12CD :                    fix_clamp:
+(2)    12CD : 17 28                      movd    r5, r0
+(2)    12CF : 1F 18                      cmpqd   0, r3
+(2)    12D1 : 6A 04                      bgt     fix_lowest
+(2)    12D3 : 12 00                      ret     0
+(2)    12D5 :                    fix_lowest:
+(2)    12D5 : 4E 37 00                   comd    r0, r0
+(2)    12D8 : 12 00                      ret     0
+       12DA :                            include "../mc6800/mc6850.inc"
+(1)    12DA :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    12DA :
+(1)    12DA :                    ;;; MC6850
+(1)    12DA :                    ;;; Asynchronous Communication Interface Adapter
+(1)    12DA :
+(1)    12DA :                    ;;; Control register (write)
+(1)    12DA : =FFFC00            ACIA_control:   equ     ACIA+0
+(1)    12DA :                            ;; Counter Divider Select Bits
+(1)    12DA : =3                 CDS_gm:         equ     %11    ; Group mask
+(1)    12DA : =0                 CDS_DIV1_gc:    equ     %00000000 ; /1
+(1)    12DA : =1                 CDS_DIV16_gc:   equ     %00000001 ; /16
+(1)    12DA : =2                 CDS_DIV64_gc:   equ     %00000010 ; /64
+(1)    12DA : =3                 CDS_RESET_gc:   equ     %00000011 ; Master Reset
+(1)    12DA :                            ;; Word Select Bits
+(1)    12DA : =1C                WSB_gm:         equ     %00011100 ; Group mask
+(1)    12DA : =0                 WSB_7E2_gc:     equ     %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)    12DA : =4                 WSB_7O2_gc:     equ     %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)    12DA : =8                 WSB_7E1_gc:     equ     %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)    12DA : =C                 WSB_7O1_gc:     equ     %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)    12DA : =10                WSB_8N2_gc:     equ     %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)    12DA : =14                WSB_8N1_gc:     equ     %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)    12DA : =18                WSB_8E1_gc:     equ     %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)    12DA : =1C                WSB_8O1_gc:     equ     %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)    12DA :                            ;; Transmit Control Bits
+(1)    12DA : =60                TCB_gm:         equ     %01100000 ; Group mask
+(1)    12DA : =0                 TCB_DI_gc:      equ     %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)    12DA : =20                TCB_EI_gc:      equ     %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)    12DA : =40                TCB_RTS_gc:     equ     %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)    12DA : =60                TCB_BREAK_gc:   equ     %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)    12DA :                                                      ; Transmit Break Level
+(1)    12DA : =80                RIEB_bm:        equ     %10000000 ; Receive Interrupt Enable Bit mask
+(1)    12DA :
+(1)    12DA :                    ;;; Status register (read)
+(1)    12DA : =FFFC00            ACIA_status:    equ     ACIA+0
+(1)    12DA : =1                 RDRF_bm:        equ     %00000001 ; Receive Data Register Full
+(1)    12DA : =2                 TDRE_bm:        equ     %00000010 ; Transmit Data Register Empty
+(1)    12DA : =4                 DCDF_bm:        equ     %00000100 ; Data Carrier Detect Flag
+(1)    12DA : =8                 CTSF_bm:        equ     %00001000 ; Clear To Send Flag
+(1)    12DA : =10                FERR_bm:        equ     %00010000 ; Frame Error Flag
+(1)    12DA : =20                OVRN_bm:        equ     %00100000 ; Receiver Overrun Flag
+(1)    12DA : =40                PERR_bm:        equ     %01000000 ; Parity Error Flag
+(1)    12DA : =80                IRQF_bm:        equ     %10000000 ; Interrupt Request Flag
+(1)    12DA :
+(1)    12DA :                    ;;; Data register
+(1)    12DA : =FFFC01            ACIA_data:      equ     ACIA+1          ; Data register
+       12DA :                            include "vectors.inc"
+(1)    12DA :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    12DA :                    ;;; Reset starts at 0 in supervisor mode with PSR 0. The one module has
+(1)    12DA :                    ;;; its program base at 0, so a procedure's offset is its address; SB
+(1)    12DA :                    ;;; and the link base are unused.
+(1)       0 :                            org     0
+(1)       0 : EA 81 00                   br      init
+(1)       3 :
+(1)      10 :                            org     0x10
+(1)      10 : 00 00 00 00        module: .double 0               ; static base
+(1)      14 : 00 00 00 00                .double 0               ; link base
+(1)      18 : 00 00 00 00                .double 0               ; program base
+(1)      1C : 00 00 00 00                .double 0
+         20 :
+         20 : =1000              stack:  equ     0x1000
+         20 :
+         20 :                            org     0x20
+         20 :                    dispatch:
+         20 :                            .space  4*VEC_BPT
+         40 : 10 00 1F 01                .word   module, halt_to_system ; BPT
+         44 :
+        100 :                            org     0x100
+        100 :                    init:
+        100 : EF A4 00 00 10 00          lprd    sp, stack
+        106 : 6F A7 00 00 00 20          lprd    intbase, dispatch
+        10C : ED A7 00 10                lprw    mod, module
+        110 : 0E 0B 00                   setcfg  []
+        113 : 54 A5 03 BC 00             movb    CDS_RESET_gc, @ACIA_control ; Master reset
+        118 : 54 A5 14 BC 00             movb    WSB_8N1_gc, @ACIA_control   ; 8 bits + No Parity + 1 Stop Bits
+        11D :
+        11D : 02 2B                      bsr     arith_ffp
+        11F :                    halt_to_system:
+        11F : F2                         bpt
+        120 :
+        120 :                    ;;; Put character
+        120 :                    ;;; @param R0
+        120 :                    putchar:
+        120 : 74 A5 01 BC 00             tbitb   1, @ACIA_status ; TDRE
+        125 : 9A 7B                      bfc     putchar
+        127 : 54 05 BC 01                movb    r0, @ACIA_data
+        12B : 12 00                      ret     0
+        12D :
+        12D :                    newline:
+        12D : 62 01                      save    [r0]
+        12F : 14 A0 0D                   movb    0x0D, r0
+        132 : 02 6E                      bsr     putchar
+        134 : 14 A0 0A                   movb    0x0A, r0
+        137 : 02 69                      bsr     putchar
+        139 : 72 80                      restore [r0]
+        13B : 12 00                      ret     0
+        13D :
+        13D :                    putspace:
+        13D : 62 01                      save    [r0]
+        13F : 14 A0 20                   movb    ' ', r0
+        142 : 02 5E                      bsr     putchar
+        144 : 72 80                      restore [r0]
+        146 : 12 00                      ret     0
+        148 :
+        148 :                            include "arith_ffp.inc"
+(1)     148 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)     148 :                    ;;; Call every entry of our own fast floating point, ffp.asm, on the
+(1)     148 :                    ;;; cases of ../arith/arith_ffp.py, and print the results as the hex of
+(1)     148 :                    ;;; their bits, which must match ../arith/arith_ffp.golden.
+(1)     148 :
+(1)     148 :                    ;;; Print every case; the library keeps R6 and R7
+(1)     148 :                    ;;; @clobber R0-R7
+(1)     148 :                    arith_ffp:
+(1)     148 : D7 A1 00 00 02 7C          movd    cases, r7
+(1)     14E :                    arith_ffp_loop:
+(1)     14E : 97 79 00                   movd    0(r7), r6
+(1)     151 : 1F 30                      cmpqd   0, r6
+(1)     153 : 0A 0F                      beq     arith_ffp_exit
+(1)     155 : 7F 76 00                   jsr     0(r6)
+(1)     158 : 02 55                      bsr     newline
+(1)     15A : C3 A1 00 00 00 0C          addd    CASE_SIZE, r7
+(1)     160 : EA 6E                      br      arith_ffp_loop
+(1)     162 :                    arith_ffp_exit:
+(1)     162 : 12 00                      ret     0
+(1)     164 :
+(1)     164 :                    ;;; A case, which R7 points to: its routine below, and A and B
+(1)     164 : =4                 CASE_A:         equ     4
+(1)     164 : =8                 CASE_B:         equ     8
+(1)     164 : =C                 CASE_SIZE:      equ     12
+(1)     164 :
+(1)     164 :                    case_add:
+(1)     164 : 14 A0 2B                   movb    '+', r0
+(1)     167 : 02 80 A0                   bsr     print_load
+(1)     16A : 02 8E 96                   bsr     FADD
+(1)     16D : EA 21                      br      print_result
+(1)     16F :                    case_sub:
+(1)     16F : 14 A0 2D                   movb    '-', r0
+(1)     172 : 02 80 95                   bsr     print_load
+(1)     175 : 02 8E 8F                   bsr     FSUB
+(1)     178 : EA 16                      br      print_result
+(1)     17A :                    case_mul:
+(1)     17A : 14 A0 2A                   movb    '*', r0
+(1)     17D : 02 80 8A                   bsr     print_load
+(1)     180 : 02 8E 88                   bsr     FMUL
+(1)     183 : EA 0B                      br      print_result
+(1)     185 :                    case_div:
+(1)     185 : 14 A0 2F                   movb    '/', r0
+(1)     188 : 02 80 7F                   bsr     print_load
+(1)     18B : 02 8E 81                   bsr     FDIV
+(1)     18E :                    print_result:                   ; " = R0"
+(1)     18E : 02 80 8D                   bsr     print_equal
+(1)     191 : EA 80 A8                   br      put_hex32
+(1)     194 :
+(1)     194 :                    case_cmp:                       ; "A rel B"
+(1)     194 : 02 80 76                   bsr     load_ab
+(1)     197 : 02 8E 79                   bsr     FCMP
+(1)     19A : 0A 0E                      beq     case_cmp_eq
+(1)     19C : 6A 07                      bgt     case_cmp_gt
+(1)     19E : 14 A0 3C                   movb    '<', r0
+(1)     1A1 : EA 0A                      br      print_expr
+(1)     1A3 :                    case_cmp_gt:
+(1)     1A3 : 14 A0 3E                   movb    '>', r0
+(1)     1A6 : EA 05                      br      print_expr
+(1)     1A8 :                    case_cmp_eq:
+(1)     1A8 : 14 A0 3D                   movb    '=', r0
+(1)     1AB :
+(1)     1AB :                    ;;; Print "A op B"
+(1)     1AB :                    ;;; @param R0 op
+(1)     1AB :                    ;;; @clobber R0-R2
+(1)     1AB :                    print_expr:
+(1)     1AB : D7 05                      movd    r0, tos
+(1)     1AD : 57 78 04                   movd    CASE_A(r7), r1
+(1)     1B0 : 02 80 89                   bsr     put_hex32
+(1)     1B3 : 02 BF 8A                   bsr     putspace
+(1)     1B6 : 17 B8                      movd    tos, r0
+(1)     1B8 : 02 BF 68                   bsr     putchar
+(1)     1BB : 02 BF 82                   bsr     putspace
+(1)     1BE : 57 78 08                   movd    CASE_B(r7), r1
+(1)     1C1 : EA 80 78                   br      put_hex32
+(1)     1C4 :
+(1)     1C4 :                    case_flti:                      ; "float word = result"
+(1)     1C4 : 57 A0 00 00 02 67          movd    str_float, r1
+(1)     1CA : 02 80 5F                   bsr     puts
+(1)     1CD : 57 78 04                   movd    CASE_A(r7), r1
+(1)     1D0 : 02 80 6E                   bsr     put_hex16
+(1)     1D3 : 02 37                      bsr     load_ab
+(1)     1D5 : 02 8E 3F                   bsr     FLTI
+(1)     1D8 : EA BF B6                   br      print_result
+(1)     1DB :                    case_fltl:                      ; "float long = result"
+(1)     1DB : 57 A0 00 00 02 67          movd    str_float, r1
+(1)     1E1 : 02 31                      bsr     print_str_a
+(1)     1E3 : 02 8E 35                   bsr     FLTL
+(1)     1E6 : EA BF A8                   br      print_result
+(1)     1E9 :                    case_fixi:                      ; "int A = word"
+(1)     1E9 : 57 A0 00 00 02 6E          movd    str_int, r1
+(1)     1EF : 02 23                      bsr     print_str_a
+(1)     1F1 : 02 8E 2B                   bsr     FIXI
+(1)     1F4 : 02 27                      bsr     print_equal
+(1)     1F6 : EA 80 48                   br      put_hex16
+(1)     1F9 :                    case_fixl:                      ; "long A = long"
+(1)     1F9 : 57 A0 00 00 02 73          movd    str_long, r1
+(1)     1FF : 02 13                      bsr     print_str_a
+(1)     201 : 02 8E 1F                   bsr     FIXL
+(1)     204 : EA BF 8A                   br      print_result
+(1)     207 :
+(1)     207 :                    ;;; Print "A op B", and load the operands
+(1)     207 :                    ;;; @param R0 op
+(1)     207 :                    ;;; @return R0 A
+(1)     207 :                    ;;; @return R1 B
+(1)     207 :                    ;;; @clobber R2
+(1)     207 :                    print_load:
+(1)     207 : 02 BF A4                   bsr     print_expr
+(1)     20A :                    ;;; Load the operands
+(1)     20A :                    ;;; @return R0 A
+(1)     20A :                    ;;; @return R1 B
+(1)     20A :                    load_ab:
+(1)     20A : 17 78 04                   movd    CASE_A(r7), r0
+(1)     20D : 57 78 08                   movd    CASE_B(r7), r1
+(1)     210 : 12 00                      ret     0
+(1)     212 :
+(1)     212 :                    ;;; Print a string and A, and load the operands
+(1)     212 :                    ;;; @param R1 string
+(1)     212 :                    ;;; @return R0 A
+(1)     212 :                    ;;; @return R1 B
+(1)     212 :                    ;;; @clobber R2
+(1)     212 :                    print_str_a:
+(1)     212 : 02 17                      bsr     puts
+(1)     214 : 57 78 04                   movd    CASE_A(r7), r1
+(1)     217 : 02 22                      bsr     put_hex32
+(1)     219 : EA 71                      br      load_ab
+(1)     21B :
+(1)     21B :                    ;;; Print " = "
+(1)     21B :                    ;;; @param R0 result
+(1)     21B :                    ;;; @return R1 result
+(1)     21B :                    ;;; @clobber R0
+(1)     21B :                    print_equal:
+(1)     21B : 57 00                      movd    r0, r1
+(1)     21D : 02 BF 20                   bsr     putspace
+(1)     220 : 14 A0 3D                   movb    '=', r0
+(1)     223 : 02 BE FD                   bsr     putchar
+(1)     226 : EA BF 17                   br      putspace
+(1)     229 :
+(1)     229 :                    ;;; Print a NUL-terminated string
+(1)     229 :                    ;;; @param R1 string
+(1)     229 :                    ;;; @clobber R0 R1
+(1)     229 :                    puts:
+(1)     229 : 14 48 00                   movb    0(r1), r0
+(1)     22C : 1C 00                      cmpqb   0, r0
+(1)     22E : 0A 09                      beq     puts_end
+(1)     230 : 02 BE F0                   bsr     putchar
+(1)     233 : 8F 08                      addqd   1, r1
+(1)     235 : EA 74                      br      puts
+(1)     237 :                    puts_end:
+(1)     237 : 12 00                      ret     0
+(1)     239 :
+(1)     239 :                    ;;; Print R1 in hex
+(1)     239 :                    ;;; @clobber R0-R2
+(1)     239 :                    put_hex32:
+(1)     239 : 94 A0 08                   movb    8, r2           ; digits
+(1)     23C : EA 09                      br      put_hex_loop
+(1)     23E :                    ;;; Print R1's low word in hex
+(1)     23E :                    ;;; @clobber R0-R2
+(1)     23E :                    put_hex16:
+(1)     23E : 4E 43 A0 10                rotd    16, r1
+(1)     242 : 94 A0 04                   movb    4, r2
+(1)     245 :                    put_hex_loop:
+(1)     245 : 4E 43 A0 04                rotd    4, r1           ; the top digit to bits 0-3
+(1)     249 : 17 08                      movd    r1, r0
+(1)     24B : 2B A0 00 00 00 0F          andd    0x0F, r0
+(1)     251 : 04 05 0A                   cmpb    r0, 10
+(1)     254 : AA 05                      blo     put_hex_dec
+(1)     256 : 00 A0 07                   addb    'A'-'0'-10, r0
+(1)     259 :                    put_hex_dec:
+(1)     259 : 00 A0 30                   addb    '0', r0
+(1)     25C : 02 BE C4                   bsr     putchar
+(1)     25F : 8C 17                      addqb   -1, r2
+(1)     261 : 1C 10                      cmpqb   0, r2
+(1)     263 : 1A 62                      bne     put_hex_loop
+(1)     265 : 12 00                      ret     0
+(1)     267 :
+(1)     267 : 66 6C 6F 61 74 20  str_float:      .byte   "float ", 0
+        26D : 00
+(1)     26E : 69 6E 74 20 00     str_int:        .byte   "int ", 0
+(1)     273 : 6C 6F 6E 67 20 00  str_long:       .byte   "long ", 0
+(1)     279 :
+(1)     27C :                            .align  4
+(1)     27C :                    cases:
+(1)     27C : 64 01 00 00 00 00          .double case_add, 0x3FC00000, 0x40100000  ; 1.5 + 2.25
+        282 : C0 3F 00 00 10 40
+(1)     288 : 64 01 00 00 00 00          .double case_add, 0x3FC00000, 0xC0100000  ; 1.5 + -2.25
+        28E : C0 3F 00 00 10 C0
+(1)     294 : 64 01 00 00 00 00          .double case_add, 0xBFC00000, 0xC0100000
+        29A : C0 BF 00 00 10 C0
+(1)     2A0 : 64 01 00 00 00 00          .double case_add, 0x40100000, 0xBFC00000
+        2A6 : 10 40 00 00 C0 BF
+(1)     2AC : 64 01 00 00 00 00          .double case_add, 0x3FC00000, 0xBFC00000  ; equal and opposite: +0
+        2B2 : C0 3F 00 00 C0 BF
+(1)     2B8 : 64 01 00 00 00 00          .double case_add, 0x00000000, 0xC0100000
+        2BE : 00 00 00 00 10 C0
+(1)     2C4 : 64 01 00 00 00 00          .double case_add, 0xC0100000, 0x00000000
+        2CA : 10 C0 00 00 00 00
+(1)     2D0 : 64 01 00 00 00 00          .double case_add, 0x80000000, 0x80000000  ; -0 + -0: +0
+        2D6 : 00 80 00 00 00 80
+(1)     2DC : 64 01 00 00 FF FF          .double case_add, 0x3FFFFFFF, 0x3F800001  ; a carry out
+        2E2 : FF 3F 01 00 80 3F
+(1)     2E8 : 64 01 00 00 00 00          .double case_add, 0x3F800000, 0x3B808081  ; aligned by 8 bits
+        2EE : 80 3F 81 80 80 3B
+(1)     2F4 : 64 01 00 00 00 00          .double case_add, 0x3F800000, 0x37808081  ; by 16
+        2FA : 80 3F 81 80 80 37
+(1)     300 : 64 01 00 00 00 00          .double case_add, 0x3F800000, 0x33800000  ; by 24: too small to count
+        306 : 80 3F 00 00 80 33
+(1)     30C : 64 01 00 00 00 00          .double case_add, 0x3F800000, 0x3C7FFFFF  ; by 7
+        312 : 80 3F FF FF 7F 3C
+(1)     318 : 64 01 00 00 B7 E6          .double case_add, 0x4640E6B7, 0x42F6E979  ; 12345.678 + 123.456
+        31E : 40 46 79 E9 F6 42
+(1)     324 : 64 01 00 00 B7 E6          .double case_add, 0x4640E6B7, 0xC2F6E979
+        32A : 40 46 79 E9 F6 C2
+(1)     330 : 64 01 00 00 01 00          .double case_add, 0x3F800001, 0xBF800000  ; all but the last bit cancel
+        336 : 80 3F 00 00 80 BF
+(1)     33C : 64 01 00 00 FF FF          .double case_add, 0x7F7FFFFF, 0x7F7FFFFF  ; overflow
+        342 : 7F 7F FF FF 7F 7F
+(1)     348 : 64 01 00 00 FF FF          .double case_add, 0xFF7FFFFF, 0xFF000000
+        34E : 7F FF 00 00 00 FF
+(1)     354 : 64 01 00 00 01 00          .double case_add, 0x00800001, 0x80800000  ; underflow
+        35A : 80 00 00 00 80 80
+(1)     360 : 6F 01 00 00 00 00          .double case_sub, 0x3FC00000, 0x40100000
+        366 : C0 3F 00 00 10 40
+(1)     36C : 6F 01 00 00 00 00          .double case_sub, 0x40100000, 0x3FC00000
+        372 : 10 40 00 00 C0 3F
+(1)     378 : 6F 01 00 00 00 00          .double case_sub, 0xBFC00000, 0x40100000
+        37E : C0 BF 00 00 10 40
+(1)     384 : 6F 01 00 00 DB 0F          .double case_sub, 0x40490FDB, 0x402DF854  ; pi - e
+        38A : 49 40 54 F8 2D 40
+(1)     390 : 6F 01 00 00 00 00          .double case_sub, 0x3F800000, 0x34000000  ; aligned by 23
+        396 : 80 3F 00 00 00 34
+(1)     39C : 6F 01 00 00 00 00          .double case_sub, 0x3F800000, 0x3BFFFF00
+        3A2 : 80 3F 00 FF FF 3B
+(1)     3A8 : 6F 01 00 00 00 80          .double case_sub, 0x3F808000, 0x3F800001  ; 7 bits cancel
+        3AE : 80 3F 01 00 80 3F
+(1)     3B4 : 6F 01 00 00 DB 0F          .double case_sub, 0x40490FDB, 0x40490FDB
+        3BA : 49 40 DB 0F 49 40
+(1)     3C0 : 6F 01 00 00 00 00          .double case_sub, 0x00000000, 0x3FC00000
+        3C6 : 00 00 00 00 C0 3F
+(1)     3CC : 6F 01 00 00 FF FF          .double case_sub, 0x7F7FFFFF, 0xFF7FFFFF
+        3D2 : 7F 7F FF FF 7F FF
+(1)     3D8 : 7A 01 00 00 00 00          .double case_mul, 0x3FC00000, 0x40200000  ; 1.5 * 2.5
+        3DE : C0 3F 00 00 20 40
+(1)     3E4 : 7A 01 00 00 00 00          .double case_mul, 0x3FC00000, 0xC0200000
+        3EA : C0 3F 00 00 20 C0
+(1)     3F0 : 7A 01 00 00 00 00          .double case_mul, 0xBFC00000, 0xC0200000
+        3F6 : C0 BF 00 00 20 C0
+(1)     3FC : 7A 01 00 00 DB 0F          .double case_mul, 0x40490FDB, 0x402DF854
+        402 : 49 40 54 F8 2D 40
+(1)     408 : 7A 01 00 00 DB 0F          .double case_mul, 0x40490FDB, 0x40490FDB  ; a square
+        40E : 49 40 DB 0F 49 40
+(1)     414 : 7A 01 00 00 DB 0F          .double case_mul, 0xC0490FDB, 0xC0490FDB
+        41A : 49 C0 DB 0F 49 C0
+(1)     420 : 7A 01 00 00 FF 00          .double case_mul, 0x3F8000FF, 0x3F80FF01  ; the low bytes count
+        426 : 80 3F 01 FF 80 3F
+(1)     42C : 7A 01 00 00 B7 E6          .double case_mul, 0x4640E6B7, 0xC2F6E97A
+        432 : 40 46 7A E9 F6 C2
+(1)     438 : 7A 01 00 00 00 FE          .double case_mul, 0x3FFFFE00, 0x3FFFFE00
+        43E : FF 3F 00 FE FF 3F
+(1)     444 : 7A 01 00 00 00 00          .double case_mul, 0x00000000, 0xC0200000
+        44A : 00 00 00 00 20 C0
+(1)     450 : 7A 01 00 00 00 00          .double case_mul, 0xC0200000, 0x80000000
+        456 : 20 C0 00 00 00 80
+(1)     45C : 7A 01 00 00 00 00          .double case_mul, 0x7F000000, 0x3FFFFFFF  ; just in range
+        462 : 00 7F FF FF FF 3F
+(1)     468 : 7A 01 00 00 00 00          .double case_mul, 0x7F000000, 0x40000000  ; overflow
+        46E : 00 7F 00 00 00 40
+(1)     474 : 7A 01 00 00 00 00          .double case_mul, 0x7F000000, 0xC0000000
+        47A : 00 7F 00 00 00 C0
+(1)     480 : 7A 01 00 00 00 00          .double case_mul, 0x00800000, 0x3F800000  ; just in range
+        486 : 80 00 00 00 80 3F
+(1)     48C : 7A 01 00 00 00 00          .double case_mul, 0x80800000, 0x3F000000  ; underflow
+        492 : 80 80 00 00 00 3F
+(1)     498 : 85 01 00 00 00 00          .double case_div, 0x40F00000, 0x40200000  ; 7.5 / 2.5
+        49E : F0 40 00 00 20 40
+(1)     4A4 : 85 01 00 00 00 00          .double case_div, 0x3F800000, 0x40400000  ; 1 / 3
+        4AA : 80 3F 00 00 40 40
+(1)     4B0 : 85 01 00 00 00 00          .double case_div, 0xBF800000, 0x40400000
+        4B6 : 80 BF 00 00 40 40
+(1)     4BC : 85 01 00 00 00 00          .double case_div, 0xC0400000, 0xBF800000
+        4C2 : 40 C0 00 00 80 BF
+(1)     4C8 : 85 01 00 00 DB 0F          .double case_div, 0x40490FDB, 0x402DF854
+        4CE : 49 40 54 F8 2D 40
+(1)     4D4 : 85 01 00 00 54 F8          .double case_div, 0x402DF854, 0x40490FDB
+        4DA : 2D 40 DB 0F 49 40
+(1)     4E0 : 85 01 00 00 B7 E6          .double case_div, 0x4640E6B7, 0xC2F6E979
+        4E6 : 40 46 79 E9 F6 C2
+(1)     4EC : 85 01 00 00 DB 0F          .double case_div, 0x40490FDB, 0x40490FDB
+        4F2 : 49 40 DB 0F 49 40
+(1)     4F8 : 85 01 00 00 00 00          .double case_div, 0x3F800000, 0x3FFFFFFF
+        4FE : 80 3F FF FF FF 3F
+(1)     504 : 85 01 00 00 00 00          .double case_div, 0x00000000, 0xC0400000
+        50A : 00 00 00 00 40 C0
+(1)     510 : 85 01 00 00 00 00          .double case_div, 0x3F800000, 0x00000000  ; by zero: the largest
+        516 : 80 3F 00 00 00 00
+(1)     51C : 85 01 00 00 00 00          .double case_div, 0xBF800000, 0x00000000
+        522 : 80 BF 00 00 00 00
+(1)     528 : 85 01 00 00 00 00          .double case_div, 0x00000000, 0x00000000
+        52E : 00 00 00 00 00 00
+(1)     534 : 85 01 00 00 00 00          .double case_div, 0x7F000000, 0x3F000000  ; overflow
+        53A : 00 7F 00 00 00 3F
+(1)     540 : 85 01 00 00 00 00          .double case_div, 0x7F000000, 0xBF000000
+        546 : 00 7F 00 00 00 BF
+(1)     54C : 85 01 00 00 00 00          .double case_div, 0x00800000, 0x3F800000  ; just in range
+        552 : 80 00 00 00 80 3F
+(1)     558 : 85 01 00 00 00 00          .double case_div, 0x00800000, 0xC0000000  ; underflow
+        55E : 80 00 00 00 00 C0
+(1)     564 : 94 01 00 00 00 00          .double case_cmp, 0x3FC00000, 0x40200000
+        56A : C0 3F 00 00 20 40
+(1)     570 : 94 01 00 00 00 00          .double case_cmp, 0x40200000, 0x3FC00000
+        576 : 20 40 00 00 C0 3F
+(1)     57C : 94 01 00 00 00 00          .double case_cmp, 0x40200000, 0x40200000
+        582 : 20 40 00 00 20 40
+(1)     588 : 94 01 00 00 00 00          .double case_cmp, 0xC0200000, 0xBFC00000
+        58E : 20 C0 00 00 C0 BF
+(1)     594 : 94 01 00 00 00 00          .double case_cmp, 0xBFC00000, 0xC0200000
+        59A : C0 BF 00 00 20 C0
+(1)     5A0 : 94 01 00 00 00 00          .double case_cmp, 0xC0200000, 0xC0200000
+        5A6 : 20 C0 00 00 20 C0
+(1)     5AC : 94 01 00 00 00 00          .double case_cmp, 0xBFC00000, 0x3FC00000
+        5B2 : C0 BF 00 00 C0 3F
+(1)     5B8 : 94 01 00 00 00 00          .double case_cmp, 0x3FC00000, 0xBFC00000
+        5BE : C0 3F 00 00 C0 BF
+(1)     5C4 : 94 01 00 00 00 00          .double case_cmp, 0x00000000, 0x80000000  ; 0 = -0
+        5CA : 00 00 00 00 00 80
+(1)     5D0 : 94 01 00 00 00 00          .double case_cmp, 0x00000000, 0xBFC00000
+        5D6 : 00 00 00 00 C0 BF
+(1)     5DC : 94 01 00 00 00 00          .double case_cmp, 0x00000000, 0x3FC00000
+        5E2 : 00 00 00 00 C0 3F
+(1)     5E8 : 94 01 00 00 00 80          .double case_cmp, 0x3F808000, 0x3F807FFF  ; the low words decide
+        5EE : 80 3F FF 7F 80 3F
+(1)     5F4 : 94 01 00 00 00 80          .double case_cmp, 0xBF808000, 0xBF807FFF
+        5FA : 80 BF FF 7F 80 BF
+(1)     600 : C4 01 00 00 00 00          .double case_flti, 0x00000000, 0
+        606 : 00 00 00 00 00 00
+(1)     60C : C4 01 00 00 01 00          .double case_flti, 0x00000001, 0
+        612 : 00 00 00 00 00 00
+(1)     618 : C4 01 00 00 FF FF          .double case_flti, 0x0000FFFF, 0        ; -1
+        61E : 00 00 00 00 00 00
+(1)     624 : C4 01 00 00 2C 01          .double case_flti, 0x0000012C, 0        ; 300
+        62A : 00 00 00 00 00 00
+(1)     630 : C4 01 00 00 FF 7F          .double case_flti, 0x00007FFF, 0
+        636 : 00 00 00 00 00 00
+(1)     63C : C4 01 00 00 00 80          .double case_flti, 0x00008000, 0        ; -32768
+        642 : 00 00 00 00 00 00
+(1)     648 : C4 01 00 00 39 30          .double case_flti, 0x00003039, 0        ; 12345
+        64E : 00 00 00 00 00 00
+(1)     654 : DB 01 00 00 00 00          .double case_fltl, 0x00000000, 0
+        65A : 00 00 00 00 00 00
+(1)     660 : DB 01 00 00 01 00          .double case_fltl, 0x00000001, 0
+        666 : 00 00 00 00 00 00
+(1)     66C : DB 01 00 00 FF FF          .double case_fltl, 0xFFFFFFFF, 0
+        672 : FF FF 00 00 00 00
+(1)     678 : DB 01 00 00 15 CD          .double case_fltl, 0x075BCD15, 0        ; 123456789
+        67E : 5B 07 00 00 00 00
+(1)     684 : DB 01 00 00 EB 32          .double case_fltl, 0xF8A432EB, 0        ; -123456789
+        68A : A4 F8 00 00 00 00
+(1)     690 : DB 01 00 00 FF FF          .double case_fltl, 0x7FFFFFFF, 0
+        696 : FF 7F 00 00 00 00
+(1)     69C : DB 01 00 00 00 00          .double case_fltl, 0x80000000, 0
+        6A2 : 00 80 00 00 00 00
+(1)     6A8 : DB 01 00 00 45 23          .double case_fltl, 0x00012345, 0
+        6AE : 01 00 00 00 00 00
+(1)     6B4 : DB 01 00 00 00 00          .double case_fltl, 0xFFFF0000, 0
+        6BA : FF FF 00 00 00 00
+(1)     6C0 : E9 01 00 00 00 00          .double case_fixi, 0x00000000, 0
+        6C6 : 00 00 00 00 00 00
+(1)     6CC : E9 01 00 00 FF FF          .double case_fixi, 0x3F7FFFFF, 0        ; just below 1
+        6D2 : 7F 3F 00 00 00 00
+(1)     6D8 : E9 01 00 00 00 00          .double case_fixi, 0x40200000, 0        ; 2.5
+        6DE : 20 40 00 00 00 00
+(1)     6E4 : E9 01 00 00 00 00          .double case_fixi, 0xC0200000, 0
+        6EA : 20 C0 00 00 00 00
+(1)     6F0 : E9 01 00 00 FF FF          .double case_fixi, 0x46FFFFFF, 0        ; just below 32768
+        6F6 : FF 46 00 00 00 00
+(1)     6FC : E9 01 00 00 00 00          .double case_fixi, 0x47000000, 0
+        702 : 00 47 00 00 00 00
+(1)     708 : E9 01 00 00 B7 E6          .double case_fixi, 0x4640E6B7, 0        ; 12345.678
+        70E : 40 46 00 00 00 00
+(1)     714 : E9 01 00 00 00 00          .double case_fixi, 0xC7000000, 0        ; -32768
+        71A : 00 C7 00 00 00 00
+(1)     720 : E9 01 00 00 00 00          .double case_fixi, 0xC7800000, 0
+        726 : 80 C7 00 00 00 00
+(1)     72C : F9 01 00 00 FF FF          .double case_fixl, 0x3F7FFFFF, 0
+        732 : 7F 3F 00 00 00 00
+(1)     738 : F9 01 00 00 00 00          .double case_fixl, 0x40200000, 0
+        73E : 20 40 00 00 00 00
+(1)     744 : F9 01 00 00 00 00          .double case_fixl, 0xC0200000, 0
+        74A : 20 C0 00 00 00 00
+(1)     750 : F9 01 00 00 A3 79          .double case_fixl, 0x4CEB79A3, 0        ; 123456792
+        756 : EB 4C 00 00 00 00
+(1)     75C : F9 01 00 00 A3 79          .double case_fixl, 0xCCEB79A3, 0
+        762 : EB CC 00 00 00 00
+(1)     768 : F9 01 00 00 FF 00          .double case_fixl, 0x478000FF, 0        ; 65537.99
+        76E : 80 47 00 00 00 00
+(1)     774 : F9 01 00 00 B7 E6          .double case_fixl, 0xC640E6B7, 0
+        77A : 40 C6 00 00 00 00
+(1)     780 : F9 01 00 00 FF FF          .double case_fixl, 0x4EFFFFFF, 0
+        786 : FF 4E 00 00 00 00
+(1)     78C : F9 01 00 00 00 00          .double case_fixl, 0x4F000000, 0        ; 2^31
+        792 : 00 4F 00 00 00 00
+(1)     798 : F9 01 00 00 00 00          .double case_fixl, 0xCF000000, 0
+        79E : 00 CF 00 00 00 00
+(1)     7A4 : F9 01 00 00 00 00          .double case_fixl, 0xCF800000, 0
+        7AA : 80 CF 00 00 00 00
+(1)     7B0 : 00 00 00 00                .double 0

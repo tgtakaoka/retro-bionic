@@ -4,7 +4,7 @@ ASM=asm
 
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
      fmandel_ffp.hex ffp.hex chase.hex svcint.hex restart.hex \
-     blkdisk.hex netbsd20.hex
+     blkdisk.hex netbsd20.hex arith_ffp.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
