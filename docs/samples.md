@@ -87,11 +87,13 @@ Two more directories hold no CPU's programs: [`arith`](../samples/arith/README.m
 | `mandelbrot` | Draws the Mandelbrot set as ASCII art, in 16-bit integers. [Watch every chip do it](mandelbrot.md) |
 | `fmandel`, `dmandel` | The same picture in [floating point](#floating-point), single and double precision |
 | `arith` | Checks add, subtract, multiply, divide and compare, and prints the results |
+| `arith_ffp` | Checks every routine of our [fast floating point](#fast-floating-point), and prints the results in hex |
 | `echo` | Prints back what you type, polling the serial port |
 | `echoir` | The same, receiving by interrupt |
 | `echoitr` | Receives and transmits by interrupt, and prints each character's code in hex and binary |
 
-`arith` ends by itself. The others run until you stop them or type Ctrl-@ (NUL).
+`arith` and `arith_ffp` end by themselves. The others run until you stop them or type Ctrl-@
+(NUL).
 
 Related chips share code. A chip runs its family's older programs unchanged, and has a
 directory of its own only for what its own instructions or devices improve.
@@ -138,7 +140,20 @@ Motorola's MC68343. It trades exactness at the edges for speed:
   long integers. Programs call it through a jump table at its load address.
 
 Every version follows the same rules, so all draw the same picture. The comment at the top
-of each source file describes the registers it uses.
+of each source file describes the registers it uses, and
+[`ffp.hpp`](../samples/arith/ffp.hpp) is the same library in C++.
+
+`arith_ffp` checks a library. It calls every routine on fixed numbers and prints the
+bits of each in hex, `3F800000` for 1.0, to show truncation in the lowest bit:
+
+```
+3F800000 / 40400000 = 3EAAAAAA
+BFC00000 < 3FC00000
+int C0200000 = FFFE
+```
+
+The second line compares two floats, and `int` and `long` convert one to a 16-bit and a
+32-bit integer. [`arith_ffp.golden`](../samples/arith/arith_ffp.golden) has the right answers.
 
 ## Running one
 
