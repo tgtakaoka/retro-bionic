@@ -7,6 +7,7 @@ the TMS9995 also runs [`samples/tms9900`](../tms9900). The console is the MC6850
 |---|---|
 | `mandelbrot`, `arith` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
