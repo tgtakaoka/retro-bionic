@@ -5,7 +5,7 @@ ASM=asm
 # The samples and the CP/M 2.2 cold boot and BIOS; the system's disks
 # are `make cpm80`.
 all: echo.hex echoir.hex echoitr.hex arith.hex mandelbrot.hex \
-     cpm80.hex cpm80bios.hex fmandel_ffp.hex ffp.hex
+     cpm80.hex cpm80bios.hex fmandel_ffp.hex ffp.hex arith_ffp.hex
 
 %.hex:	%.asm
 	$(ASM) -l $*.lst -o $@ $<
