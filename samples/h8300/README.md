@@ -7,6 +7,7 @@ For the H8/323. The console is the MC6850 at $FF80.
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `sci` | `echo` on the chip's own serial port |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 `sci` needs firmware built with the serial handler, which is off by default.
 
