@@ -1,12 +1,9 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
 ;;; samples/arith/fmandel.c in float, by calls to our own fast floating
-;;; point, ffp.s19, which L loads off the SD card. Both run copied to
-;;; F680, which is the H8/536's on-chip RAM, off the bus, and plain memory on
-;;; the H8/510.
+;;; point, ffp.s19, which L loads off the SD card. The program, the
+;;; library and the workspace are all in main memory.
         include "h8500.inc"
         include "ffp_entry.inc"
-FFP_AT: equ     $F680           ; the H8/536's on-chip RAM
-FMANDEL_AT:     equ     FFP_AT+FFP_SIZE
 
 ;;; MC6850 Asynchronous Communication Interface Adapter
 ACIA:   equ     $F000
@@ -20,7 +17,7 @@ rx_queue:       .res.b  rx_queue_size
 tx_queue_size:  equ     128
 tx_queue:       .res.b  tx_queue_size
 ;;; fmandel's workspace, a page that BR points at for @aa:8
-VARS:           equ     $FE00   ; on-chip on the H8/536
+VARS:           equ     $2100
 
 stack:  equ     $1000
 
@@ -52,25 +49,10 @@ initialize:
         ;; #IRQ0, low-level triggered, at level 1; the debugger enables the
         ;; #IRQ0 pin, whose register differs between the chips
         mov.b   #IPRA_IRQ0_1_gc, @IPRA
-        ;; ffp.s19 and fmandel to F680
-        mov.w   #FFP, r4
-        mov.w   #FFP_AT, r5
-        mov.w   #FFP_SIZE/2-1, r6
-copy_ffp:
-        mov.w   @r4+, r0
-        mov.w   r0, @r5+
-        scb/f   r6, copy_ffp
-        mov.w   #fmandel, r4
-        mov.w   #FMANDEL_AT, r5
-        mov.w   #(fmandel_end-fmandel)/2, r6
-copy_fmandel:
-        mov.w   @r4+, r0
-        mov.w   r0, @r5+
-        scb/f   r6, copy_fmandel
         andc.w  #~SR_I_gm, sr   ; enable IRQ
 
 loop:
-        jsr     @FMANDEL_AT
+        bsr     fmandel
         bsr     newline
         mov.w   #tx_queue, r1
         bsr     queue_wait_empty

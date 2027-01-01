@@ -1,7 +1,6 @@
 ;;; -*- mode: asm; mode: flyspell-prog; -*-
         include "h8500.inc"
         include "ffp_entry.inc"
-FFP_AT: equ     FFP
 
 ;;; ffp.inc as firmware, entered through a jump table at FFP in
 ;;; ffp_entry.inc's order. fmandel_ffp loads it off the SD card as
