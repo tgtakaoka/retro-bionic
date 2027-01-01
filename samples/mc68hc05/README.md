@@ -7,6 +7,7 @@ For the MC68HC05C0; the MC68HC08AZ0 runs them too. The console is the MC6850 at 
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `sci`, `sciir`, `sciitr` | `echo`, `echoir` and `echoitr` on the on-chip SCI |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
