@@ -17,5 +17,4 @@ Then `R` resets the CPU and `G` runs it. See
 ## Floating point
 
 `fmandel_ffp` runs on our [fast floating point](../../docs/samples.md#fast-floating-point),
-[`ffp.inc`](ffp.inc), at $4000. After the program, load `h8500/ffp.s19`. It copies the
-library to $F680, which is fast on-chip RAM on the H8/536.
+[`ffp.inc`](ffp.inc), at $4000. After the program, load `h8500/ffp.s19`.

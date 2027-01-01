@@ -2,13 +2,12 @@
 ;;; samples/arith/fmandel.c in float, by calls to our own fast floating
 ;;; point, ffp.inc, through the jump table of ffp_entry.inc. The calls
 ;;; keep no register but SP, so every variable lives in the page VARS,
-;;; which BR points at: @aa:8 reaches it in two bytes. fmandel to
-;;; fmandel_end runs anywhere it is copied.
+;;; which BR points at: @aa:8 reaches it in two bytes.
 
 ;;; Print one 79x25 frame of the Mandelbrot set in float: each point is
 ;;; its escape iteration in hex, or a space if it does not escape in 16.
 ;;; Halts to system when a NUL is received.
-        align   2               ; copied by words
+        align   2
 fmandel:
         mov.w   #-12, @vY:8     ; Y=-12
 fmandel_y:
@@ -117,7 +116,6 @@ next_x:
         cmp.w   #13, @vY:8
         blt     fmandel_y       ; if Y<13
         rts
-fmandel_end:
 
 ;;; 0.0458, 0.08333 and 4.0 in float
 kCA:    equ     $3D3B98C8
