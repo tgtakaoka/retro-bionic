@@ -1,7 +1,7 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue.svg)](LICENSE.md)
 [![PlatformIO CI](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml/badge.svg)](https://github.com/tgtakaoka/retro-bionic/actions/workflows/platformio-ci.yml)
-[![Targets](https://img.shields.io/badge/CPU%20targets-64-orange.svg)](docs/supported-cpus.md)
-[![Boards](https://img.shields.io/badge/KiCad%20boards-84-green.svg)](schematics)
+[![Targets](https://img.shields.io/badge/CPU%20targets-97-orange.svg)](docs/supported-cpus.md)
+[![Boards](https://img.shields.io/badge/KiCad%20boards-86-green.svg)](schematics)
 
 <div align="center">
 
@@ -66,7 +66,7 @@ and the CPU's 5 V, and a 48-pin socket with a lever, which takes a target board.
 
 Each kind of CPU has a small target board, with the few parts that chip needs. A memory chip
 on it holds the board's name, so the Teensy knows which CPU you plugged in. There are
-[85 of them](schematics), and all are open: KiCad projects, with files ready for a PCB maker.
+[86 of them](schematics), and all are open: KiCad projects, with files ready for a PCB maker.
 
 [More about the hardware](docs/hardware.md)
 
@@ -82,7 +82,7 @@ on it holds the board's name, so the Teensy knows which CPU you plugged in. Ther
 
 ## Supported CPUs
 
-96 CPUs, coprocessors included, from 8-bit microcontrollers to the 68000:
+97 CPUs, coprocessors included, from 8-bit microcontrollers to the 68000:
 
 | Vendor | Architectures |
 | --- | --- |
@@ -93,7 +93,7 @@ on it holds the board's name, so the Teensy knows which CPU you plugged in. Ther
 | Texas Instruments | TMS9900, TMS7000, TMS370, TMS320 |
 | DEC | PDP-8, PDP-11 |
 | National | SC/MP II, SC/MP III, NS32000 |
-| Hitachi | H16, H8/500 |
+| Hitachi | H16, H8/300, H8/500 |
 | RCA | COSMAC |
 | Fairchild | F8 |
 | Signetics | 2650 |

@@ -31,6 +31,8 @@ struct Mems : MatchMemory {
     Endian endian() const { return _endian; }
     // True if ADDRESS_BYTE and access 16-bit at once
     bool wordAccess() const { return _wordAccess; }
+    // Whether get_prog() returns the word at an address, for a dump.
+    virtual bool wordDump() const;
 
     // Maximum address of data memory
     virtual uint32_t maxData() const { return maxAddr(); }

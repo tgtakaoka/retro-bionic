@@ -265,6 +265,7 @@ These boards run from a timer:
 | P8086, D8087 | `P47`, CLK | `P52`, READY | 6 MHz |
 | S80C186XL20 | `P47`, X1 | `P52`, ARDY | 12.5 MHz |
 | HD641016 | `P47`, EXTAL | `P54`, `#WAIT` | 10 MHz |
+| H8/323 | `P47`, EXTAL | `P52`, `#WAIT` | 18.75 MHz |
 | H8/510, H8/536 | `P47`, EXTAL | `P52`, `#WAIT` | 18.75 MHz |
 | MC68008 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |
 | MC68000, MC68010 | `P47`, CLK | `P44`, `#DTACK` | 10 MHz |

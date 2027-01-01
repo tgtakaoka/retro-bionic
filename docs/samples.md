@@ -62,7 +62,8 @@ for and what else is in it.
 <tr><td><a href="../samples/ins8070/README.md"><code>ins8070</code></a></td><td>INS8070 (SC/MP III)</td></tr>
 <tr><td rowspan="2">National NS32000</td><td><a href="../samples/ns32016/README.md"><code>ns32016</code></a></td><td>NS32016</td></tr>
 <tr><td><a href="../samples/ns32081/README.md"><code>ns32081</code></a></td><td>NS32016 with an NS32081</td></tr>
-<tr><td rowspan="2">Hitachi</td><td><a href="../samples/h16/README.md"><code>h16</code></a></td><td>HD641016 (H16)</td></tr>
+<tr><td rowspan="3">Hitachi</td><td><a href="../samples/h16/README.md"><code>h16</code></a></td><td>HD641016 (H16)</td></tr>
+<tr><td><a href="../samples/h8300/README.md"><code>h8300</code></a></td><td>H8/323</td></tr>
 <tr><td><a href="../samples/h8500/README.md"><code>h8500</code></a></td><td>H8/510, H8/536</td></tr>
 <tr><td rowspan="2">RCA COSMAC</td><td><a href="../samples/cdp1802/README.md"><code>cdp1802</code></a></td><td>CDP1802</td></tr>
 <tr><td><a href="../samples/cdp1804a/README.md"><code>cdp1804a</code></a></td><td>CDP1804A</td></tr>
