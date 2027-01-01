@@ -9,6 +9,7 @@ For the Z280; it also boots [`samples/z180`](../z180)'s CP/M. The console is the
 | `cmandel` | `mandelbrot` with the on-chip cache on |
 | `mmu_echoir` | `echoir` through the MMU, its loop in user mode and its I/O behind system calls |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
