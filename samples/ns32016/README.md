@@ -6,6 +6,7 @@ For the NS32016, alone or with an NS32081. The console is the MC6850 at 0xFFFC00
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `chase` | Checks that the debugger doesn't take a data access for a trap |
 | `svcint` | System calls while a fast tick interrupts |
 | `restart` | Page faults under every kind of instruction; needs `I MMU`, then `R` |
