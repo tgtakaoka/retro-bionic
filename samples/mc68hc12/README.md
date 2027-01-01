@@ -7,6 +7,7 @@ For the MC68HC912BD32, MC9S12DG128 and MC9S12XDP512. The console is the MC6850 a
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `sci_*`, `sciir_*`, `sciitr_*` | `echo`, `echoir` and `echoitr` on the on-chip SCI0, `mc68hc12b` for the MC68HC912BD32 and `mc9s12d` for the MC9S12DG128 |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
