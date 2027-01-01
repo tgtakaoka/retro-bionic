@@ -6,6 +6,7 @@ For the MC68HC16Z1. The console is the MC6850 at $FFE00.
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 
 ## Running
 
