@@ -1,11 +1,13 @@
 #include "pins_z80.h"
 #include "debugger.h"
 #include "devs_z80.h"
+#include "digital_bus.h"
 #include "inst_z80.h"
 #include "mems_z80.h"
 #include "regs_z80.h"
 #include "signals_z80.h"
 
+// DIAGNOSTIC: Teensy cycles per phase of a run's bus cycle; remove.
 namespace debugger {
 namespace z80 {
 
@@ -72,34 +74,37 @@ namespace {
 // TdCf(IORQf): max  85 ns; CLK- to #IORQ-
 // TdCf(IORQr): max  85 ns; CLK- to #IORQ+
 
-// Each pads a clock phase to the half period noted (125 ns of TcC) or
-// covers the parameter cited.
-constexpr auto clk_hi_ns = 100;      // 125 ns
-constexpr auto clk_lo_ns = 100;      // 125 ns
-constexpr auto clk_lo_addr = 10;     // +clk_lo_cntl; 125 ns
-constexpr auto clk_hi_addr = 55;     // 125 ns
-constexpr auto clk_lo_cntl = 58;     // +clk_lo_addr; 125 ns
-constexpr auto clk_hi_read = 80;     // TdCr(M1f)
-constexpr auto clk_hi_inject = 80;   // TdCf(MREQf)/TdCf(IORQf)
-constexpr auto clk_lo_read = 43;     // 125 ns
-constexpr auto clk_hi_next = 46;     // 125 ns
-constexpr auto clk_hi_write = 34;    // 125 ns
-constexpr auto clk_lo_get = 78;      // 125 ns
-constexpr auto clk_hi_memory = 79;   // 125 ns
-constexpr auto clk_hi_capture = 94;  // 125 ns
-constexpr auto clk_hi_io = 85;       // 125 ns
-constexpr auto clk_lo_input = 1;     // 125 ns
-constexpr auto clk_lo_refresh = 52;  // 125 ns
-constexpr auto clk_lo_exec = 6;      // 125 ns
-constexpr auto clk_lo_loop = 25;     // +clk_lo_addr; 125 ns
+// CLK runs free from the PWM. #WAIT, asserted except to end a cycle,
+// holds the CPU in a wait state from T2 of each memory cycle and TW of each
+// I/O cycle; it is sampled on each CLK fall from T2 on. The refresh in T3
+// and T4 of an M1 cycle is not held.
 
-inline void clk_hi() {
-    digitalWriteFast(PIN_CLK, HIGH);
-}
-
-inline void clk_lo() {
-    digitalWriteFast(PIN_CLK, LOW);
-}
+constexpr uint32_t clk_hz = 4054054;  // 150 MHz / 37; Z8400A 4 MHz
+// NMOS: each CLK half lasts at most 2 us.
+constexpr uint32_t clk_min_hz = 250000;
+#ifdef TUNE_CLOCK
+// K may overclock the CPU.
+constexpr auto clk_half_min_ns = 80;
+#else
+constexpr auto clk_half_min_ns = 110;  // TwCh/TwCl min
+#endif
+// Teensy cycles in a CLK clock at the slowest rate, so the waits below
+// hold at any rate.
+constexpr uint32_t clk_max_cycles = F_CPU / clk_min_hz;
+// #RESET must be active for at least three clocks.
+constexpr auto reset_ns = 5 * (1000000000 / clk_min_hz);
+// Waits for a bus cycle last 1000 clocks, far past an instruction's
+// internal states.
+constexpr auto cycle_cycles = 1000 * clk_max_cycles;
+// A strobe follows its request, and ends, within a few clocks.
+constexpr auto strobe_cycles = 4 * clk_max_cycles;
+// Refreshes prepareCycle() skips before giving up; one follows each
+// instruction fetch.
+constexpr auto skip_cycles = 16;
+// Bus cycles execute() takes before giving up on its injection.
+constexpr auto inject_cycles = 256;
+// Polls runMemory() makes for a cycle before prepareCycle() takes over.
+constexpr uint32_t fast_spins = 4096;
 
 inline void assert_nmi() {
     digitalWriteFast(PIN_NMI, LOW);
@@ -150,7 +155,6 @@ void negate_reset() {
 }
 
 constexpr uint8_t PINS_LOW[] = {
-        PIN_CLK,
         PIN_RESET,
 };
 
@@ -196,103 +200,95 @@ constexpr uint8_t PINS_INPUT[] = {
         PIN_BUSACK,
 };
 
-inline void clk_cycle_lo() {
-    clk_hi();
-    delayNanoseconds(clk_hi_ns);
-    clk_lo();
-}
-
-inline void clk_cycle() {
-    clk_cycle_lo();
-    delayNanoseconds(clk_lo_ns);
-}
-
 }  // namespace
 
-PinsZ80::PinsZ80() : PinsZ80Base() {
-    _mems = new MemsZ80();
+PinsZ80::PinsZ80() : PinsZ80Base(), _clock(clk_half_min_ns, clk_min_hz) {
+    _mems = new MemsZ80Dma();
     _devs = new DevsZ80(USART_BASE, _mems);
     _regs = new RegsZ80(this);
+#ifdef TUNE_CLOCK
+    _clockInput = clk_hz;
+#endif
 }
 
 void PinsZ80::resetPins() {
-    // Assert reset condition
+    // #RESET is asserted first: a glitch on CLK is harmless.
     pinsMode(PINS_LOW, sizeof(PINS_LOW), OUTPUT, LOW);
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
-
-    // #RESET must be active for at least three clock cycles for CPU
-    // to properly accept it.
-    for (auto i = 0; i < 5; i++)
-        clk_cycle();
+#ifdef TUNE_CLOCK
+    _clock.begin(_clockInput);
+#else
+    _clock.begin(clk_hz);
+#endif
+    _clock.start();
+    delayNanoseconds(reset_ns);
     negate_reset();
-    // Once #RESET goes inactive, two internal T cycles are consumed
-    // before the CPU resumes normal processing operation.
-    clk_cycle();
-    clk_cycle();
+    // #WAIT holds the first fetch.
+    assert_wait();
     Cycles::reset();
     prepareWait();
     _regs->setIp(InstZ80::ORG_RESET);
     _regs->save();
 }
 
+// Returns the cycle a strobe starts, held by #WAIT; a refresh is skipped.
 Signals *PinsZ80::prepareCycle() const {
     const auto s = Signals::put();
-    do {
-        delayNanoseconds(clk_lo_addr);
-        // TnH
-        clk_hi();
-        delayNanoseconds(clk_hi_addr);
-        s->getAddress();
-        // TnL
-        clk_lo();
-        delayNanoseconds(clk_lo_cntl);
-        s->getControl();
-    } while (s->nobus());
-    // #MREQ:T1L, #IORQ:T2L/Twa1L
-    return s;
+    for (auto skip = 0;; ++skip) {
+        if (skip >= skip_cycles) {
+            // Give up on a request that never moves data.
+            cli.println("?halt: no data cycle");
+            s->noCycle();
+            return s;
+        }
+        if (!waitUntil(
+                    [s] {
+                        s->getControl();
+                        return !s->nobus();
+                    },
+                    cycle_cycles)) {
+            // Give up rather than wedge the board, leaving the halt switch
+            // to stop the run.
+            cli.println("?halt: no bus cycle");
+            s->noCycle();
+            return s;
+        }
+        // #RD and #WR follow #MREQ and #IORQ; a refresh has neither.
+        waitUntil(
+                [s] {
+                    s->getControl();
+                    return s->nobus() || s->strobe();
+                },
+                strobe_cycles);
+        if (s->strobe()) {
+            s->getAddress();
+            return s;
+        }
+        waitUntil(
+                [s] {
+                    s->getControl();
+                    return s->nobus();
+                },
+                strobe_cycles);
+    }
 }
 
 Signals *PinsZ80::completeCycle(Signals *s) const {
-    // #MREQ:T2H, #IORQ:TwaH/Twa2H
-    clk_hi();
+    if (s->nobus())
+        return s;
     if (s->mreq()) {  // Memory read or write cycles
         if (s->read()) {
-            if (s->readMemory()) {
+            if (s->readMemory())
                 s->data = _mems->read(s->addr);
-                delayNanoseconds(clk_hi_read);
-            } else {
-                delayNanoseconds(clk_hi_inject);
-            }
-            // #MREQ:T2L
-            clk_lo();
             s->outData();
-            delayNanoseconds(clk_lo_read);
-            // #MREQ:T3H
-            clk_hi();
-            Cycles::next();
-            delayNanoseconds(clk_hi_next);
         } else {
-            delayNanoseconds(clk_hi_write);
-            Cycles::next();
-            // #MREQ:T2L
-            clk_lo();
-            delayNanoseconds(clk_lo_get);
             s->getData();
-            // #MREQ:T3H
-            clk_hi();
-            if (s->writeMemory()) {
+            if (s->writeMemory())
                 _mems->write(s->addr, s->data);
-                delayNanoseconds(clk_hi_memory);
-            } else {
-                delayNanoseconds(clk_hi_capture);
-            }
         }
     } else {  // Input or output cycles
-        delayNanoseconds(clk_hi_io);
         const uint8_t ioaddr = s->addr;
-        // #IORQ:TwaL/Twa2L
-        clk_lo();
         if (s->read()) {
             if (_devs->isSelected(ioaddr))
                 s->data = _devs->read(ioaddr);
@@ -306,39 +302,43 @@ Signals *PinsZ80::completeCycle(Signals *s) const {
             if (_devs->isSelected(ioaddr))
                 _devs->write(ioaddr, s->data);
         }
-        // T3H
-        clk_hi();
-        Cycles::next();
-        delayNanoseconds(clk_hi_next);
     }
-    // T3L
-    clk_lo();
-    delayNanoseconds(clk_lo_input);
+    // An interrupt here would leave #WAIT negated into the next cycle,
+    // which then ends unserved.
+    noInterrupts();
+    // assert_debug();
+    negate_wait();
+    // #MREQ stays low into a refresh; the strobe ends the cycle. The
+    // books wait until then, not to delay the release.
+    waitUntil(
+            [] {
+                const auto c = busRead(CNTL);
+                return (c & (CNTL_RD | CNTL_WR)) == (CNTL_RD | CNTL_WR) &&
+                       (c & (CNTL_M1 | CNTL_IORQ)) != 0;
+            },
+            strobe_cycles);
+    assert_wait();
+    // negate_debug();
+    interrupts();
+    Cycles::next();
     s->inputMode();
-    if (s->m1()) {
-        delayNanoseconds(clk_lo_refresh);
-        // T4H
-        clk_hi();
-        delayNanoseconds(clk_hi_ns);
-        // T4L
-        clk_lo();
-    }
     return s;
 }
 
+// The CPU comes to its next cycle by itself and waits there.
 Signals *PinsZ80::prepareWait() const {
-    assert_wait();
-    const auto s = prepareCycle();
-    // #MREQ:T2, #IORQ:Twa/Twa2
-    clk_cycle();
-    return s;
+    return prepareCycle();
 }
 
 Signals *PinsZ80::resumeCycle(uint16_t pc) const {
     const auto s = Signals::put();
-    negate_wait();
+    waitUntil(
+            [s] {
+                s->getControl();
+                return s->strobe();
+            },
+            cycle_cycles);
     s->setAddress(pc);
-    s->getControl();
     return completeCycle(s);
 }
 
@@ -352,7 +352,12 @@ uint16_t PinsZ80::execute(
     uint8_t inj = 0;
     uint8_t cap = 0;
     auto s = Signals::put();
-    while (true) {
+    for (auto n = 0;; ++n) {
+        if (n >= inject_cycles) {
+            cli.println("?halt: injection stalled");
+            prepareWait();
+            return addr;
+        }
         if (inj < len)
             s->inject(inst[inj]);
         if (cap < max)
@@ -377,14 +382,8 @@ uint16_t PinsZ80::execute(
             prepareWait();
             return addr;
         }
-        delayNanoseconds(clk_lo_exec);
         s = prepareCycle();
     }
-}
-
-void PinsZ80::idle() {
-    // Parked by #WAIT; this only keeps the clock alive.
-    clk_cycle_lo();
 }
 
 bool PinsZ80::isRst38Break(const Signals *org_rst) const {
@@ -401,9 +400,83 @@ bool PinsZ80::isRst38Break(const Signals *org_rst) const {
     return false;
 }
 
+// Serves plain memory cycles until one that needs completeCycle(): I/O, an
+// interrupt acknowledge, a fetch of 0038H, or no cycle at all. The CPU
+// samples #WAIT about 130 ns after #RD falls; released by then, with the
+// data out, a cycle has no wait state.
+bool PinsZ80::runMemory() const {
+    const auto mem = mems<MemsZ80Dma>()->bytes();
+    while (true) {
+        const auto s = Signals::put();
+        uint32_t c;
+        auto spins = fast_spins;
+        while (true) {
+            c = busRead(CNTL);
+            if ((c & CNTL_RD) == 0)
+                break;
+            if ((c & CNTL_IORQ) == 0 || --spins == 0)
+                return true;
+            if ((c & CNTL_MREQ) == 0) {
+                // #RD may follow #MREQ by a few ns. #RFSH is read first: an
+                // interrupt in between may end the refresh, and the cycle
+                // then held is not one.
+                const auto refresh = digitalReadFast(PIN_RFSH) == LOW;
+                c = busRead(CNTL);
+                if ((c & CNTL_RD) == 0 || (!refresh && (c & CNTL_MREQ) == 0))
+                    break;
+            }
+        }
+        if (c & CNTL_MREQ)
+            return true;
+        const uint32_t lo = PIN(AL);
+        const uint32_t hi = PIN(AM);
+        const uint16_t addr =
+                busValue(AL, lo) | busValue(AM, hi) | busValue(AH, hi);
+        if (c & CNTL_RD) {
+            // Released before #WR falls, half a clock after #WAIT's sample.
+            noInterrupts();
+            negate_wait();
+            waitUntil([] { return signal_wr() == LOW; }, strobe_cycles);
+            s->setCycle(addr, c);
+            s->getData();
+            mem[addr] = s->data;
+            waitUntil(
+                    [] {
+                        constexpr auto ended = CNTL_WR | CNTL_MREQ;
+                        return (busRead(CNTL) & ended) == ended;
+                    },
+                    strobe_cycles);
+            assert_wait();
+            interrupts();
+            Cycles::next();
+            continue;
+        }
+        if (addr == InstZ80::ORG_RST38H && (c & CNTL_M1) == 0)
+            return true;
+        const uint8_t data = mem[addr];
+        busWrite(D, data);
+        busMode(D, OUTPUT);
+        // An interrupt here would leave #WAIT negated into the next cycle.
+        noInterrupts();
+        negate_wait();
+        s->setCycle(addr, c);
+        s->data = data;
+        waitUntil([] { return signal_rd() != LOW; }, strobe_cycles);
+        s->inputMode();
+        assert_wait();
+        interrupts();
+        Cycles::next();
+        // The refresh leaves time to spare after a fetch.
+        if ((c & CNTL_M1) == 0 && _devs->loop() && haltSwitch())
+            return false;
+    }
+}
+
 bool PinsZ80::loop() {
     resumeCycle(_regs->nextIp());
     while (true) {
+        if (!runMemory())
+            return suspend();
         const auto s = prepareCycle();
         if (s->addr == InstZ80::ORG_RST38H && s->fetch()) {
             if (isRst38Break(s)) {
@@ -418,12 +491,8 @@ bool PinsZ80::loop() {
             }
         }
         completeCycle(s);
-        if (_devs->loop()) {
-            if (haltSwitch())
-                return suspend();
-        } else {
-            delayNanoseconds(clk_lo_loop);
-        }
+        if (_devs->loop() && haltSwitch())
+            return suspend();
     }
 }
 

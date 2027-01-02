@@ -14,6 +14,15 @@ MemsZ80::MemsZ80() : ExtMemory(Endian::ENDIAN_LITTLE), _maxAddr(UINT16_MAX) {
 #endif
 }
 
+MemsZ80Dma::MemsZ80Dma() : DmaMemory(Endian::ENDIAN_LITTLE) {
+#ifdef WITH_ASSEMBLER
+    _assembler = new libasm::z80::AsmZ80();
+#endif
+#ifdef WITH_DISASSEMBLER
+    _disassembler = new libasm::z80::DisZ80();
+#endif
+}
+
 }  // namespace z80
 }  // namespace debugger
 

@@ -259,6 +259,7 @@ These boards run from a timer:
 | P8080 | `P53`, PHI1; `P47`, PHI2 | `P54`, READY | 2.59 MHz |
 | Z8018008, Z8018010 | `P47`, EXTAL | `P52`, `#WAIT` | 16.67 MHz |
 | HD64180S | `P47`, EXTAL | `P52`, `#WAIT` | 18.75 MHz |
+| Z80 | `P47`, CLK | `P52`, `#WAIT` | 4.05 MHz |
 | NSC800 | `P50`, XIN | `P52`, `#WAIT` | 8.33 MHz |
 | KL5C80A12 | `P47`, XIN | `P52`, ERDY | 18.75 MHz |
 | KL5C8400 | `P47`, CLK | `P52`, `#WAIT` | 25 MHz |
