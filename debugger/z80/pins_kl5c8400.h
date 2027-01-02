@@ -91,6 +91,7 @@ private:
     uint32_t _m1Cycles = 0;
 
     uint32_t setClockRate(uint32_t hz);
+    bool runMemory() const;
     Signals *prepareCycle() const;
     Signals *completeCycle(Signals *signals) const;
     Signals *prepareWait() const;

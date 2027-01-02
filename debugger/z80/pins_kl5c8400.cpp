@@ -1,6 +1,7 @@
 #include "pins_kl5c8400.h"
 #include "debugger.h"
 #include "devs_z80.h"
+#include "digital_bus.h"
 #include "inst_z80.h"
 #include "mems_z80.h"
 #include "regs_z80.h"
@@ -10,7 +11,7 @@ namespace debugger {
 namespace kl5c8400 {
 
 using z80::InstZ80;
-using z80::MemsZ80;
+using z80::MemsZ80Dma;
 using z80::RegsZ80;
 using z80::waitUntil;
 
@@ -67,6 +68,8 @@ constexpr uint32_t pulse_margin_cycles = F_CPU / 1000000 * 10 / 1000;
 // go; and any other held cycle, past the longest internal states.
 constexpr auto intack_clocks = 8;
 constexpr auto held_clocks = 64;
+// Looks for a strobe before runMemory() gives up, past most internal states.
+constexpr auto fast_spins = 32;
 
 inline void assert_nmi() {
     digitalWriteFast(PIN_NMI, LOW);
@@ -148,7 +151,7 @@ PinsKl5c8400::PinsKl5c8400()
     : PinsZ80Base(), _clock(clk_half_min_ns, clk_min_hz) {
     _devs = new DevsZ80();
     _regs = new RegsZ80(this);
-    _mems = new MemsZ80();
+    _mems = new MemsZ80Dma();
 #ifdef TUNE_CLOCK
     _clockInput = clk_hz;
 #endif
@@ -225,12 +228,12 @@ Signals *PinsKl5c8400::completeCycle(Signals *s) const {
         return s;
     if (s->mrd()) {  // Memory read
         if (s->readMemory())
-            s->data = mems<MemsZ80>()->read_byte(s->addr);
+            s->data = mems<MemsZ80Dma>()->read_byte(s->addr);
         s->outData();
     } else if (s->mwr()) {  // Memory write
         s->getData();
         if (s->writeMemory())
-            mems<MemsZ80>()->write_byte(s->addr, s->data);
+            mems<MemsZ80Dma>()->write_byte(s->addr, s->data);
     } else {  // I/O cycles
         const uint8_t ioaddr = s->addr;
         if (s->iord()) {  // I/O read
@@ -333,9 +336,58 @@ bool PinsKl5c8400::isRst38Break(const Signals *org_rst) const {
     return false;
 }
 
+// Serves memory cycles until one that needs completeCycle(): I/O, one at
+// 0038H, or no strobe at all. The data is out before #WAIT lets the CPU go.
+// Returns false to halt.
+bool PinsKl5c8400::runMemory() const {
+    const auto mem = mems<MemsZ80Dma>()->bytes();
+    constexpr auto memory = CNTL_MRD | CNTL_MWR;
+    while (true) {
+        const auto s = Signals::put();
+        uint32_t c;
+        auto spins = fast_spins;
+        while (((c = busRead(CNTL)) & memory) == memory) {
+            if ((c & (CNTL_IORD | CNTL_IOWR)) != (CNTL_IORD | CNTL_IOWR) ||
+                    --spins == 0)
+                return true;
+        }
+        const auto start = ARM_DWT_CYCCNT;
+        const uint32_t lo = PIN(AL);
+        const uint32_t hi = PIN(AM);
+        const uint16_t addr =
+                busValue(AL, lo) | busValue(AM, hi) | busValue(AH, hi);
+        if (addr == InstZ80::ORG_RST38H)
+            return true;
+        const auto read = (c & CNTL_MRD) == 0;
+        if (read) {
+            s->data = mem[addr];
+            s->outData();
+        }
+        while (ARM_DWT_CYCCNT - start < _m1Cycles)
+            ;
+        s->setCycle(addr, busRead(CNTL));
+        if (!read) {
+            s->getData();
+            mem[addr] = s->data;
+        }
+        // As in completeCycle().
+        noInterrupts();
+        negate_wait();
+        waitUntil([] { return !Signals::busy(); }, strobe_clocks * _clkCycles);
+        s->inputMode();
+        assert_wait();
+        interrupts();
+        Cycles::next();
+        if (s->fetch() && _devs->loop() && haltSwitch())
+            return false;
+    }
+}
+
 Signals *PinsKl5c8400::loop() {
     resumeCycle(_regs->nextIp());
     while (true) {
+        if (!runMemory())
+            return suspend();
         const auto s = prepareCycle();
         if (s->addr == InstZ80::ORG_RST38H && s->fetch()) {
             if (isRst38Break(s)) {

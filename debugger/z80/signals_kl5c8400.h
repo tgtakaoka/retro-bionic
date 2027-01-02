@@ -16,6 +16,10 @@ struct Signals final : SignalsBase<Signals> {
     void outData() const;
     void inputMode() const;
     void setAddress(uint16_t _addr) { addr = _addr; }
+    void setCycle(uint16_t _addr, uint8_t _cntl) {
+        addr = _addr;
+        cntl() = _cntl;
+    }
     void print() const;
 
     bool nobus() const;
