@@ -10,7 +10,7 @@ namespace mos6502 {
 struct MemsMos6502 final : ExtMemory {
     MemsMos6502(DevsMos6502 *devs);
 
-    uint32_t maxAddr() const override { return UINT16_MAX; }
+    uint32_t maxAddr() const override;
     uint16_t read(uint32_t addr) const override {
         return _devs->isSelected(addr) ? _devs->read(addr) : read_byte(addr);
     }
