@@ -66,6 +66,7 @@
 #define PIN_BUSACK 30  /* P8.23 */
 
 #include "pins_z80_base.h"
+#include "pwm_clock.h"
 #include "signals_z80.h"
 
 namespace debugger {
@@ -75,14 +76,21 @@ struct PinsZ80 final : PinsZ80Base {
     PinsZ80();
 
     void resetPins() override;
-    void idle() override;
+    // The clock runs by itself.
+    void idle() override {}
     bool step(bool show) override;
     void run() override;
     void assertInt(uint8_t name) override;
     void negateInt(uint8_t name) override;
     void printCycles() override;
 
+#ifdef TUNE_CLOCK
+protected:
+    uint32_t setClockRate(uint32_t hz) override { return _clock.setRate(hz); }
+#endif
+
 private:
+    PwmClock<PIN_CLK> _clock;
     Signals *prepareCycle() const;
     Signals *completeCycle(Signals *signals) const;
     Signals *prepareWait() const;
@@ -91,6 +99,7 @@ private:
     Signals *inject(uint8_t data) const;
     bool isRst38Break(const Signals *org_rst) const;
     bool loop();
+    bool runMemory() const;
     bool suspend();
     bool rawStep();
     uint16_t execute(const uint8_t *inst, uint_fast8_t len, uint8_t *buf,

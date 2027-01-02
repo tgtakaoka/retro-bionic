@@ -18,6 +18,14 @@ private:
     uint32_t _maxAddr;
 };
 
+// 64 KB on chip, for a bus loop a cache miss on EXTMEM would hold up.
+struct MemsZ80Dma final : DmaMemory {
+    MemsZ80Dma();
+
+    uint32_t maxAddr() const override { return UINT16_MAX; }
+    static uint8_t *bytes() { return byteAt(0); }
+};
+
 }  // namespace z80
 }  // namespace debugger
 #endif

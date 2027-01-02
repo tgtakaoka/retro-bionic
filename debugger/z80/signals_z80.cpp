@@ -15,6 +15,10 @@ void Signals::getControl() {
     cntl() = busRead(CNTL);
 }
 
+void Signals::noCycle() {
+    cntl() = CNTL_RD | CNTL_WR | CNTL_M1 | CNTL_MREQ | CNTL_IORQ;
+}
+
 bool Signals::nobus() const {
     return (cntl() & (CNTL_MREQ | CNTL_IORQ)) == (CNTL_MREQ | CNTL_IORQ);
 }
@@ -47,6 +51,11 @@ bool Signals::fetch() const {
 
 bool Signals::intack() const {
     return (cntl() & (CNTL_M1 | CNTL_IORQ)) == 0;
+}
+
+// #RD, #WR or an interrupt acknowledge: a refresh has none.
+bool Signals::strobe() const {
+    return (cntl() & (CNTL_RD | CNTL_WR)) != (CNTL_RD | CNTL_WR) || intack();
 }
 
 void Signals::markRead() {

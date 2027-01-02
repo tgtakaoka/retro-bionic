@@ -13,6 +13,11 @@ struct Signals final : SignalsBase<Signals> {
     void outData() const;
     void inputMode() const;
     void setAddress(uint16_t _addr) { addr = _addr; }
+    void setCycle(uint16_t _addr, uint8_t _cntl) {
+        addr = _addr;
+        cntl() = _cntl;
+    }
+    void noCycle();
     void print() const;
 
     bool nobus() const;
@@ -23,6 +28,7 @@ struct Signals final : SignalsBase<Signals> {
     bool mwrite() const;
     bool fetch() const;
     bool intack() const;
+    bool strobe() const;
     void markRead();
 
 private:
