@@ -1,0 +1,526 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            .include "mos6502.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; MOS6502
+(1)       0 :                            cpu     6502
+(1)       0 :                    ;;; Processor Status Register P
+(1)       0 : =1                 P_CARRY         =       %00000001   ; set to 1 if carry occurred
+(1)       0 : =2                 P_ZERO          =       %00000010   ; set to 1 if result is zero
+(1)       0 : =4                 P_IRQ           =       %00000100   ; if 1, IRQ is disabled
+(1)       0 : =8                 P_DECIMAL       =       %00001000   ; if 1, decimal mode
+(1)       0 : =10                P_BRK           =       %00010000   ; if 1, BRK command
+(1)       0 : =40                P_OVERFLOW      =       %01000000   ; set to 1 if overflow occurred
+(1)       0 : =80                P_NEGATIVE      =       %10000000   ; set to 1 if result is negative
+(1)       0 :
+(1)       0 :                    ;;; Vector
+(1)       0 : =FFFA              VEC_NMI         =       $FFFA  ; $FFFA: Non Maskable Interrupt
+(1)       0 : =FFFC              VEC_RESET       =       $FFFC  ; $FFFC: Reset
+(1)       0 : =FFFE              VEC_IRQ         =       $FFFE  ; $FFFE: Interrupt Request and BRK command
+          0 :                            .include "ffp_entry.inc" ; ffp.asm, loaded apart
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(1)       0 :                    ;;; through its jump table at FFP, 3 bytes a slot. A and the result are
+(1)       0 :                    ;;; FPA, a float in the zero page, low byte first; B is the float in the
+(1)       0 :                    ;;; zero page that X points to; see ffp.inc. FFPW is the firmware's
+(1)       0 :                    ;;; working storage, also in the zero page, which the program must leave
+(1)       0 :                    ;;; alone.
+(1)       0 : =4000              FFP     =       $4000
+(1)       0 : =60                FPA     =       $60             ; 4 bytes
+(1)       0 : =64                FFPW    =       $64             ; to $7F
+(1)       0 : =4000              ffpAdd  =       FFP+0           ; FPA=FPA+B
+(1)       0 : =4003              ffpSub  =       FFP+3           ; FPA=FPA-B
+(1)       0 : =4006              ffpMul  =       FFP+6           ; FPA=FPA*B
+(1)       0 : =4009              ffpDiv  =       FFP+9           ; FPA=FPA/B
+(1)       0 : =400C              ffpCmp  =       FFP+12          ; A, N and Z=-1, 0 or 1, the sign of FPA-B
+(1)       0 : =400F              ffpFlti =       FFP+15          ; FPA=float(X:A)
+(1)       0 : =4012              ffpFltl =       FFP+18          ; FPA=float(FPA as a long)
+(1)       0 : =4015              ffpFixi =       FFP+21          ; X:A=int(FPA)
+(1)       0 : =4018              ffpFixl =       FFP+24          ; FPA=long(FPA)
+          0 :
+          0 :                    ;;; MC6850 Asynchronous Communication Interface Adapter
+          0 : =DF00              ACIA    =       $DF00
+          0 :                            .include "mc6850.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; MC6850
+(1)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(1)       0 :
+(1)       0 :                    ;;; Control register (write)
+(1)       0 : =DF00              ACIA_control    =       ACIA+0
+(1)       0 :                            ;; Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm          =       %11    ; Group mask
+(1)       0 : =0                 CDS_DIV1_gc     =       %00000000 ; /1
+(1)       0 : =1                 CDS_DIV16_gc    =       %00000001 ; /16
+(1)       0 : =2                 CDS_DIV64_gc    =       %00000010 ; /64
+(1)       0 : =3                 CDS_RESET_gc    =       %00000011 ; Master Reset
+(1)       0 :                            ;; Word Select Bits
+(1)       0 : =1C                WSB_gm          =       %00011100 ; Group mask
+(1)       0 : =0                 WSB_7E2_gc      =       %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc      =       %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc      =       %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc      =       %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc      =       %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc      =       %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc      =       %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc      =       %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            ;; Transmit Control Bits
+(1)       0 : =60                TCB_gm          =       %01100000 ; Group mask
+(1)       0 : =0                 TCB_DI_gc       =       %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc       =       %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc      =       %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc    =       %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                                                      ; Transmit Break Level
+(1)       0 : =80                RIEB_bm         =       %10000000 ; Receive Interrupt Enable Bit mask
+(1)       0 :
+(1)       0 :                    ;;; Status register (read)
+(1)       0 : =DF00              ACIA_status     =       ACIA+0
+(1)       0 : =1                 RDRF_bm         =       %00000001 ; Receive Data Register Full
+(1)       0 : =2                 TDRE_bm         =       %00000010 ; Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm         =       %00000100 ; Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm         =       %00001000 ; Clear To Send Flag
+(1)       0 : =10                FERR_bm         =       %00010000 ; Frame Error Flag
+(1)       0 : =20                OVRN_bm         =       %00100000 ; Receiver Overrun Flag
+(1)       0 : =40                PERR_bm         =       %01000000 ; Parity Error Flag
+(1)       0 : =80                IRQF_bm         =       %10000000 ; Interrupt Request Flag
+(1)       0 :
+(1)       0 :                    ;;; Data register
+(1)       0 : =DF01              ACIA_data       =       ACIA+1
+          0 : =94                RX_INT_TX_NO    =       WSB_8N1_gc|RIEB_bm
+          0 : =B4                RX_INT_TX_INT   =       WSB_8N1_gc|RIEB_bm|TCB_EI_gc
+          0 :
+       FFFA :                            *=      VEC_NMI
+       FFFA : 5B 12                      .word   isr_nmi
+       FFFC :
+       FFFE :                            *=      VEC_IRQ
+       FFFE : 21 12                      .word   isr_irq
+      10000 :
+       FFFC :                            *=      VEC_RESET
+       FFFC : 00 10                      .word   initialize
+       FFFE :
+         80 :                            *=      $80
+         80 :                    queue_tmp:
+         82 :                            *=      *+2
+         82 :                    rx_queue:
+         86 :                            *=      *+queue_buf
+         86 : 00 20                      .word   $2000           ; buffer address
+         88 : =80                rx_queue_size   =       128
+         88 :                    tx_queue:
+         8C :                            *=      *+queue_buf
+         8C : 80 20                      .word   $2000 + rx_queue_size ; buffer address
+         8E : =80                tx_queue_size   =       128
+         8E :
+         8E :                    ;;; Working space for fmandel_ffp.inc, below ffp.asm's FPA at $60
+         20 :                            *=      $20
+         24 :                    vKCA:   *=      *+4             ; 0.0458
+         28 :                    vKCB:   *=      *+4             ; 0.08333
+         2C :                    vK4:    *=      *+4             ; 4.0
+         30 :                    vCA:    *=      *+4
+         34 :                    vCB:    *=      *+4
+         38 :                    vA:     *=      *+4
+         3C :                    vB:     *=      *+4
+         40 :                    vQ:     *=      *+4
+         44 :                    vT:     *=      *+4
+         45 :                    vY:     *=      *+1
+         46 :                    vX:     *=      *+1
+         47 :                    vI:     *=      *+1
+         47 :
+       1000 :                            *=      $1000
+       1000 : =1FF               stack   =       $01FF
+       1000 :                    initialize:
+       1000 : A2 FF                      ldx     #stack & $FF
+       1002 : 9A                         txs
+       1003 : D8                         cld                     ; D is undefined after reset
+       1004 : A2 82                      ldx     #rx_queue
+       1006 : A9 80                      lda     #rx_queue_size
+       1008 : 20 C4 11                   jsr     queue_init
+       100B : A2 88                      ldx     #tx_queue
+       100D : A9 80                      lda     #tx_queue_size
+       100F : 20 C4 11                   jsr     queue_init
+       1012 :                            ;; initialize ACIA
+       1012 : A9 03                      lda     #CDS_RESET_gc   ; master reset
+       1014 : 8D 00 DF                   sta     ACIA_control
+       1017 : A9 94                      lda     #RX_INT_TX_NO
+       1019 : 8D 00 DF                   sta     ACIA_control
+       101C : 58                         cli                     ; enable IRQ
+       101D :
+       101D :                    loop:
+       101D : 20 4E 10                   jsr     fmandel
+       1020 : 20 3F 10                   jsr     newline
+       1023 : 4C 1D 10                   jmp     loop
+       1026 :
+       1026 :                    ;;; Get character
+       1026 :                    ;;; @return A
+       1026 :                    ;;; @return P.C 1 if no character
+       1026 :                    ;;; @clobber X Y
+       1026 :                    getchar:
+       1026 : A2 82                      ldx     #rx_queue
+       1028 : 78                         sei                     ; disable IRQ
+       1029 : 20 02 12                   jsr     queue_remove
+       102C : 58                         cli
+       102D : 60                         rts
+       102E :
+       102E :                    ;;; Put character
+       102E :                    ;;; @param A
+       102E :                    ;;; @clobber X Y
+       102E :                    putchar:
+       102E : 48                         pha
+       102F :                    putchar_retry:
+       102F : A2 88                      ldx     #tx_queue
+       1031 : 78                         sei                     ; disable IRQ
+       1032 : 20 E1 11                   jsr     queue_add
+       1035 : 58                         cli                     ; enable IRQ
+       1036 : B0 F7                      bcs     putchar_retry   ; queue is full
+       1038 : A9 B4                      lda     #RX_INT_TX_INT  ; enable Tx interrupt
+       103A : 8D 00 DF                   sta     ACIA_control
+       103D : 68                         pla
+       103E : 60                         rts
+       103F :
+       103F :                    ;;; Put newline
+       103F :                    ;;; @clobber A X Y
+       103F :                    newline:
+       103F : A9 0D                      lda     #$0D
+       1041 : 20 2E 10                   jsr     putchar
+       1044 : A9 0A                      lda     #$0A
+       1046 : 4C 2E 10                   jmp     putchar
+       1049 :
+       1049 :                    ;;; Put space
+       1049 :                    ;;; @clobber A X Y
+       1049 :                    putspace:
+       1049 : A9 20                      lda     #' '
+       104B : 4C 2E 10                   jmp     putchar
+       104E :
+       104E :                            .include "fmandel_ffp.inc"
+(1)    104E :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    104E :
+(1)    104E :                    ;;; samples/arith/fmandel.c in single precision by calls to our own fast
+(1)    104E :                    ;;; floating point firmware (ffp.asm): 2*A*B as FPA doubled, and squares
+(1)    104E :                    ;;; as FPA by itself. A is FPA in the zero page and B the float there
+(1)    104E :                    ;;; that X points to. A NUL from the console halts to system.
+(1)    104E :                    fmandel:
+(1)    104E : A2 0B                      ldx     #12-1
+(1)    1050 :                    fmandel_k:
+(1)    1050 : BD AE 11                   lda     kCA,X
+(1)    1053 : 95 20                      sta     vKCA,X
+(1)    1055 : CA                         dex
+(1)    1056 : 10 F8                      bpl     fmandel_k       ; vKCA, vKCB, vK4
+(1)    1058 : A9 F4                      lda     #-12
+(1)    105A : 85 44                      sta     vY              ; Y=-12
+(1)    105C :                    loop_y:
+(1)    105C : A9 CF                      lda     #-49
+(1)    105E : 85 45                      sta     vX              ; X=-49
+(1)    1060 :                    loop_x:
+(1)    1060 : A5 45                      lda     vX
+(1)    1062 : 20 BA 11                   jsr     fp_float
+(1)    1065 : A2 20                      ldx     #vKCA
+(1)    1067 : 20 06 40                   jsr     ffpMul
+(1)    106A : A5 60                      lda     FPA
+(1)    106C : 85 2C                      sta     vCA
+(1)    106E : 85 34                      sta     vA
+(1)    1070 : A5 61                      lda     FPA+1
+(1)    1072 : 85 2D                      sta     vCA+1
+(1)    1074 : 85 35                      sta     vA+1
+(1)    1076 : A5 62                      lda     FPA+2
+(1)    1078 : 85 2E                      sta     vCA+2
+(1)    107A : 85 36                      sta     vA+2
+(1)    107C : A5 63                      lda     FPA+3
+(1)    107E : 85 2F                      sta     vCA+3
+(1)    1080 : 85 37                      sta     vA+3            ; A=CA=X*0.0458
+(1)    1082 : A5 44                      lda     vY
+(1)    1084 : 20 BA 11                   jsr     fp_float
+(1)    1087 : A2 24                      ldx     #vKCB
+(1)    1089 : 20 06 40                   jsr     ffpMul
+(1)    108C : A5 60                      lda     FPA
+(1)    108E : 85 30                      sta     vCB
+(1)    1090 : 85 38                      sta     vB
+(1)    1092 : A5 61                      lda     FPA+1
+(1)    1094 : 85 31                      sta     vCB+1
+(1)    1096 : 85 39                      sta     vB+1
+(1)    1098 : A5 62                      lda     FPA+2
+(1)    109A : 85 32                      sta     vCB+2
+(1)    109C : 85 3A                      sta     vB+2
+(1)    109E : A5 63                      lda     FPA+3
+(1)    10A0 : 85 33                      sta     vCB+3
+(1)    10A2 : 85 3B                      sta     vB+3            ; B=CB=Y*0.08333
+(1)    10A4 : A9 00                      lda     #0
+(1)    10A6 : 85 46                      sta     vI              ; I=0
+(1)    10A8 :                    loop_i:                         ; FPA=B
+(1)    10A8 : A2 60                      ldx     #FPA
+(1)    10AA : 20 06 40                   jsr     ffpMul
+(1)    10AD : A5 60                      lda     FPA
+(1)    10AF : 85 3C                      sta     vQ
+(1)    10B1 : A5 61                      lda     FPA+1
+(1)    10B3 : 85 3D                      sta     vQ+1
+(1)    10B5 : A5 62                      lda     FPA+2
+(1)    10B7 : 85 3E                      sta     vQ+2
+(1)    10B9 : A5 63                      lda     FPA+3
+(1)    10BB : 85 3F                      sta     vQ+3            ; Q=B*B
+(1)    10BD : A5 34                      lda     vA
+(1)    10BF : 85 60                      sta     FPA
+(1)    10C1 : A5 35                      lda     vA+1
+(1)    10C3 : 85 61                      sta     FPA+1
+(1)    10C5 : A5 36                      lda     vA+2
+(1)    10C7 : 85 62                      sta     FPA+2
+(1)    10C9 : A5 37                      lda     vA+3
+(1)    10CB : 85 63                      sta     FPA+3
+(1)    10CD : A2 60                      ldx     #FPA
+(1)    10CF : 20 06 40                   jsr     ffpMul          ; A*A
+(1)    10D2 : A2 3C                      ldx     #vQ
+(1)    10D4 : 20 03 40                   jsr     ffpSub          ; A*A-B*B
+(1)    10D7 : A2 2C                      ldx     #vCA
+(1)    10D9 : 20 00 40                   jsr     ffpAdd
+(1)    10DC : A5 60                      lda     FPA
+(1)    10DE : 85 40                      sta     vT
+(1)    10E0 : A5 61                      lda     FPA+1
+(1)    10E2 : 85 41                      sta     vT+1
+(1)    10E4 : A5 62                      lda     FPA+2
+(1)    10E6 : 85 42                      sta     vT+2
+(1)    10E8 : A5 63                      lda     FPA+3
+(1)    10EA : 85 43                      sta     vT+3            ; T=A*A-B*B+CA
+(1)    10EC : A5 34                      lda     vA
+(1)    10EE : 85 60                      sta     FPA
+(1)    10F0 : A5 35                      lda     vA+1
+(1)    10F2 : 85 61                      sta     FPA+1
+(1)    10F4 : A5 36                      lda     vA+2
+(1)    10F6 : 85 62                      sta     FPA+2
+(1)    10F8 : A5 37                      lda     vA+3
+(1)    10FA : 85 63                      sta     FPA+3
+(1)    10FC : A2 38                      ldx     #vB
+(1)    10FE : 20 06 40                   jsr     ffpMul          ; A*B
+(1)    1101 : A2 60                      ldx     #FPA
+(1)    1103 : 20 00 40                   jsr     ffpAdd          ; 2*A*B
+(1)    1106 : A2 30                      ldx     #vCB
+(1)    1108 : 20 00 40                   jsr     ffpAdd
+(1)    110B : A5 60                      lda     FPA
+(1)    110D : 85 38                      sta     vB
+(1)    110F : A5 61                      lda     FPA+1
+(1)    1111 : 85 39                      sta     vB+1
+(1)    1113 : A5 62                      lda     FPA+2
+(1)    1115 : 85 3A                      sta     vB+2
+(1)    1117 : A5 63                      lda     FPA+3
+(1)    1119 : 85 3B                      sta     vB+3            ; B=2*A*B+CB
+(1)    111B : A2 60                      ldx     #FPA
+(1)    111D : 20 06 40                   jsr     ffpMul
+(1)    1120 : A5 60                      lda     FPA
+(1)    1122 : 85 3C                      sta     vQ
+(1)    1124 : A5 61                      lda     FPA+1
+(1)    1126 : 85 3D                      sta     vQ+1
+(1)    1128 : A5 62                      lda     FPA+2
+(1)    112A : 85 3E                      sta     vQ+2
+(1)    112C : A5 63                      lda     FPA+3
+(1)    112E : 85 3F                      sta     vQ+3            ; Q=B*B
+(1)    1130 : A5 40                      lda     vT
+(1)    1132 : 85 34                      sta     vA
+(1)    1134 : 85 60                      sta     FPA
+(1)    1136 : A5 41                      lda     vT+1
+(1)    1138 : 85 35                      sta     vA+1
+(1)    113A : 85 61                      sta     FPA+1
+(1)    113C : A5 42                      lda     vT+2
+(1)    113E : 85 36                      sta     vA+2
+(1)    1140 : 85 62                      sta     FPA+2
+(1)    1142 : A5 43                      lda     vT+3
+(1)    1144 : 85 37                      sta     vA+3
+(1)    1146 : 85 63                      sta     FPA+3           ; A=T
+(1)    1148 : A2 60                      ldx     #FPA
+(1)    114A : 20 06 40                   jsr     ffpMul          ; A*A
+(1)    114D : A2 3C                      ldx     #vQ
+(1)    114F : 20 00 40                   jsr     ffpAdd          ; A*A+B*B
+(1)    1152 : A2 28                      ldx     #vK4
+(1)    1154 : 20 0C 40                   jsr     ffpCmp
+(1)    1157 : 30 02                      bmi     next_i
+(1)    1159 : D0 1F                      bne     print_i         ; if A*A+B*B>4
+(1)    115B :                    next_i:
+(1)    115B : E6 46                      inc     vI              ; I+=1
+(1)    115D : A5 46                      lda     vI
+(1)    115F : C9 10                      cmp     #16
+(1)    1161 : B0 13                      bcs     print_space
+(1)    1163 : A5 38                      lda     vB
+(1)    1165 : 85 60                      sta     FPA
+(1)    1167 : A5 39                      lda     vB+1
+(1)    1169 : 85 61                      sta     FPA+1
+(1)    116B : A5 3A                      lda     vB+2
+(1)    116D : 85 62                      sta     FPA+2
+(1)    116F : A5 3B                      lda     vB+3
+(1)    1171 : 85 63                      sta     FPA+3
+(1)    1173 : 4C A8 10                   jmp     loop_i          ; if I<16
+(1)    1176 :                    print_space:
+(1)    1176 : A9 20                      lda     #' '
+(1)    1178 : D0 0C                      bne     print_char      ; always branch
+(1)    117A :                    print_i:
+(1)    117A : A5 46                      lda     vI
+(1)    117C : C9 0A                      cmp     #10
+(1)    117E : 90 04                      bcc     print_dec       ; if I<10
+(1)    1180 : 69 36                      adc     #'A'-10-1       ; C=1
+(1)    1182 : D0 02                      bne     print_char      ; always branch
+(1)    1184 :                    print_dec:
+(1)    1184 : 69 30                      adc     #'0'            ; C=0
+(1)    1186 :                    print_char:
+(1)    1186 : 20 2E 10                   jsr     putchar
+(1)    1189 : 20 26 10                   jsr     getchar
+(1)    118C : B0 06                      bcs     next_x
+(1)    118E : 09 00                      ora     #0
+(1)    1190 : D0 02                      bne     next_x
+(1)    1192 : 00                         brk                     ; halt to system
+(1)    1193 : 00                         .byte   0
+(1)    1194 :                    next_x:
+(1)    1194 : E6 45                      inc     vX              ; X+=1
+(1)    1196 : A5 45                      lda     vX
+(1)    1198 : C9 1E                      cmp     #30
+(1)    119A : 10 03                      bpl     next_y          ; if X>=30
+(1)    119C : 4C 60 10                   jmp     loop_x
+(1)    119F :                    next_y:
+(1)    119F : 20 3F 10                   jsr     newline
+(1)    11A2 : E6 44                      inc     vY              ; Y+=1
+(1)    11A4 : A5 44                      lda     vY
+(1)    11A6 : C9 0D                      cmp     #13
+(1)    11A8 : 10 03                      bpl     fmandel_end     ; if Y>=13
+(1)    11AA : 4C 5C 10                   jmp     loop_y
+(1)    11AD :                    fmandel_end:
+(1)    11AD : 60                         rts
+(1)    11AE :
+(1)    11AE : C8 98 3B 3D        kCA:    .byte   $C8,$98,$3B,$3D ; 0.0458
+(1)    11B2 : EB A8 AA 3D        kCB:    .byte   $EB,$A8,$AA,$3D ; 0.08333
+(1)    11B6 : 00 00 80 40        k4:     .byte   $00,$00,$80,$40 ; 4.0
+(1)    11BA :
+(1)    11BA :                    ;;; FPA=float(A), a signed byte
+(1)    11BA :                    ;;; @clobber A X Y
+(1)    11BA :                    fp_float:
+(1)    11BA : A2 00                      ldx     #0
+(1)    11BC : 09 00                      ora     #0
+(1)    11BE : 10 01                      bpl     fp_float_hi
+(1)    11C0 : CA                         dex
+(1)    11C1 :                    fp_float_hi:
+(1)    11C1 : 4C 0F 40                   jmp     ffpFlti
+       11C4 :                            .include "queue.inc"
+(1)    11C4 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    11C4 :                    ;;; [queue_tmp] must be allocated 2 bytes on zero page
+(1)    11C4 :                    ;;; [queue] queue structure on zero page, buffer outside
+(1)    11C4 : =0                 queue_len       =       0       ; queue length
+(1)    11C4 : =1                 queue_size      =       1       ; buffer size
+(1)    11C4 : =2                 queue_put       =       2       ; queue put index
+(1)    11C4 : =3                 queue_get       =       3       ; queue get index
+(1)    11C4 : =4                 queue_buf       =       4       ; buffer start address
+(1)    11C4 :
+(1)    11C4 :                    ;;; [queue] Initialize queue and clear its buffer
+(1)    11C4 :                    ;;; @param X queue work space pointer; queue_buf,X holds the buffer address
+(1)    11C4 :                    ;;; @param A buffer size
+(1)    11C4 :                    ;;; @clobber A, Y
+(1)    11C4 :                    queue_init:
+(1)    11C4 : 95 01                      sta     queue_size,x
+(1)    11C6 : 20 D8 11                   jsr     init_queue_tmp
+(1)    11C9 : A8                         tay                     ; Y is queue size
+(1)    11CA : A9 00                      lda     #0
+(1)    11CC : 95 00                      sta     queue_len,x
+(1)    11CE : 95 02                      sta     queue_put,x
+(1)    11D0 : 95 03                      sta     queue_get,x
+(1)    11D2 :                    queue_init_loop:
+(1)    11D2 : 88                         dey
+(1)    11D3 : 91 80                      sta     (queue_tmp),y
+(1)    11D5 : D0 FB                      bne     queue_init_loop
+(1)    11D7 : 60                         rts
+(1)    11D8 :
+(1)    11D8 :                    ;;; init_queue_tmp
+(1)    11D8 :                    ;;; @param X queue work space pointer
+(1)    11D8 :                    ;;; store [queue_buf,x] to queue_tmp
+(1)    11D8 :                    ;;; @clobber Y
+(1)    11D8 :                    init_queue_tmp:
+(1)    11D8 : B4 04                      ldy     queue_buf,x
+(1)    11DA : 84 80                      sty     queue_tmp
+(1)    11DC : B4 05                      ldy     queue_buf+1,x
+(1)    11DE : 84 81                      sty     queue_tmp+1
+(1)    11E0 : 60                         rts
+(1)    11E1 :
+(1)    11E1 :                    ;;; [queue] Add an element to queue
+(1)    11E1 :                    ;;; @param X queue work space pointer
+(1)    11E1 :                    ;;; @param A an element
+(1)    11E1 :                    ;;; @return P.C 1 if queue is full
+(1)    11E1 :                    ;;; @clobber Y
+(1)    11E1 :                    queue_add:
+(1)    11E1 : 48                         pha                     ; save an element
+(1)    11E2 : 20 D8 11                   jsr     init_queue_tmp
+(1)    11E5 : B5 00                      lda     queue_len,x
+(1)    11E7 : D5 01                      cmp     queue_size,x
+(1)    11E9 : B0 15                      bcs     queue_add_return  ; queue_len >= queue_size
+(1)    11EB : B4 02                      ldy     queue_put,x
+(1)    11ED : 68                         pla
+(1)    11EE : 48                         pha
+(1)    11EF : 91 80                      sta     (queue_tmp),y   ; store an element
+(1)    11F1 : F6 00                      inc     queue_len,x
+(1)    11F3 : C8                         iny
+(1)    11F4 : 94 02                      sty     queue_put,x
+(1)    11F6 : 98                         tya
+(1)    11F7 : D5 01                      cmp     queue_size,x
+(1)    11F9 : 90 05                      bcc     queue_add_return ; queue_put < queue_size
+(1)    11FB : A9 00                      lda     #0
+(1)    11FD : 95 02                      sta     queue_put,x
+(1)    11FF : 18                         clc                     ;  C=0
+(1)    1200 :                    queue_add_return:
+(1)    1200 : 68                         pla
+(1)    1201 : 60                         rts
+(1)    1202 :
+(1)    1202 :                    ;;; [queue] Remove an element from queue
+(1)    1202 :                    ;;; @param X queue work space pointer
+(1)    1202 :                    ;;; @return A an element
+(1)    1202 :                    ;;; @return P.C 1 if queue is empty
+(1)    1202 :                    ;;; @clobber Y
+(1)    1202 :                    queue_remove:
+(1)    1202 : B5 00                      lda     queue_len,x
+(1)    1204 : D0 02                      bne     queue_remove_elem
+(1)    1206 : 38                         sec                     ; C=1
+(1)    1207 : 60                         rts
+(1)    1208 :                    queue_remove_elem:
+(1)    1208 : 20 D8 11                   jsr     init_queue_tmp
+(1)    120B : B4 03                      ldy     queue_get,x     ; 8 bits offset
+(1)    120D : B1 80                      lda     (queue_tmp),y   ; read an element
+(1)    120F : 48                         pha                     ; save an element
+(1)    1210 : D6 00                      dec     queue_len,x
+(1)    1212 : C8                         iny
+(1)    1213 : 94 03                      sty     queue_get,x
+(1)    1215 : 98                         tya
+(1)    1216 : D5 01                      cmp     queue_size,x
+(1)    1218 : 90 05                      bcc     queue_remove_return ; queue_get < queue_size
+(1)    121A : A9 00                      lda     #0
+(1)    121C : 95 03                      sta     queue_get,x
+(1)    121E : 18                         clc                     ; C=0
+(1)    121F :                    queue_remove_return:
+(1)    121F : 68                         pla                     ; restore an element
+(1)    1220 : 60                         rts
+       1221 :
+       1221 :                    isr_irq:
+       1221 : D8                         cld                     ; NMOS 6502 keeps D on interrupt
+       1222 : 48                         pha                     ; save A
+       1223 : 8A                         txa
+       1224 : 48                         pha                     ; save X
+       1225 : 98                         tya
+       1226 : 48                         pha                     ; save Y
+       1227 : AD 00 DF                   lda     ACIA_status
+       122A : 29 80                      and     #IRQF_bm
+       122C : F0 20                      beq     isr_irq_exit
+       122E : AD 00 DF                   lda     ACIA_status
+       1231 : 29 01                      and     #RDRF_bm
+       1233 : F0 08                      beq     isr_irq_send
+       1235 : AD 01 DF                   lda     ACIA_data       ; receive character
+       1238 : A2 82                      ldx     #rx_queue
+       123A : 20 E1 11                   jsr     queue_add
+       123D :                    isr_irq_send:
+       123D : AD 00 DF                   lda     ACIA_status
+       1240 : 29 02                      and     #TDRE_bm
+       1242 : F0 0A                      beq     isr_irq_exit
+       1244 : A2 88                      ldx     #tx_queue
+       1246 : 20 02 12                   jsr     queue_remove
+       1249 : B0 09                      bcs     isr_irq_send_empty
+       124B : 8D 01 DF                   sta     ACIA_data       ; send character
+       124E :                    isr_irq_exit:
+       124E : 68                         pla                     ; restore Y
+       124F : A8                         tay
+       1250 : 68                         pla                     ; restore X
+       1251 : AA                         tax
+       1252 : 68                         pla                     ; restore A
+       1253 : 40                         rti                     ; restore P and PC
+       1254 :                    isr_irq_send_empty:
+       1254 : A9 94                      lda     #RX_INT_TX_NO
+       1256 : 8D 00 DF                   sta     ACIA_control    ; disable Tx interrupt
+       1259 : D0 F3                      bne     isr_irq_exit    ; always branch
+       125B :
+       125B :                    isr_nmi:
+       125B : 00                         brk
+       125C : 00                         .byte   0               ; halt to system

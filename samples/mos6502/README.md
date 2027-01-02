@@ -7,6 +7,8 @@ MC6850 at $DF00.
 |---|---|
 | `mandelbrot`, `arith`, `echo`, `echoir`, `echoitr` | The [shared samples](../../docs/samples.md#the-programs) |
 | `detect` | Tells the 6502 variants apart: leaves the answer in A and loops, printing nothing |
+| `fmandel_ffp` | `fmandel` on `ffp` |
+| `arith_ffp` | Checks every routine of `ffp`, which it includes |
 | `fmandel_wozfp` | `fmandel` on the Rankin/Wozniak routines |
 
 ## Running
@@ -16,6 +18,9 @@ file. Then `R` resets the CPU and `G` runs it. See [Running
 one](../../docs/samples.md#running-one).
 
 ## Floating point
+
+`fmandel_ffp` runs on our [fast floating point](../../docs/samples.md#fast-floating-point),
+[`ffp.inc`](ffp.inc), at $4000. After the program, load `mos6502/ffp.s19`.
 
 `fmandel_wozfp` runs on [`wozfp.inc`](wozfp.inc), Roy Rankin and Steve Wozniak's floating
 point [routines](https://6502.org/source/floats/wozfp1.txt) from Dr. Dobb's Journal, August
