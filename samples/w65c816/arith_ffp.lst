@@ -1,0 +1,1790 @@
+          0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+          0 :                            .include "w65c816.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :                            .include "../mos6502/mos6502.inc"
+(2)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)       0 :                    ;;; MOS6502
+(2)       0 :                            cpu     6502
+(2)       0 :                    ;;; Processor Status Register P
+(2)       0 : =1                 P_CARRY         =       %00000001   ; set to 1 if carry occurred
+(2)       0 : =2                 P_ZERO          =       %00000010   ; set to 1 if result is zero
+(2)       0 : =4                 P_IRQ           =       %00000100   ; if 1, IRQ is disabled
+(2)       0 : =8                 P_DECIMAL       =       %00001000   ; if 1, decimal mode
+(2)       0 : =10                P_BRK           =       %00010000   ; if 1, BRK command
+(2)       0 : =40                P_OVERFLOW      =       %01000000   ; set to 1 if overflow occurred
+(2)       0 : =80                P_NEGATIVE      =       %10000000   ; set to 1 if result is negative
+(2)       0 :
+(2)       0 :                    ;;; Vector
+(2)       0 : =FFFA              VEC_NMI         =       $FFFA  ; $FFFA: Non Maskable Interrupt
+(2)       0 : =FFFC              VEC_RESET       =       $FFFC  ; $FFFC: Reset
+(2)       0 : =FFFE              VEC_IRQ         =       $FFFE  ; $FFFE: Interrupt Request and BRK command
+(1)       0 :                    ;;; W65C816S
+(1)       0 :                            cpu     65816
+(1)       0 :                    ;;; Processor Status Register P
+(1)       0 : =10                P_X     =       %00010000       ; if 0, X and Y are 16 bit.
+(1)       0 : =20                P_M     =       %00100000       ; if 0, A is 16 bit.
+(1)       0 :
+(1)       0 :                    ;;; Emulation Mode Vector Locations
+(1)       0 : =FFF8              VEC_ABORT       =       $FFF8   ; $FFF8: Abort
+(1)       0 : =FFF4              VEC_COP         =       $FFF4   ; $FFF4: COP command
+(1)       0 :
+(1)       0 :                    ;;; Native Mode Vector Locations
+(1)       0 : =FFEE              NVEC_IRQ        =       $FFEE   ; $FFEE: Interrupt Request
+(1)       0 : =FFEA              NVEC_NMI        =       $FFEA   ; $FFEA: Non Maskable Interrupt
+(1)       0 : =FFE8              NVEC_ABORT      =       $FFE8   ; $FFE8: Abort
+(1)       0 : =FFE6              NVEC_BRK        =       $FFE6   ; $FFE6: BRK command
+(1)       0 : =FFE4              NVEC_COP        =       $FFE4   ; $FFE4: COP command
+          0 :
+          0 :                    ;;; MC6850 Asynchronous Communication Interface Adapter
+          0 : =DF00              ACIA    =       $DF00
+          0 :                            .include "../mos6502/mc6850.inc"
+(1)       0 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)       0 :
+(1)       0 :                    ;;; MC6850
+(1)       0 :                    ;;; Asynchronous Communication Interface Adapter
+(1)       0 :
+(1)       0 :                    ;;; Control register (write)
+(1)       0 : =DF00              ACIA_control    =       ACIA+0
+(1)       0 :                            ;; Counter Divider Select Bits
+(1)       0 : =3                 CDS_gm          =       %11    ; Group mask
+(1)       0 : =0                 CDS_DIV1_gc     =       %00000000 ; /1
+(1)       0 : =1                 CDS_DIV16_gc    =       %00000001 ; /16
+(1)       0 : =2                 CDS_DIV64_gc    =       %00000010 ; /64
+(1)       0 : =3                 CDS_RESET_gc    =       %00000011 ; Master Reset
+(1)       0 :                            ;; Word Select Bits
+(1)       0 : =1C                WSB_gm          =       %00011100 ; Group mask
+(1)       0 : =0                 WSB_7E2_gc      =       %00000000 ; 7 Bits + Even Parity + 2 Stop Bits
+(1)       0 : =4                 WSB_7O2_gc      =       %00000100 ; 7 bits + Odd Parity  + 2 Stop Bits
+(1)       0 : =8                 WSB_7E1_gc      =       %00001000 ; 7 bits + Even Parity + 1 Stop Bits
+(1)       0 : =C                 WSB_7O1_gc      =       %00001100 ; 7 bits + Odd Parity  + 1 Stop Bits
+(1)       0 : =10                WSB_8N2_gc      =       %00010000 ; 8 bits + No Parity   + 2 Stop Bits
+(1)       0 : =14                WSB_8N1_gc      =       %00010100 ; 8 bits + No Parity   + 1 Stop Bits
+(1)       0 : =18                WSB_8E1_gc      =       %00011000 ; 8 bits + Even Parity + 1 Stop Bits
+(1)       0 : =1C                WSB_8O1_gc      =       %00011100 ; 8 bits + Odd Parity  + 1 Stop Bits
+(1)       0 :                            ;; Transmit Control Bits
+(1)       0 : =60                TCB_gm          =       %01100000 ; Group mask
+(1)       0 : =0                 TCB_DI_gc       =       %00000000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 : =20                TCB_EI_gc       =       %00100000 ; RTS=Low,  Tx Interrupt Enabled
+(1)       0 : =40                TCB_RTS_gc      =       %01000000 ; RTS=High, Tx Interrupt Disabled
+(1)       0 : =60                TCB_BREAK_gc    =       %01100000 ; RTS=Low,  Tx Interrupt Disabled
+(1)       0 :                                                      ; Transmit Break Level
+(1)       0 : =80                RIEB_bm         =       %10000000 ; Receive Interrupt Enable Bit mask
+(1)       0 :
+(1)       0 :                    ;;; Status register (read)
+(1)       0 : =DF00              ACIA_status     =       ACIA+0
+(1)       0 : =1                 RDRF_bm         =       %00000001 ; Receive Data Register Full
+(1)       0 : =2                 TDRE_bm         =       %00000010 ; Transmit Data Register Empty
+(1)       0 : =4                 DCDF_bm         =       %00000100 ; Data Carrier Detect Flag
+(1)       0 : =8                 CTSF_bm         =       %00001000 ; Clear To Send Flag
+(1)       0 : =10                FERR_bm         =       %00010000 ; Frame Error Flag
+(1)       0 : =20                OVRN_bm         =       %00100000 ; Receiver Overrun Flag
+(1)       0 : =40                PERR_bm         =       %01000000 ; Parity Error Flag
+(1)       0 : =80                IRQF_bm         =       %10000000 ; Interrupt Request Flag
+(1)       0 :
+(1)       0 :                    ;;; Data register
+(1)       0 : =DF01              ACIA_data       =       ACIA+1
+          0 :
+       FFFC :                            *=      VEC_RESET
+       FFFC : 00 10                      .word   initialize
+       FFFE :
+       FFFE :                    ;;; Working space for arith_ffp.inc, below ffp.asm's at $60
+         20 :                            *=      $20
+         22 :                    vCase:  *=      *+2
+         24 :                    vR:     *=      *+2
+         24 :
+       1000 :                            *=      $1000
+       1000 : =FFF               stack   =       *-1
+       1000 :                    initialize:
+       1000 : 18                         clc
+       1001 : FB                         xce                     ; native mode
+       1002 :                            longa   off
+       1002 : C2 10                      rep     #P_X            ; 16-bit index
+       1004 :                            longi   on
+       1004 : A2 FF 0F                   ldx     #stack
+       1007 : 9A                         txs
+       1008 : D8                         cld                     ; clear decimal flag
+       1009 : A9 03                      lda     #CDS_RESET_gc   ; Master reset
+       100B : 8D 00 DF                   sta     ACIA_control
+       100E : A9 14                      lda     #WSB_8N1_gc     ; 8 bits + No Parity + 1 Stop Bits
+       1010 :                                                    ; Transmit, Receive interrupts disabled
+       1010 : 8D 00 DF                   sta     ACIA_control
+       1013 : C2 20                      rep     #P_M            ; 16-bit memory
+       1015 :                            longa   on
+       1015 :
+       1015 : 20 1A 10                   jsr     arith_ffp
+       1018 : 00                         brk
+       1019 : 00                         .byte   0               ; halt to system
+       101A :
+       101A :                            .include "arith_ffp.inc"
+(1)    101A :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    101A :                    ;;; Call every entry of our own fast floating point, ffp.asm, on the
+(1)    101A :                    ;;; cases of ../arith/arith_ffp.py, and print the results as the hex of
+(1)    101A :                    ;;; their bits, which must match ../arith/arith_ffp.golden.
+(1)    101A :                    ;;; In native mode with 16-bit registers.
+(1)    101A :
+(1)    101A :                    ;;; Print every case
+(1)    101A :                    ;;; @clobber A X Y
+(1)    101A :                    arith_ffp:
+(1)    101A : A2 67 11                   ldx     #cases
+(1)    101D :                    arith_ffp_loop:
+(1)    101D : 86 20                      stx     vCase
+(1)    101F : B5 00                      lda     0,X
+(1)    1021 : F0 0F                      beq     arith_ffp_exit
+(1)    1023 : FC 00 00                   jsr     (0,X)
+(1)    1026 : 20 3B 11                   jsr     newline
+(1)    1029 : A5 20                      lda     vCase
+(1)    102B : 18                         clc
+(1)    102C : 69 0A 00                   adc     #CASE_SIZE
+(1)    102F : AA                         tax
+(1)    1030 : 80 EB                      bra     arith_ffp_loop
+(1)    1032 :                    arith_ffp_exit:
+(1)    1032 : 60                         rts
+(1)    1033 :
+(1)    1033 :                    ;;; A case, which vCase points to: its routine below, and A and B
+(1)    1033 : =2                 CASE_A          =       2
+(1)    1033 : =6                 CASE_B          =       6
+(1)    1033 : =A                 CASE_SIZE       =       10
+(1)    1033 :
+(1)    1033 :                    case_add:
+(1)    1033 : A9 2B 00                   lda     #'+'
+(1)    1036 : 20 D8 10                   jsr     print_load
+(1)    1039 : 20 00 40                   jsr     ffpAdd
+(1)    103C : 80 1F                      bra     print_result
+(1)    103E :                    case_sub:
+(1)    103E : A9 2D 00                   lda     #'-'
+(1)    1041 : 20 D8 10                   jsr     print_load
+(1)    1044 : 20 03 40                   jsr     ffpSub
+(1)    1047 : 80 14                      bra     print_result
+(1)    1049 :                    case_mul:
+(1)    1049 : A9 2A 00                   lda     #'*'
+(1)    104C : 20 D8 10                   jsr     print_load
+(1)    104F : 20 06 40                   jsr     ffpMul
+(1)    1052 : 80 09                      bra     print_result
+(1)    1054 :                    case_div:
+(1)    1054 : A9 2F 00                   lda     #'/'
+(1)    1057 : 20 D8 10                   jsr     print_load
+(1)    105A : 20 09 40                   jsr     ffpDiv
+(1)    105D :                    print_result:                   ; " = FPA"
+(1)    105D : 20 EC 10                   jsr     print_equal
+(1)    1060 : A2 64 00                   ldx     #FPA
+(1)    1063 : 4C 0B 11                   jmp     put_hex32
+(1)    1066 :
+(1)    1066 :                    case_cmp:                       ; "A rel B"
+(1)    1066 : 20 DB 10                   jsr     load_ab
+(1)    1069 : 20 0C 40                   jsr     ffpCmp
+(1)    106C : F0 0C                      beq     case_cmp_eq
+(1)    106E : 10 05                      bpl     case_cmp_gt
+(1)    1070 : A9 3C 00                   lda     #'<'
+(1)    1073 : 80 08                      bra     print_expr
+(1)    1075 :                    case_cmp_gt:
+(1)    1075 : A9 3E 00                   lda     #'>'
+(1)    1078 : 80 03                      bra     print_expr
+(1)    107A :                    case_cmp_eq:
+(1)    107A : A9 3D 00                   lda     #'='
+(1)    107D :
+(1)    107D :                    ;;; Print "A op B"
+(1)    107D :                    ;;; @param A op
+(1)    107D :                    ;;; @clobber A X
+(1)    107D :                    print_expr:
+(1)    107D : 48                         pha
+(1)    107E : 20 05 11                   jsr     print_a
+(1)    1081 : 20 36 11                   jsr     putspace
+(1)    1084 : 68                         pla
+(1)    1085 : 20 44 11                   jsr     putchar
+(1)    1088 : 20 36 11                   jsr     putspace
+(1)    108B : 20 DB 10                   jsr     load_ab
+(1)    108E : 80 7B                      bra     put_hex32
+(1)    1090 :
+(1)    1090 :                    case_flti:                      ; "float word = result"
+(1)    1090 : A2 55 11                   ldx     #str_float
+(1)    1093 : 20 F7 10                   jsr     puts
+(1)    1096 : 20 DB 10                   jsr     load_ab
+(1)    1099 : A2 64 00                   ldx     #FPA
+(1)    109C : 20 10 11                   jsr     put_hex16
+(1)    109F : A5 64                      lda     FPA
+(1)    10A1 : 20 0F 40                   jsr     ffpFlti
+(1)    10A4 : 80 B7                      bra     print_result
+(1)    10A6 :                    case_fltl:                      ; "float long = result"
+(1)    10A6 : A2 55 11                   ldx     #str_float
+(1)    10A9 : 20 F7 10                   jsr     puts
+(1)    10AC : 20 05 11                   jsr     print_a
+(1)    10AF : 20 12 40                   jsr     ffpFltl
+(1)    10B2 : 80 A9                      bra     print_result
+(1)    10B4 :                    case_fixi:                      ; "int A = word"
+(1)    10B4 : A2 5C 11                   ldx     #str_int
+(1)    10B7 : 20 F7 10                   jsr     puts
+(1)    10BA : 20 05 11                   jsr     print_a
+(1)    10BD : 20 15 40                   jsr     ffpFixi
+(1)    10C0 : 85 22                      sta     vR
+(1)    10C2 : 20 EC 10                   jsr     print_equal
+(1)    10C5 : A2 22 00                   ldx     #vR
+(1)    10C8 : 80 46                      bra     put_hex16
+(1)    10CA :                    case_fixl:                      ; "long A = long"
+(1)    10CA : A2 61 11                   ldx     #str_long
+(1)    10CD : 20 F7 10                   jsr     puts
+(1)    10D0 : 20 05 11                   jsr     print_a
+(1)    10D3 : 20 18 40                   jsr     ffpFixl
+(1)    10D6 : 80 85                      bra     print_result
+(1)    10D8 :
+(1)    10D8 :                    ;;; Print "A op B", and load the operands
+(1)    10D8 :                    ;;; @param A op
+(1)    10D8 :                    ;;; @return FPA A
+(1)    10D8 :                    ;;; @return X the address of B
+(1)    10D8 :                    ;;; @clobber A
+(1)    10D8 :                    print_load:
+(1)    10D8 : 20 7D 10                   jsr     print_expr
+(1)    10DB :                    ;;; Load the operands
+(1)    10DB :                    ;;; @return FPA A
+(1)    10DB :                    ;;; @return X the address of B
+(1)    10DB :                    ;;; @clobber A
+(1)    10DB :                    load_ab:
+(1)    10DB : A6 20                      ldx     vCase
+(1)    10DD : B5 02                      lda     CASE_A,X
+(1)    10DF : 85 64                      sta     FPA
+(1)    10E1 : B5 04                      lda     CASE_A+2,X
+(1)    10E3 : 85 66                      sta     FPA+2
+(1)    10E5 : 8A                         txa
+(1)    10E6 : 18                         clc
+(1)    10E7 : 69 06 00                   adc     #CASE_B
+(1)    10EA : AA                         tax
+(1)    10EB : 60                         rts
+(1)    10EC :
+(1)    10EC :                    ;;; Print " = "
+(1)    10EC :                    ;;; @clobber A
+(1)    10EC :                    print_equal:
+(1)    10EC : 20 36 11                   jsr     putspace
+(1)    10EF : A9 3D 00                   lda     #'='
+(1)    10F2 : 20 44 11                   jsr     putchar
+(1)    10F5 : 80 3F                      bra     putspace
+(1)    10F7 :
+(1)    10F7 :                    ;;; Print a NUL-terminated string
+(1)    10F7 :                    ;;; @param X string
+(1)    10F7 :                    ;;; @clobber A X
+(1)    10F7 :                    puts:
+(1)    10F7 : B5 00                      lda     0,X
+(1)    10F9 : 29 FF 00                   and     #$00FF
+(1)    10FC : F0 06                      beq     puts_end
+(1)    10FE : 20 44 11                   jsr     putchar
+(1)    1101 : E8                         inx
+(1)    1102 : 80 F3                      bra     puts
+(1)    1104 :                    puts_end:
+(1)    1104 : 60                         rts
+(1)    1105 :
+(1)    1105 :                    ;;; Load the operands, and print A in hex
+(1)    1105 :                    ;;; @return FPA A
+(1)    1105 :                    ;;; @clobber A X
+(1)    1105 :                    print_a:
+(1)    1105 : 20 DB 10                   jsr     load_ab
+(1)    1108 : A2 64 00                   ldx     #FPA
+(1)    110B :                    ;;; Print the long at X in hex
+(1)    110B :                    ;;; @clobber A
+(1)    110B :                    put_hex32:
+(1)    110B : B5 02                      lda     2,X
+(1)    110D : 20 12 11                   jsr     put_hex
+(1)    1110 :                    ;;; Print the word at X in hex
+(1)    1110 :                    ;;; @clobber A
+(1)    1110 :                    put_hex16:
+(1)    1110 : B5 00                      lda     0,X
+(1)    1112 :                    ;;; Print A in hex
+(1)    1112 :                    ;;; @clobber A
+(1)    1112 :                    put_hex:
+(1)    1112 : EB                         xba
+(1)    1113 : 20 17 11                   jsr     put_hex8        ; the high byte
+(1)    1116 : EB                         xba
+(1)    1117 :                    put_hex8:
+(1)    1117 : 48                         pha
+(1)    1118 : 4A                         lsr     A
+(1)    1119 : 4A                         lsr     A
+(1)    111A : 4A                         lsr     A
+(1)    111B : 4A                         lsr     A
+(1)    111C : 20 26 11                   jsr     put_hex4
+(1)    111F : 68                         pla
+(1)    1120 : 48                         pha
+(1)    1121 : 20 26 11                   jsr     put_hex4
+(1)    1124 : 68                         pla
+(1)    1125 : 60                         rts
+(1)    1126 :                    put_hex4:
+(1)    1126 : 29 0F 00                   and     #$000F
+(1)    1129 : 09 30 00                   ora     #'0'
+(1)    112C : C9 3A 00                   cmp     #'9'+1
+(1)    112F : 90 13                      bcc     putchar
+(1)    1131 : 69 06 00                   adc     #'A'-'9'-1-1    ; C=1
+(1)    1134 : 80 0E                      bra     putchar
+(1)    1136 :
+(1)    1136 :                    ;;; Print out char
+(1)    1136 :                    ;;; @param A char
+(1)    1136 :                    ;;; @clobber A
+(1)    1136 :                    putspace:
+(1)    1136 : A9 20 00                   lda     #' '
+(1)    1139 : 80 09                      bra     putchar
+(1)    113B :                    newline:
+(1)    113B : A9 0D 00                   lda     #$0D
+(1)    113E : 20 44 11                   jsr     putchar
+(1)    1141 : A9 0A 00                   lda     #$0A
+(1)    1144 :                    putchar:
+(1)    1144 : E2 20                      sep     #P_M            ; 8-bit memory
+(1)    1146 :                            longa   off
+(1)    1146 : 48                         pha
+(1)    1147 :                    putchar_loop:
+(1)    1147 : AD 00 DF                   lda     ACIA_status
+(1)    114A : 29 02                      and     #TDRE_bm
+(1)    114C : F0 F9                      beq     putchar_loop
+(1)    114E : 68                         pla
+(1)    114F : 8D 01 DF                   sta     ACIA_data
+(1)    1152 : C2 20                      rep     #P_M            ; 16-bit memory
+(1)    1154 :                            longa   on
+(1)    1154 : 60                         rts
+(1)    1155 :
+(1)    1155 :                    str_float:
+(1)    1155 : 66 6C 6F 61 74 20          .byte   "float ", 0
+       115B : 00
+(1)    115C :                    str_int:
+(1)    115C : 69 6E 74 20 00             .byte   "int ", 0
+(1)    1161 :                    str_long:
+(1)    1161 : 6C 6F 6E 67 20 00          .byte   "long ", 0
+(1)    1167 :
+(1)    1167 :                    cases:
+(1)    1167 : 33 10 00 00 C0 3F          .word case_add, $0000, $3FC0, $0000, $4010              ; 1.5 + 2.25
+       116D : 00 00 10 40
+(1)    1171 : 33 10 00 00 C0 3F          .word case_add, $0000, $3FC0, $0000, $C010              ; 1.5 + -2.25
+       1177 : 00 00 10 C0
+(1)    117B : 33 10 00 00 C0 BF          .word case_add, $0000, $BFC0, $0000, $C010
+       1181 : 00 00 10 C0
+(1)    1185 : 33 10 00 00 10 40          .word case_add, $0000, $4010, $0000, $BFC0
+       118B : 00 00 C0 BF
+(1)    118F : 33 10 00 00 C0 3F          .word case_add, $0000, $3FC0, $0000, $BFC0              ; equal and opposite: +0
+       1195 : 00 00 C0 BF
+(1)    1199 : 33 10 00 00 00 00          .word case_add, $0000, $0000, $0000, $C010
+       119F : 00 00 10 C0
+(1)    11A3 : 33 10 00 00 10 C0          .word case_add, $0000, $C010, $0000, $0000
+       11A9 : 00 00 00 00
+(1)    11AD : 33 10 00 00 00 80          .word case_add, $0000, $8000, $0000, $8000              ; -0 + -0: +0
+       11B3 : 00 00 00 80
+(1)    11B7 : 33 10 FF FF FF 3F          .word case_add, $FFFF, $3FFF, $0001, $3F80              ; a carry out
+       11BD : 01 00 80 3F
+(1)    11C1 : 33 10 00 00 80 3F          .word case_add, $0000, $3F80, $8081, $3B80              ; aligned by 8 bits
+       11C7 : 81 80 80 3B
+(1)    11CB : 33 10 00 00 80 3F          .word case_add, $0000, $3F80, $8081, $3780              ; by 16
+       11D1 : 81 80 80 37
+(1)    11D5 : 33 10 00 00 80 3F          .word case_add, $0000, $3F80, $0000, $3380              ; by 24: too small to count
+       11DB : 00 00 80 33
+(1)    11DF : 33 10 00 00 80 3F          .word case_add, $0000, $3F80, $FFFF, $3C7F              ; by 7
+       11E5 : FF FF 7F 3C
+(1)    11E9 : 33 10 B7 E6 40 46          .word case_add, $E6B7, $4640, $E979, $42F6              ; 12345.678 + 123.456
+       11EF : 79 E9 F6 42
+(1)    11F3 : 33 10 B7 E6 40 46          .word case_add, $E6B7, $4640, $E979, $C2F6
+       11F9 : 79 E9 F6 C2
+(1)    11FD : 33 10 01 00 80 3F          .word case_add, $0001, $3F80, $0000, $BF80              ; all but the last bit cancel
+       1203 : 00 00 80 BF
+(1)    1207 : 33 10 FF FF 7F 7F          .word case_add, $FFFF, $7F7F, $FFFF, $7F7F              ; overflow
+       120D : FF FF 7F 7F
+(1)    1211 : 33 10 FF FF 7F FF          .word case_add, $FFFF, $FF7F, $0000, $FF00
+       1217 : 00 00 00 FF
+(1)    121B : 33 10 01 00 80 00          .word case_add, $0001, $0080, $0000, $8080              ; underflow
+       1221 : 00 00 80 80
+(1)    1225 : 3E 10 00 00 C0 3F          .word case_sub, $0000, $3FC0, $0000, $4010
+       122B : 00 00 10 40
+(1)    122F : 3E 10 00 00 10 40          .word case_sub, $0000, $4010, $0000, $3FC0
+       1235 : 00 00 C0 3F
+(1)    1239 : 3E 10 00 00 C0 BF          .word case_sub, $0000, $BFC0, $0000, $4010
+       123F : 00 00 10 40
+(1)    1243 : 3E 10 DB 0F 49 40          .word case_sub, $0FDB, $4049, $F854, $402D              ; pi - e
+       1249 : 54 F8 2D 40
+(1)    124D : 3E 10 00 00 80 3F          .word case_sub, $0000, $3F80, $0000, $3400              ; aligned by 23
+       1253 : 00 00 00 34
+(1)    1257 : 3E 10 00 00 80 3F          .word case_sub, $0000, $3F80, $FF00, $3BFF
+       125D : 00 FF FF 3B
+(1)    1261 : 3E 10 00 80 80 3F          .word case_sub, $8000, $3F80, $0001, $3F80              ; 7 bits cancel
+       1267 : 01 00 80 3F
+(1)    126B : 3E 10 DB 0F 49 40          .word case_sub, $0FDB, $4049, $0FDB, $4049
+       1271 : DB 0F 49 40
+(1)    1275 : 3E 10 00 00 00 00          .word case_sub, $0000, $0000, $0000, $3FC0
+       127B : 00 00 C0 3F
+(1)    127F : 3E 10 FF FF 7F 7F          .word case_sub, $FFFF, $7F7F, $FFFF, $FF7F
+       1285 : FF FF 7F FF
+(1)    1289 : 49 10 00 00 C0 3F          .word case_mul, $0000, $3FC0, $0000, $4020              ; 1.5 * 2.5
+       128F : 00 00 20 40
+(1)    1293 : 49 10 00 00 C0 3F          .word case_mul, $0000, $3FC0, $0000, $C020
+       1299 : 00 00 20 C0
+(1)    129D : 49 10 00 00 C0 BF          .word case_mul, $0000, $BFC0, $0000, $C020
+       12A3 : 00 00 20 C0
+(1)    12A7 : 49 10 DB 0F 49 40          .word case_mul, $0FDB, $4049, $F854, $402D
+       12AD : 54 F8 2D 40
+(1)    12B1 : 49 10 DB 0F 49 40          .word case_mul, $0FDB, $4049, $0FDB, $4049              ; a square
+       12B7 : DB 0F 49 40
+(1)    12BB : 49 10 DB 0F 49 C0          .word case_mul, $0FDB, $C049, $0FDB, $C049
+       12C1 : DB 0F 49 C0
+(1)    12C5 : 49 10 FF 00 80 3F          .word case_mul, $00FF, $3F80, $FF01, $3F80              ; the low bytes count
+       12CB : 01 FF 80 3F
+(1)    12CF : 49 10 B7 E6 40 46          .word case_mul, $E6B7, $4640, $E97A, $C2F6
+       12D5 : 7A E9 F6 C2
+(1)    12D9 : 49 10 00 FE FF 3F          .word case_mul, $FE00, $3FFF, $FE00, $3FFF
+       12DF : 00 FE FF 3F
+(1)    12E3 : 49 10 00 00 00 00          .word case_mul, $0000, $0000, $0000, $C020
+       12E9 : 00 00 20 C0
+(1)    12ED : 49 10 00 00 20 C0          .word case_mul, $0000, $C020, $0000, $8000
+       12F3 : 00 00 00 80
+(1)    12F7 : 49 10 00 00 00 7F          .word case_mul, $0000, $7F00, $FFFF, $3FFF              ; just in range
+       12FD : FF FF FF 3F
+(1)    1301 : 49 10 00 00 00 7F          .word case_mul, $0000, $7F00, $0000, $4000              ; overflow
+       1307 : 00 00 00 40
+(1)    130B : 49 10 00 00 00 7F          .word case_mul, $0000, $7F00, $0000, $C000
+       1311 : 00 00 00 C0
+(1)    1315 : 49 10 00 00 80 00          .word case_mul, $0000, $0080, $0000, $3F80              ; just in range
+       131B : 00 00 80 3F
+(1)    131F : 49 10 00 00 80 80          .word case_mul, $0000, $8080, $0000, $3F00              ; underflow
+       1325 : 00 00 00 3F
+(1)    1329 : 54 10 00 00 F0 40          .word case_div, $0000, $40F0, $0000, $4020              ; 7.5 / 2.5
+       132F : 00 00 20 40
+(1)    1333 : 54 10 00 00 80 3F          .word case_div, $0000, $3F80, $0000, $4040              ; 1 / 3
+       1339 : 00 00 40 40
+(1)    133D : 54 10 00 00 80 BF          .word case_div, $0000, $BF80, $0000, $4040
+       1343 : 00 00 40 40
+(1)    1347 : 54 10 00 00 40 C0          .word case_div, $0000, $C040, $0000, $BF80
+       134D : 00 00 80 BF
+(1)    1351 : 54 10 DB 0F 49 40          .word case_div, $0FDB, $4049, $F854, $402D
+       1357 : 54 F8 2D 40
+(1)    135B : 54 10 54 F8 2D 40          .word case_div, $F854, $402D, $0FDB, $4049
+       1361 : DB 0F 49 40
+(1)    1365 : 54 10 B7 E6 40 46          .word case_div, $E6B7, $4640, $E979, $C2F6
+       136B : 79 E9 F6 C2
+(1)    136F : 54 10 DB 0F 49 40          .word case_div, $0FDB, $4049, $0FDB, $4049
+       1375 : DB 0F 49 40
+(1)    1379 : 54 10 00 00 80 3F          .word case_div, $0000, $3F80, $FFFF, $3FFF
+       137F : FF FF FF 3F
+(1)    1383 : 54 10 00 00 00 00          .word case_div, $0000, $0000, $0000, $C040
+       1389 : 00 00 40 C0
+(1)    138D : 54 10 00 00 80 3F          .word case_div, $0000, $3F80, $0000, $0000              ; by zero: the largest
+       1393 : 00 00 00 00
+(1)    1397 : 54 10 00 00 80 BF          .word case_div, $0000, $BF80, $0000, $0000
+       139D : 00 00 00 00
+(1)    13A1 : 54 10 00 00 00 00          .word case_div, $0000, $0000, $0000, $0000
+       13A7 : 00 00 00 00
+(1)    13AB : 54 10 00 00 00 7F          .word case_div, $0000, $7F00, $0000, $3F00              ; overflow
+       13B1 : 00 00 00 3F
+(1)    13B5 : 54 10 00 00 00 7F          .word case_div, $0000, $7F00, $0000, $BF00
+       13BB : 00 00 00 BF
+(1)    13BF : 54 10 00 00 80 00          .word case_div, $0000, $0080, $0000, $3F80              ; just in range
+       13C5 : 00 00 80 3F
+(1)    13C9 : 54 10 00 00 80 00          .word case_div, $0000, $0080, $0000, $C000              ; underflow
+       13CF : 00 00 00 C0
+(1)    13D3 : 66 10 00 00 C0 3F          .word case_cmp, $0000, $3FC0, $0000, $4020
+       13D9 : 00 00 20 40
+(1)    13DD : 66 10 00 00 20 40          .word case_cmp, $0000, $4020, $0000, $3FC0
+       13E3 : 00 00 C0 3F
+(1)    13E7 : 66 10 00 00 20 40          .word case_cmp, $0000, $4020, $0000, $4020
+       13ED : 00 00 20 40
+(1)    13F1 : 66 10 00 00 20 C0          .word case_cmp, $0000, $C020, $0000, $BFC0
+       13F7 : 00 00 C0 BF
+(1)    13FB : 66 10 00 00 C0 BF          .word case_cmp, $0000, $BFC0, $0000, $C020
+       1401 : 00 00 20 C0
+(1)    1405 : 66 10 00 00 20 C0          .word case_cmp, $0000, $C020, $0000, $C020
+       140B : 00 00 20 C0
+(1)    140F : 66 10 00 00 C0 BF          .word case_cmp, $0000, $BFC0, $0000, $3FC0
+       1415 : 00 00 C0 3F
+(1)    1419 : 66 10 00 00 C0 3F          .word case_cmp, $0000, $3FC0, $0000, $BFC0
+       141F : 00 00 C0 BF
+(1)    1423 : 66 10 00 00 00 00          .word case_cmp, $0000, $0000, $0000, $8000              ; 0 = -0
+       1429 : 00 00 00 80
+(1)    142D : 66 10 00 00 00 00          .word case_cmp, $0000, $0000, $0000, $BFC0
+       1433 : 00 00 C0 BF
+(1)    1437 : 66 10 00 00 00 00          .word case_cmp, $0000, $0000, $0000, $3FC0
+       143D : 00 00 C0 3F
+(1)    1441 : 66 10 00 80 80 3F          .word case_cmp, $8000, $3F80, $7FFF, $3F80              ; the low words decide
+       1447 : FF 7F 80 3F
+(1)    144B : 66 10 00 80 80 BF          .word case_cmp, $8000, $BF80, $7FFF, $BF80
+       1451 : FF 7F 80 BF
+(1)    1455 : 90 10 00 00 00 00          .word case_flti, $0000, $0000, 0, 0
+       145B : 00 00 00 00
+(1)    145F : 90 10 01 00 00 00          .word case_flti, $0001, $0000, 0, 0
+       1465 : 00 00 00 00
+(1)    1469 : 90 10 FF FF 00 00          .word case_flti, $FFFF, $0000, 0, 0                     ; -1
+       146F : 00 00 00 00
+(1)    1473 : 90 10 2C 01 00 00          .word case_flti, $012C, $0000, 0, 0                     ; 300
+       1479 : 00 00 00 00
+(1)    147D : 90 10 FF 7F 00 00          .word case_flti, $7FFF, $0000, 0, 0
+       1483 : 00 00 00 00
+(1)    1487 : 90 10 00 80 00 00          .word case_flti, $8000, $0000, 0, 0                     ; -32768
+       148D : 00 00 00 00
+(1)    1491 : 90 10 39 30 00 00          .word case_flti, $3039, $0000, 0, 0                     ; 12345
+       1497 : 00 00 00 00
+(1)    149B : A6 10 00 00 00 00          .word case_fltl, $0000, $0000, 0, 0
+       14A1 : 00 00 00 00
+(1)    14A5 : A6 10 01 00 00 00          .word case_fltl, $0001, $0000, 0, 0
+       14AB : 00 00 00 00
+(1)    14AF : A6 10 FF FF FF FF          .word case_fltl, $FFFF, $FFFF, 0, 0
+       14B5 : 00 00 00 00
+(1)    14B9 : A6 10 15 CD 5B 07          .word case_fltl, $CD15, $075B, 0, 0                     ; 123456789
+       14BF : 00 00 00 00
+(1)    14C3 : A6 10 EB 32 A4 F8          .word case_fltl, $32EB, $F8A4, 0, 0                     ; -123456789
+       14C9 : 00 00 00 00
+(1)    14CD : A6 10 FF FF FF 7F          .word case_fltl, $FFFF, $7FFF, 0, 0
+       14D3 : 00 00 00 00
+(1)    14D7 : A6 10 00 00 00 80          .word case_fltl, $0000, $8000, 0, 0
+       14DD : 00 00 00 00
+(1)    14E1 : A6 10 45 23 01 00          .word case_fltl, $2345, $0001, 0, 0
+       14E7 : 00 00 00 00
+(1)    14EB : A6 10 00 00 FF FF          .word case_fltl, $0000, $FFFF, 0, 0
+       14F1 : 00 00 00 00
+(1)    14F5 : B4 10 00 00 00 00          .word case_fixi, $0000, $0000, 0, 0
+       14FB : 00 00 00 00
+(1)    14FF : B4 10 FF FF 7F 3F          .word case_fixi, $FFFF, $3F7F, 0, 0                     ; just below 1
+       1505 : 00 00 00 00
+(1)    1509 : B4 10 00 00 20 40          .word case_fixi, $0000, $4020, 0, 0                     ; 2.5
+       150F : 00 00 00 00
+(1)    1513 : B4 10 00 00 20 C0          .word case_fixi, $0000, $C020, 0, 0
+       1519 : 00 00 00 00
+(1)    151D : B4 10 FF FF FF 46          .word case_fixi, $FFFF, $46FF, 0, 0                     ; just below 32768
+       1523 : 00 00 00 00
+(1)    1527 : B4 10 00 00 00 47          .word case_fixi, $0000, $4700, 0, 0
+       152D : 00 00 00 00
+(1)    1531 : B4 10 B7 E6 40 46          .word case_fixi, $E6B7, $4640, 0, 0                     ; 12345.678
+       1537 : 00 00 00 00
+(1)    153B : B4 10 00 00 00 C7          .word case_fixi, $0000, $C700, 0, 0                     ; -32768
+       1541 : 00 00 00 00
+(1)    1545 : B4 10 00 00 80 C7          .word case_fixi, $0000, $C780, 0, 0
+       154B : 00 00 00 00
+(1)    154F : CA 10 FF FF 7F 3F          .word case_fixl, $FFFF, $3F7F, 0, 0
+       1555 : 00 00 00 00
+(1)    1559 : CA 10 00 00 20 40          .word case_fixl, $0000, $4020, 0, 0
+       155F : 00 00 00 00
+(1)    1563 : CA 10 00 00 20 C0          .word case_fixl, $0000, $C020, 0, 0
+       1569 : 00 00 00 00
+(1)    156D : CA 10 A3 79 EB 4C          .word case_fixl, $79A3, $4CEB, 0, 0                     ; 123456792
+       1573 : 00 00 00 00
+(1)    1577 : CA 10 A3 79 EB CC          .word case_fixl, $79A3, $CCEB, 0, 0
+       157D : 00 00 00 00
+(1)    1581 : CA 10 FF 00 80 47          .word case_fixl, $00FF, $4780, 0, 0                     ; 65537.99
+       1587 : 00 00 00 00
+(1)    158B : CA 10 B7 E6 40 C6          .word case_fixl, $E6B7, $C640, 0, 0
+       1591 : 00 00 00 00
+(1)    1595 : CA 10 FF FF FF 4E          .word case_fixl, $FFFF, $4EFF, 0, 0
+       159B : 00 00 00 00
+(1)    159F : CA 10 00 00 00 4F          .word case_fixl, $0000, $4F00, 0, 0                     ; 2^31
+       15A5 : 00 00 00 00
+(1)    15A9 : CA 10 00 00 00 CF          .word case_fixl, $0000, $CF00, 0, 0
+       15AF : 00 00 00 00
+(1)    15B3 : CA 10 00 00 80 CF          .word case_fixl, $0000, $CF80, 0, 0
+       15B9 : 00 00 00 00
+(1)    15BD : 00 00                      .word 0
+       15BF :
+       15BF :                            .include "ffp.asm"      ; the library, at FFP
+(1)    15BF :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(1)    15BF :                            cpu     65816
+(1)    15BF :                            .include "ffp_entry.inc"
+(2)    15BF :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    15BF :                    ;;; Entry points of our own fast floating point firmware, ffp.asm,
+(2)    15BF :                    ;;; through its jump table at FFP, 3 bytes a slot, called in native mode
+(2)    15BF :                    ;;; with 16-bit registers. A and the result are FPA, a float in the
+(2)    15BF :                    ;;; direct page, low byte first; B is the float in bank 0 that X points
+(2)    15BF :                    ;;; to; see ffp.inc. The rest of $60 to $7F is the firmware's working
+(2)    15BF :                    ;;; storage, which the program must leave alone.
+(2)    15BF : =4000              FFP     =       $4000
+(2)    15BF : =60                FFPW    =       $60             ; to $7F, FPA included
+(2)    15BF : =64                FPA     =       $64             ; 4 bytes
+(2)    15BF : =4000              ffpAdd  =       FFP+0           ; FPA=FPA+B
+(2)    15BF : =4003              ffpSub  =       FFP+3           ; FPA=FPA-B
+(2)    15BF : =4006              ffpMul  =       FFP+6           ; FPA=FPA*B
+(2)    15BF : =4009              ffpDiv  =       FFP+9           ; FPA=FPA/B
+(2)    15BF : =400C              ffpCmp  =       FFP+12          ; A, N and Z=-1, 0 or 1, the sign of FPA-B
+(2)    15BF : =400F              ffpFlti =       FFP+15          ; FPA=float(A)
+(2)    15BF : =4012              ffpFltl =       FFP+18          ; FPA=float(FPA as a long)
+(2)    15BF : =4015              ffpFixi =       FFP+21          ; A=int(FPA)
+(2)    15BF : =4018              ffpFixl =       FFP+24          ; FPA=long(FPA)
+(1)    15BF :
+(1)    15BF :                    ;;; ffp.inc as firmware, entered through a jump table at FFP in
+(1)    15BF :                    ;;; ffp_entry.inc's order, its tables of quarter squares at a multiple
+(1)    15BF :                    ;;; of 1024 after it. fmandel_ffp loads it off the SD card as
+(1)    15BF :                    ;;; w65c816/ffp.s19.
+(1)    4000 :                            *=      FFP
+(1)    4000 : 4C 5E 40                   jmp     ffp_fadd
+(1)    4003 : 4C 57 40                   jmp     ffp_fsub
+(1)    4006 : 4C 18 42                   jmp     ffp_fmul
+(1)    4009 : 4C 2C 43                   jmp     ffp_fdiv
+(1)    400C : 4C BF 43                   jmp     ffp_fcmp
+(1)    400F : 4C EF 43                   jmp     ffp_flti
+(1)    4012 : 4C 24 44                   jmp     ffp_fltl
+(1)    4015 : 4C 52 44                   jmp     ffp_fixi
+(1)    4018 : 4C 8A 44                   jmp     ffp_fixl
+(1)    401B :
+(1)    401B :                            .include "ffp.inc"
+(2)    401B :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    401B :
+(2)    401B :                    ;;; Our own fast floating point, in the spirit of MC68343 FFP: single
+(2)    401B :                    ;;; precision in the IEEE layout, but no rounding (mantissas truncate),
+(2)    401B :                    ;;; no NaN, infinity or denormals (a biased exponent of 0 is zero) and
+(2)    401B :                    ;;; no flags. A zero result is +0, overflow clamps to the largest float
+(2)    401B :                    ;;; of the sign (7F7FFFFF), so no result has exponent FF and no operand
+(2)    401B :                    ;;; should, and underflow gives +0. FMUL drops the low by low partial
+(2)    401B :                    ;;; product.
+(2)    401B :                    ;;;
+(2)    401B :                    ;;; In native mode with 16-bit registers. Products come from tables of
+(2)    401B :                    ;;; quarter squares (qsquare.inc). A and the result are FPA, a float in
+(2)    401B :                    ;;; the direct page, low byte first, and B is the float in bank 0 that X
+(2)    401B :                    ;;; points to. With X=#FPA, FADD doubles and FMUL squares FPA faster
+(2)    401B :                    ;;; than with a copy of it. Each entry may change A, X and Y and the
+(2)    401B :                    ;;; working storage, $60 to $7F, which makes it not reentrant; FCMP
+(2)    401B :                    ;;; keeps X and Y. D and the data bank must be 0, and decimal mode off.
+(2)    401B :                    ;;; FPA and FFPW are in ffp_entry.inc.
+(2)    401B :                    ;;;
+(2)    401B :                    ;;; A mantissa is worked on as 32 bits, its hidden bit at the top and a
+(2)    401B :                    ;;; guard byte at the bottom: FPA's in FAH:FAL, over FPA itself.
+(2)    401B :                            longa   on
+(2)    401B :                            longi   on
+(2)    401B :
+(2)    401B :                    ;;; Working storage
+(2)    401B : =60                SG      =       FFPW            ; result sign, bit 15, and FADD's exponent
+(2)    401B : =63                FAL     =       FPA-1           ; FPA's low mantissa byte and the guard
+(2)    401B : =65                FAH     =       FPA+1           ; its two high bytes
+(2)    401B : =68                EXP     =       FFPW+8          ; result exponent, in bits 14-7
+(2)    401B : =6A                EB      =       FFPW+10         ; B's exponent
+(2)    401B : =6C                MBL     =       FFPW+12         ; B's mantissa or the smaller
+(2)    401B : =6E                MBH     =       FFPW+14
+(2)    401B : =70                TMP     =       FFPW+16
+(2)    401B : =72                PS      =       FFPW+18         ; pointers to a multiplicand's row of QS
+(2)    401B : =74                PD      =       FFPW+20         ;   and of QD
+(2)    401B : =76                PL      =       FFPW+22         ; product, low word
+(2)    401B : =78                PH      =       FFPW+24         ;   and high word, and a byte
+(2)    401B : =7C                B0      =       FFPW+28         ; twice B's low mantissa byte
+(2)    401B : =7E                B1      =       FFPW+30         ; twice its middle one
+(2)    401B :
+(2)    401B : =5FE               QX      =       QS^QD^$1FE      ; from QS+2*n to QD+2*(255-n)
+(2)    401B :
+(2)    401B :                    fadd_b_zero:                    ; B is zero: A, or +0 for a zero A
+(2)    401B : A5 66                      lda     FPA+2
+(2)    401D : 29 80 7F                   and     #$7F80
+(2)    4020 : F0 20                      beq     fadd_zero
+(2)    4022 : 60                         rts
+(2)    4023 :                    fadd_a_zero:                    ; A is zero: B
+(2)    4023 : B5 00                      lda     0,X
+(2)    4025 : 85 64                      sta     FPA
+(2)    4027 : A5 60                      lda     SG
+(2)    4029 : 85 66                      sta     FPA+2
+(2)    402B : 60                         rts
+(2)    402C :
+(2)    402C :                    ;;; A+A: one more in the exponent
+(2)    402C :                    fadd_double:
+(2)    402C : A5 66                      lda     FPA+2
+(2)    402E : 85 60                      sta     SG
+(2)    4030 : 29 80 7F                   and     #$7F80
+(2)    4033 : F0 0D                      beq     fadd_zero
+(2)    4035 : C9 00 7F                   cmp     #$7F00
+(2)    4038 : B0 0D                      bcs     fadd_clamp
+(2)    403A : A5 66                      lda     FPA+2
+(2)    403C : 69 80 00                   adc     #$0080          ; C=0
+(2)    403F : 85 66                      sta     FPA+2
+(2)    4041 : 60                         rts
+(2)    4042 :
+(2)    4042 :                    fadd_zero:
+(2)    4042 : 64 64                      stz     FPA
+(2)    4044 : 64 66                      stz     FPA+2
+(2)    4046 : 60                         rts
+(2)    4047 :                    fadd_clamp:                     ; the largest float of SG
+(2)    4047 : A5 60                      lda     SG
+(2)    4049 : 29 00 80                   and     #$8000
+(2)    404C : 09 7F 7F                   ora     #$7F7F
+(2)    404F : 85 66                      sta     FPA+2
+(2)    4051 : A9 FF FF                   lda     #$FFFF
+(2)    4054 : 85 64                      sta     FPA
+(2)    4056 : 60                         rts
+(2)    4057 :
+(2)    4057 :                    ;;; FPA=FPA-B
+(2)    4057 :                    ffp_fsub:
+(2)    4057 : B5 02                      lda     2,X
+(2)    4059 : 49 00 80                   eor     #$8000          ; -B
+(2)    405C : 80 07                      bra     fadd_b
+(2)    405E :                    ;;; FPA=FPA+B
+(2)    405E :                    ;;; The mantissa of the larger exponent goes to FAH:FAL, and the other
+(2)    405E :                    ;;; to MBH:MBL, aligned by Y places.
+(2)    405E :                    ffp_fadd:
+(2)    405E : E0 64 00                   cpx     #FPA
+(2)    4061 : F0 C9                      beq     fadd_double
+(2)    4063 : B5 02                      lda     2,X
+(2)    4065 :                    fadd_b:
+(2)    4065 : 85 60                      sta     SG              ; B's sign and exponent
+(2)    4067 : 29 80 7F                   and     #$7F80
+(2)    406A : F0 AF                      beq     fadd_b_zero
+(2)    406C : 64 6B                      stz     MBL-1           ; no guard
+(2)    406E : 85 6A                      sta     EB              ; over the other byte of it
+(2)    4070 : A5 66                      lda     FPA+2
+(2)    4072 : 29 80 7F                   and     #$7F80
+(2)    4075 : F0 AC                      beq     fadd_a_zero
+(2)    4077 : 85 68                      sta     EXP
+(2)    4079 : B5 00                      lda     0,X
+(2)    407B : 85 6D                      sta     MBL+1
+(2)    407D : B5 01                      lda     1,X
+(2)    407F : 09 00 80                   ora     #$8000
+(2)    4082 : 85 6E                      sta     MBH
+(2)    4084 : 64 62                      stz     FAL-1           ; no guard
+(2)    4086 : A6 66                      ldx     FPA+2           ; A's sign and exponent
+(2)    4088 : 8A                         txa
+(2)    4089 : 45 60                      eor     SG
+(2)    408B : 85 70                      sta     TMP             ; bit 15: the signs differ
+(2)    408D : A5 65                      lda     FAH
+(2)    408F : 09 00 80                   ora     #$8000
+(2)    4092 : 85 65                      sta     FAH
+(2)    4094 : 38                         sec
+(2)    4095 : A5 68                      lda     EXP
+(2)    4097 : E5 6A                      sbc     EB              ; the exponent difference
+(2)    4099 : 90 07                      bcc     fadd_swap
+(2)    409B : 86 60                      stx     SG
+(2)    409D : 0A                         asl     A
+(2)    409E : EB                         xba
+(2)    409F : A8                         tay
+(2)    40A0 : 80 17                      bra     fadd_ordered
+(2)    40A2 :                    fadd_swap:                      ; B is larger
+(2)    40A2 : 49 FF FF                   eor     #$FFFF
+(2)    40A5 : 1A                         inc     A
+(2)    40A6 : 0A                         asl     A
+(2)    40A7 : EB                         xba
+(2)    40A8 : A8                         tay
+(2)    40A9 : A5 63                      lda     FAL
+(2)    40AB : A6 6C                      ldx     MBL
+(2)    40AD : 85 6C                      sta     MBL
+(2)    40AF : 86 63                      stx     FAL
+(2)    40B1 : A5 65                      lda     FAH
+(2)    40B3 : A6 6E                      ldx     MBH
+(2)    40B5 : 85 6E                      sta     MBH
+(2)    40B7 : 86 65                      stx     FAH
+(2)    40B9 :                    fadd_ordered:
+(2)    40B9 : C0 08 00                   cpy     #8
+(2)    40BC : 90 2B                      bcc     fadd_bits
+(2)    40BE : C0 10 00                   cpy     #16
+(2)    40C1 : 90 15                      bcc     fadd_byte
+(2)    40C3 : C0 19 00                   cpy     #25
+(2)    40C6 : B0 57                      bcs     fadd_lost
+(2)    40C8 : A5 6E                      lda     MBH             ; a word right
+(2)    40CA : 85 6C                      sta     MBL
+(2)    40CC : 64 6E                      stz     MBH
+(2)    40CE : 98                         tya
+(2)    40CF : E9 0F 00                   sbc     #16-1           ; C=0
+(2)    40D2 : A8                         tay
+(2)    40D3 : C0 08 00                   cpy     #8
+(2)    40D6 : 90 11                      bcc     fadd_bits
+(2)    40D8 :                    fadd_byte:                      ; a byte right
+(2)    40D8 : A5 6D                      lda     MBL+1
+(2)    40DA : 85 6C                      sta     MBL
+(2)    40DC : A5 6F                      lda     MBH+1
+(2)    40DE : 29 FF 00                   and     #$00FF
+(2)    40E1 : 85 6E                      sta     MBH
+(2)    40E3 : 98                         tya
+(2)    40E4 : 38                         sec
+(2)    40E5 : E9 08 00                   sbc     #8
+(2)    40E8 : A8                         tay
+(2)    40E9 :                    fadd_bits:
+(2)    40E9 : A5 6E                      lda     MBH
+(2)    40EB : C0 00 00                   cpy     #0
+(2)    40EE : F0 08                      beq     fadd_aligned
+(2)    40F0 :                    fadd_bit:
+(2)    40F0 : 4A                         lsr     A
+(2)    40F1 : 66 6C                      ror     MBL
+(2)    40F3 : 88                         dey
+(2)    40F4 : D0 FA                      bne     fadd_bit
+(2)    40F6 : 85 6E                      sta     MBH
+(2)    40F8 :                    fadd_aligned:
+(2)    40F8 : 24 70                      bit     TMP
+(2)    40FA : 30 33                      bmi     fadd_sub
+(2)    40FC : A8                         tay
+(2)    40FD : 18                         clc
+(2)    40FE : A5 63                      lda     FAL
+(2)    4100 : 65 6C                      adc     MBL
+(2)    4102 : 85 63                      sta     FAL
+(2)    4104 : 98                         tya
+(2)    4105 : 65 65                      adc     FAH
+(2)    4107 : 90 18                      bcc     fpack
+(2)    4109 : 6A                         ror     A               ; carry out: one place right
+(2)    410A : 66 63                      ror     FAL
+(2)    410C : 85 65                      sta     FAH
+(2)    410E : 18                         clc
+(2)    410F : A5 60                      lda     SG
+(2)    4111 : 69 80 00                   adc     #$0080
+(2)    4114 : 85 60                      sta     SG
+(2)    4116 : 0A                         asl     A
+(2)    4117 : C9 00 FF                   cmp     #$FF00
+(2)    411A : 90 07                      bcc     fpack_exp
+(2)    411C : 4C 47 40                   jmp     fadd_clamp
+(2)    411F :                    fadd_lost:                      ; the smaller is lost
+(2)    411F : A5 65                      lda     FAH
+(2)    4121 :                    ;;; FPA=a float of SG's sign and exponent and the mantissa A:FAL, its top
+(2)    4121 :                    ;;; bit set
+(2)    4121 :                    fpack:
+(2)    4121 : 85 65                      sta     FAH
+(2)    4123 :                    fpack_exp:
+(2)    4123 : A5 60                      lda     SG
+(2)    4125 : 45 66                      eor     FPA+2
+(2)    4127 : 29 80 FF                   and     #$FF80
+(2)    412A : 45 66                      eor     FPA+2           ; FPA+2's low 7 bits
+(2)    412C : 85 66                      sta     FPA+2
+(2)    412E : 60                         rts
+(2)    412F :
+(2)    412F :                    fadd_sub:
+(2)    412F : 38                         sec
+(2)    4130 : A5 63                      lda     FAL
+(2)    4132 : E5 6C                      sbc     MBL
+(2)    4134 : 85 63                      sta     FAL
+(2)    4136 : A5 65                      lda     FAH
+(2)    4138 : E5 6E                      sbc     MBH
+(2)    413A : B0 19                      bcs     fsub_norm
+(2)    413C : 49 FF FF                   eor     #$FFFF          ; the same exponents, B's mantissa larger
+(2)    413F : A8                         tay
+(2)    4140 : 38                         sec
+(2)    4141 : A9 00 00                   lda     #0
+(2)    4144 : E5 63                      sbc     FAL
+(2)    4146 : 85 63                      sta     FAL
+(2)    4148 : 98                         tya
+(2)    4149 : 69 00 00                   adc     #0              ; C=1 if FAL was 0
+(2)    414C : A8                         tay
+(2)    414D : A5 60                      lda     SG
+(2)    414F : 49 00 80                   eor     #$8000
+(2)    4152 : 85 60                      sta     SG
+(2)    4154 : 98                         tya
+(2)    4155 :                    fsub_norm:
+(2)    4155 : A0 00 00                   ldy     #0              ; places left
+(2)    4158 : C9 00 00                   cmp     #0
+(2)    415B : 30 C4                      bmi     fpack           ; normalized
+(2)    415D : D0 0B                      bne     fsub_bit
+(2)    415F : A0 10 00                   ldy     #16
+(2)    4162 : A5 63                      lda     FAL
+(2)    4164 : F0 24                      beq     fsub_zero       ; A=B
+(2)    4166 : 64 63                      stz     FAL
+(2)    4168 : 30 06                      bmi     fsub_normal
+(2)    416A :                    fsub_bit:
+(2)    416A : C8                         iny
+(2)    416B : 06 63                      asl     FAL
+(2)    416D : 2A                         rol     A
+(2)    416E : 10 FA                      bpl     fsub_bit
+(2)    4170 :                    fsub_normal:
+(2)    4170 : 85 65                      sta     FAH
+(2)    4172 : 98                         tya
+(2)    4173 : EB                         xba
+(2)    4174 : 4A                         lsr     A
+(2)    4175 : 85 70                      sta     TMP             ; the places as an exponent
+(2)    4177 : A5 60                      lda     SG
+(2)    4179 : 29 80 7F                   and     #$7F80
+(2)    417C : C5 70                      cmp     TMP
+(2)    417E : 90 0A                      bcc     fsub_zero       ; underflow
+(2)    4180 : F0 08                      beq     fsub_zero
+(2)    4182 : A5 60                      lda     SG
+(2)    4184 : E5 70                      sbc     TMP             ; C=1
+(2)    4186 : 85 60                      sta     SG
+(2)    4188 : 80 99                      bra     fpack_exp
+(2)    418A :                    fsub_zero:
+(2)    418A : 4C 42 40                   jmp     fadd_zero
+(2)    418D :
+(2)    418D :                    fmul_zero:
+(2)    418D : 4C 42 40                   jmp     fadd_zero
+(2)    4190 :
+(2)    4190 :                    ;;; A*A: a2:a1*a2:a1 + 2*(a2:a1*a0)/2^8, five products
+(2)    4190 :                    fmul_square:
+(2)    4190 : 64 60                      stz     SG
+(2)    4192 : A5 66                      lda     FPA+2
+(2)    4194 : 29 80 7F                   and     #$7F80
+(2)    4197 : F0 F4                      beq     fmul_zero
+(2)    4199 : 0A                         asl     A
+(2)    419A : E9 7F 3F                   sbc     #$3F80-1        ; C=0
+(2)    419D : 90 EE                      bcc     fmul_zero
+(2)    419F : 85 68                      sta     EXP             ; the exponent of a product below 2^31
+(2)    41A1 : A5 64                      lda     FPA
+(2)    41A3 : 29 FF 00                   and     #$00FF
+(2)    41A6 : 0A                         asl     A
+(2)    41A7 : 85 7C                      sta     B0
+(2)    41A9 : A5 65                      lda     FPA+1
+(2)    41AB : 29 FF 00                   and     #$00FF
+(2)    41AE : 0A                         asl     A
+(2)    41AF : 85 7E                      sta     B1
+(2)    41B1 : A8                         tay
+(2)    41B2 : 09 00 48                   ora     #QS
+(2)    41B5 : 85 72                      sta     PS
+(2)    41B7 : 49 FE 05                   eor     #QX
+(2)    41BA : 85 74                      sta     PD
+(2)    41BC : B1 72                      lda     (PS),Y
+(2)    41BE : 38                         sec
+(2)    41BF : F1 74                      sbc     (PD),Y
+(2)    41C1 : 85 70                      sta     TMP             ; a1*a1
+(2)    41C3 : A4 7C                      ldy     B0
+(2)    41C5 : B1 72                      lda     (PS),Y          ; C=1
+(2)    41C7 : F1 74                      sbc     (PD),Y
+(2)    41C9 : EB                         xba
+(2)    41CA : 29 FF 00                   and     #$00FF
+(2)    41CD : 85 76                      sta     PL              ; a1*a0/2^8
+(2)    41CF : 64 78                      stz     PH
+(2)    41D1 : A5 66                      lda     FPA+2
+(2)    41D3 : 09 80 00                   ora     #$0080
+(2)    41D6 : 29 FF 00                   and     #$00FF
+(2)    41D9 : 0A                         asl     A
+(2)    41DA : AA                         tax
+(2)    41DB : 09 00 48                   ora     #QS
+(2)    41DE : 85 72                      sta     PS
+(2)    41E0 : 49 FE 05                   eor     #QX
+(2)    41E3 : 85 74                      sta     PD
+(2)    41E5 : B1 72                      lda     (PS),Y
+(2)    41E7 : 38                         sec
+(2)    41E8 : F1 74                      sbc     (PD),Y          ; a2*a0
+(2)    41EA : 18                         clc
+(2)    41EB : 65 76                      adc     PL
+(2)    41ED : 85 76                      sta     PL
+(2)    41EF : A4 7E                      ldy     B1
+(2)    41F1 : B1 72                      lda     (PS),Y
+(2)    41F3 : 38                         sec
+(2)    41F4 : F1 74                      sbc     (PD),Y          ; a2*a1
+(2)    41F6 : 18                         clc
+(2)    41F7 : 65 77                      adc     PL+1
+(2)    41F9 : 85 77                      sta     PL+1
+(2)    41FB : 9B                         txy
+(2)    41FC : B1 72                      lda     (PS),Y
+(2)    41FE : 38                         sec
+(2)    41FF : F1 74                      sbc     (PD),Y
+(2)    4201 : AA                         tax                     ; a2*a2
+(2)    4202 : A5 76                      lda     PL
+(2)    4204 : 0A                         asl     A
+(2)    4205 : 26 78                      rol     PH
+(2)    4207 : 18                         clc
+(2)    4208 : 65 70                      adc     TMP
+(2)    420A : 85 76                      sta     PL
+(2)    420C : 8A                         txa
+(2)    420D : 65 78                      adc     PH
+(2)    420F : 4C F5 42                   jmp     fmul_product
+(2)    4212 :
+(2)    4212 :                    fmul_square_j:
+(2)    4212 : 4C 90 41                   jmp     fmul_square
+(2)    4215 :                    fmul_nothing:
+(2)    4215 : 4C 42 40                   jmp     fadd_zero
+(2)    4218 :
+(2)    4218 :                    ;;; FPA=FPA*B
+(2)    4218 :                    ;;; With A's mantissa bytes a2:a1:a0 and B's b2:b1:b0, the product is
+(2)    4218 :                    ;;; a2:a1*b2:b1 + (a2:a1*b0 + a0*b2:b1)/2^8, each of the two last
+(2)    4218 :                    ;;; truncated: eight products, a0's first and a2's last, added up in
+(2)    4218 :                    ;;; PH:PL.
+(2)    4218 :                    ffp_fmul:
+(2)    4218 : E0 64 00                   cpx     #FPA
+(2)    421B : F0 F5                      beq     fmul_square_j
+(2)    421D : B5 02                      lda     2,X
+(2)    421F : 45 66                      eor     FPA+2
+(2)    4221 : 85 60                      sta     SG              ; result sign
+(2)    4223 : B5 02                      lda     2,X
+(2)    4225 : 29 80 7F                   and     #$7F80
+(2)    4228 : F0 EB                      beq     fmul_nothing
+(2)    422A : 85 6A                      sta     EB
+(2)    422C : A5 66                      lda     FPA+2
+(2)    422E : 29 80 7F                   and     #$7F80
+(2)    4231 : F0 E2                      beq     fmul_nothing
+(2)    4233 : 18                         clc
+(2)    4234 : 65 6A                      adc     EB
+(2)    4236 : E9 7F 3F                   sbc     #$3F80-1        ; C=0
+(2)    4239 : 90 DA                      bcc     fmul_nothing
+(2)    423B : 85 68                      sta     EXP             ; the exponent of a product below 2^31
+(2)    423D : B5 00                      lda     0,X
+(2)    423F : 29 FF 00                   and     #$00FF
+(2)    4242 : 0A                         asl     A
+(2)    4243 : 85 7C                      sta     B0
+(2)    4245 : B5 01                      lda     1,X
+(2)    4247 : 29 FF 00                   and     #$00FF
+(2)    424A : 0A                         asl     A
+(2)    424B : 85 7E                      sta     B1
+(2)    424D : A8                         tay
+(2)    424E : B5 02                      lda     2,X
+(2)    4250 : 09 80 00                   ora     #$0080
+(2)    4253 : 29 FF 00                   and     #$00FF
+(2)    4256 : 0A                         asl     A
+(2)    4257 : AA                         tax                     ; X=twice b2
+(2)    4258 :                            ;; a0*b2:b1/2^8
+(2)    4258 : A5 64                      lda     FPA
+(2)    425A : 29 FF 00                   and     #$00FF
+(2)    425D : 0A                         asl     A
+(2)    425E : 09 00 48                   ora     #QS
+(2)    4261 : 85 72                      sta     PS
+(2)    4263 : 49 FE 05                   eor     #QX
+(2)    4266 : 85 74                      sta     PD
+(2)    4268 : B1 72                      lda     (PS),Y
+(2)    426A : 38                         sec
+(2)    426B : F1 74                      sbc     (PD),Y          ; a0*b1
+(2)    426D : EB                         xba
+(2)    426E : 29 FF 00                   and     #$00FF
+(2)    4271 : 85 76                      sta     PL
+(2)    4273 : 9B                         txy
+(2)    4274 : B1 72                      lda     (PS),Y          ; C=1
+(2)    4276 : F1 74                      sbc     (PD),Y          ; a0*b2
+(2)    4278 : 18                         clc
+(2)    4279 : 65 76                      adc     PL
+(2)    427B : 85 76                      sta     PL
+(2)    427D :                            ;; a1*b2:b1+a1*b0/2^8
+(2)    427D : A5 65                      lda     FPA+1
+(2)    427F : 29 FF 00                   and     #$00FF
+(2)    4282 : 0A                         asl     A
+(2)    4283 : 09 00 48                   ora     #QS
+(2)    4286 : 85 72                      sta     PS
+(2)    4288 : 49 FE 05                   eor     #QX
+(2)    428B : 85 74                      sta     PD
+(2)    428D : A4 7C                      ldy     B0
+(2)    428F : B1 72                      lda     (PS),Y
+(2)    4291 : 38                         sec
+(2)    4292 : F1 74                      sbc     (PD),Y          ; a1*b0
+(2)    4294 : EB                         xba
+(2)    4295 : 29 FF 00                   and     #$00FF
+(2)    4298 : 18                         clc
+(2)    4299 : 65 76                      adc     PL
+(2)    429B : 85 76                      sta     PL
+(2)    429D : A4 7E                      ldy     B1
+(2)    429F : B1 72                      lda     (PS),Y
+(2)    42A1 : 38                         sec
+(2)    42A2 : F1 74                      sbc     (PD),Y          ; a1*b1
+(2)    42A4 : 18                         clc
+(2)    42A5 : 65 76                      adc     PL
+(2)    42A7 : 85 76                      sta     PL
+(2)    42A9 : A9 00 00                   lda     #0
+(2)    42AC : 2A                         rol     A
+(2)    42AD : 85 78                      sta     PH
+(2)    42AF : 9B                         txy
+(2)    42B0 : B1 72                      lda     (PS),Y
+(2)    42B2 : 38                         sec
+(2)    42B3 : F1 74                      sbc     (PD),Y          ; a1*b2
+(2)    42B5 : 18                         clc
+(2)    42B6 : 65 77                      adc     PL+1
+(2)    42B8 : 85 77                      sta     PL+1
+(2)    42BA :                            ;; a2*b2:b1:b0
+(2)    42BA : A5 66                      lda     FPA+2
+(2)    42BC : 09 80 00                   ora     #$0080
+(2)    42BF : 29 FF 00                   and     #$00FF
+(2)    42C2 : 0A                         asl     A
+(2)    42C3 : 09 00 48                   ora     #QS
+(2)    42C6 : 85 72                      sta     PS
+(2)    42C8 : 49 FE 05                   eor     #QX
+(2)    42CB : 85 74                      sta     PD
+(2)    42CD : A4 7C                      ldy     B0
+(2)    42CF : B1 72                      lda     (PS),Y
+(2)    42D1 : 38                         sec
+(2)    42D2 : F1 74                      sbc     (PD),Y          ; a2*b0
+(2)    42D4 : 18                         clc
+(2)    42D5 : 65 76                      adc     PL
+(2)    42D7 : 85 76                      sta     PL
+(2)    42D9 : 90 02                      bcc     fmul_a2b1
+(2)    42DB : E6 78                      inc     PH
+(2)    42DD :                    fmul_a2b1:
+(2)    42DD : A4 7E                      ldy     B1
+(2)    42DF : B1 72                      lda     (PS),Y
+(2)    42E1 : 38                         sec
+(2)    42E2 : F1 74                      sbc     (PD),Y          ; a2*b1
+(2)    42E4 : 18                         clc
+(2)    42E5 : 65 77                      adc     PL+1
+(2)    42E7 : 85 77                      sta     PL+1
+(2)    42E9 : 90 03                      bcc     fmul_a2b2
+(2)    42EB : E6 79                      inc     PH+1
+(2)    42ED : 18                         clc
+(2)    42EE :                    fmul_a2b2:
+(2)    42EE : 9B                         txy
+(2)    42EF : B1 72                      lda     (PS),Y          ; C=0
+(2)    42F1 : F1 74                      sbc     (PD),Y          ; a2*b2-1, never negative
+(2)    42F3 : 65 78                      adc     PH              ; C=1
+(2)    42F5 :                    ;;; A:PL the product, from 2^30
+(2)    42F5 :                    fmul_product:
+(2)    42F5 : 30 08                      bmi     fmul_normal
+(2)    42F7 : 06 76                      asl     PL
+(2)    42F9 : 2A                         rol     A
+(2)    42FA : A8                         tay
+(2)    42FB : A5 68                      lda     EXP
+(2)    42FD : 80 07                      bra     fmul_pack
+(2)    42FF :                    fmul_normal:
+(2)    42FF : A8                         tay
+(2)    4300 : 18                         clc
+(2)    4301 : A5 68                      lda     EXP
+(2)    4303 : 69 80 00                   adc     #$0080
+(2)    4306 :                    ;;; FPA=a float of SG, the exponent A, if in range, and the mantissa
+(2)    4306 :                    ;;; Y:PL, its top bit set
+(2)    4306 :                    fmul_pack:
+(2)    4306 : F0 1E                      beq     fmul_zero_j     ; exponent 0
+(2)    4308 : C9 80 7F                   cmp     #$7F80
+(2)    430B : B0 1C                      bcs     fmul_clamp
+(2)    430D : 85 68                      sta     EXP
+(2)    430F : A5 77                      lda     PL+1
+(2)    4311 : 85 64                      sta     FPA
+(2)    4313 : 84 65                      sty     FAH
+(2)    4315 :                    ;;; FPA=a float of SG's sign, the exponent EXP and FPA's mantissa
+(2)    4315 :                    fpack_sign:
+(2)    4315 : A5 66                      lda     FPA+2
+(2)    4317 : 29 7F 00                   and     #$007F
+(2)    431A : 05 68                      ora     EXP
+(2)    431C : A4 60                      ldy     SG
+(2)    431E : 10 03                      bpl     fpack_exit
+(2)    4320 : 09 00 80                   ora     #$8000
+(2)    4323 :                    fpack_exit:
+(2)    4323 : 85 66                      sta     FPA+2
+(2)    4325 : 60                         rts
+(2)    4326 :                    fmul_zero_j:
+(2)    4326 : 4C 42 40                   jmp     fadd_zero
+(2)    4329 :                    fmul_clamp:
+(2)    4329 : 4C 47 40                   jmp     fadd_clamp
+(2)    432C :
+(2)    432C :                    ;;; FPA=FPA/B; B=0 clamps, then A=0 gives 0
+(2)    432C :                    ;;; Restoring division of the 24-bit mantissas, one quotient bit a step,
+(2)    432C :                    ;;; the remainder in TMP:Y and the quotient in PL, its high byte first.
+(2)    432C :                    ffp_fdiv:
+(2)    432C : B5 02                      lda     2,X
+(2)    432E : 45 66                      eor     FPA+2
+(2)    4330 : 85 60                      sta     SG              ; result sign
+(2)    4332 : B5 02                      lda     2,X
+(2)    4334 : 29 80 7F                   and     #$7F80
+(2)    4337 : F0 F0                      beq     fmul_clamp      ; B=0
+(2)    4339 : 85 6A                      sta     EB
+(2)    433B : A5 66                      lda     FPA+2
+(2)    433D : 29 80 7F                   and     #$7F80
+(2)    4340 : F0 E4                      beq     fmul_zero_j     ; A=0
+(2)    4342 : 18                         clc
+(2)    4343 : 69 80 3F                   adc     #$3F80
+(2)    4346 : 38                         sec
+(2)    4347 : E5 6A                      sbc     EB              ; exponent difference+127
+(2)    4349 : 90 DB                      bcc     fmul_zero_j
+(2)    434B : 85 68                      sta     EXP
+(2)    434D : B5 00                      lda     0,X
+(2)    434F : 85 6C                      sta     MBL
+(2)    4351 : B5 02                      lda     2,X
+(2)    4353 : 09 80 00                   ora     #$0080
+(2)    4356 : 29 FF 00                   and     #$00FF
+(2)    4359 : 85 6E                      sta     MBH
+(2)    435B : A4 64                      ldy     FPA
+(2)    435D : A5 66                      lda     FPA+2
+(2)    435F : 09 80 00                   ora     #$0080
+(2)    4362 : 29 FF 00                   and     #$00FF
+(2)    4365 : 85 70                      sta     TMP
+(2)    4367 : 64 78                      stz     PH              ; no high byte yet
+(2)    4369 : A9 00 01                   lda     #$0100
+(2)    436C : 85 76                      sta     PL              ; 8 bits after a 1
+(2)    436E : C4 6C                      cpy     MBL
+(2)    4370 : A5 70                      lda     TMP
+(2)    4372 : E5 6E                      sbc     MBH
+(2)    4374 : B0 0E                      bcs     fdiv_loop       ; B's mantissa<=A's
+(2)    4376 : A5 68                      lda     EXP
+(2)    4378 : E9 7F 00                   sbc     #$0080-1        ; C=0
+(2)    437B : 90 A9                      bcc     fmul_zero_j
+(2)    437D : 85 68                      sta     EXP
+(2)    437F :                    fdiv_shift:
+(2)    437F : 98                         tya
+(2)    4380 : 0A                         asl     A
+(2)    4381 : A8                         tay
+(2)    4382 : 26 70                      rol     TMP
+(2)    4384 :                    fdiv_loop:
+(2)    4384 : 98                         tya
+(2)    4385 : 38                         sec
+(2)    4386 : E5 6C                      sbc     MBL
+(2)    4388 : AA                         tax
+(2)    4389 : A5 70                      lda     TMP
+(2)    438B : E5 6E                      sbc     MBH
+(2)    438D : 90 03                      bcc     fdiv_bit        ; C=0: no quotient bit
+(2)    438F : 85 70                      sta     TMP
+(2)    4391 : 9B                         txy
+(2)    4392 :                    fdiv_bit:
+(2)    4392 : 26 76                      rol     PL
+(2)    4394 : 90 E9                      bcc     fdiv_shift
+(2)    4396 : A5 78                      lda     PH
+(2)    4398 : D0 0B                      bne     fdiv_done
+(2)    439A : A5 76                      lda     PL              ; the high byte
+(2)    439C : 85 78                      sta     PH
+(2)    439E : A9 01 00                   lda     #1
+(2)    43A1 : 85 76                      sta     PL              ; 16 bits after a 1
+(2)    43A3 : 80 DA                      bra     fdiv_shift
+(2)    43A5 :                    fdiv_done:
+(2)    43A5 : A5 68                      lda     EXP
+(2)    43A7 : F0 10                      beq     fdiv_zero       ; exponent 0
+(2)    43A9 : C9 80 7F                   cmp     #$7F80
+(2)    43AC : B0 0E                      bcs     fdiv_clamp
+(2)    43AE : A5 76                      lda     PL
+(2)    43B0 : 85 64                      sta     FPA
+(2)    43B2 : A5 78                      lda     PH
+(2)    43B4 : 85 66                      sta     FPA+2
+(2)    43B6 : 4C 15 43                   jmp     fpack_sign
+(2)    43B9 :                    fdiv_zero:
+(2)    43B9 : 4C 42 40                   jmp     fadd_zero
+(2)    43BC :                    fdiv_clamp:
+(2)    43BC : 4C 47 40                   jmp     fadd_clamp
+(2)    43BF :
+(2)    43BF :                    ;;; Compare FPA with B: A, N and Z are those of -1, 0 or 1 for A<B, A=B
+(2)    43BF :                    ;;; or A>B, for BMI and BEQ. Any float of exponent 0 is zero. X and Y
+(2)    43BF :                    ;;; are kept.
+(2)    43BF :                    ffp_fcmp:
+(2)    43BF : A5 66                      lda     FPA+2
+(2)    43C1 : 15 02                      ora     2,X
+(2)    43C3 : 29 80 7F                   and     #$7F80
+(2)    43C6 : F0 23                      beq     fcmp_eq         ; both zero
+(2)    43C8 : A5 66                      lda     FPA+2
+(2)    43CA : 55 02                      eor     2,X
+(2)    43CC : 30 15                      bmi     fcmp_signs
+(2)    43CE : A5 66                      lda     FPA+2
+(2)    43D0 : D5 02                      cmp     2,X
+(2)    43D2 : D0 06                      bne     fcmp_order
+(2)    43D4 : A5 64                      lda     FPA
+(2)    43D6 : D5 00                      cmp     0,X
+(2)    43D8 : F0 11                      beq     fcmp_eq
+(2)    43DA :                    fcmp_order:                     ; C=1 if A's magnitude is the larger
+(2)    43DA : 6A                         ror     A
+(2)    43DB : 45 66                      eor     FPA+2
+(2)    43DD : 10 08                      bpl     fcmp_lt
+(2)    43DF :                    fcmp_gt:
+(2)    43DF : A9 01 00                   lda     #1
+(2)    43E2 : 60                         rts
+(2)    43E3 :                    fcmp_signs:
+(2)    43E3 : A5 66                      lda     FPA+2
+(2)    43E5 : 10 F8                      bpl     fcmp_gt
+(2)    43E7 :                    fcmp_lt:
+(2)    43E7 : A9 FF FF                   lda     #$FFFF
+(2)    43EA : 60                         rts
+(2)    43EB :                    fcmp_eq:
+(2)    43EB : A9 00 00                   lda     #0
+(2)    43EE : 60                         rts
+(2)    43EF :
+(2)    43EF :                    ;;; FPA=float(A)
+(2)    43EF :                    ffp_flti:
+(2)    43EF : 85 60                      sta     SG
+(2)    43F1 : 64 64                      stz     FPA
+(2)    43F3 : A2 8E 00                   ldx     #142            ; the exponent of A*2^-16
+(2)    43F6 : C9 00 00                   cmp     #0
+(2)    43F9 : F0 16                      beq     flti_zero
+(2)    43FB : 10 06                      bpl     flti_loop
+(2)    43FD : 49 FF FF                   eor     #$FFFF
+(2)    4400 : 1A                         inc     A
+(2)    4401 : 30 04                      bmi     flti_pack
+(2)    4403 :                    flti_loop:
+(2)    4403 : CA                         dex
+(2)    4404 : 0A                         asl     A
+(2)    4405 : 10 FC                      bpl     flti_loop
+(2)    4407 :                    flti_pack:
+(2)    4407 : 85 65                      sta     FAH
+(2)    4409 :                    ;;; The sign SG, the exponent X and FPA's mantissa
+(2)    4409 :                    flt_exp:
+(2)    4409 : 8A                         txa
+(2)    440A : EB                         xba
+(2)    440B : 4A                         lsr     A
+(2)    440C : 85 68                      sta     EXP
+(2)    440E : 4C 15 43                   jmp     fpack_sign
+(2)    4411 :                    flti_zero:
+(2)    4411 : 85 66                      sta     FPA+2
+(2)    4413 : 60                         rts
+(2)    4414 :
+(2)    4414 :                    ;;; FPA=-FPA as a long
+(2)    4414 :                    fneg32:
+(2)    4414 : 38                         sec
+(2)    4415 : A9 00 00                   lda     #0
+(2)    4418 : E5 64                      sbc     FPA
+(2)    441A : 85 64                      sta     FPA
+(2)    441C : A9 00 00                   lda     #0
+(2)    441F : E5 66                      sbc     FPA+2
+(2)    4421 : 85 66                      sta     FPA+2
+(2)    4423 : 60                         rts
+(2)    4424 :
+(2)    4424 :                    ;;; FPA=float(FPA as a long)
+(2)    4424 :                    ffp_fltl:
+(2)    4424 : A5 66                      lda     FPA+2
+(2)    4426 : 85 60                      sta     SG
+(2)    4428 : 10 03                      bpl     fltl_pos
+(2)    442A : 20 14 44                   jsr     fneg32
+(2)    442D :                    fltl_pos:
+(2)    442D : A2 9E 00                   ldx     #158            ; the exponent of FPA*2^-32
+(2)    4430 : A5 66                      lda     FPA+2
+(2)    4432 : D0 0C                      bne     fltl_bits
+(2)    4434 : A5 64                      lda     FPA
+(2)    4436 : F0 19                      beq     fltl_exit       ; +0
+(2)    4438 : 64 64                      stz     FPA             ; a word left
+(2)    443A : A2 8E 00                   ldx     #158-16
+(2)    443D : C9 00 00                   cmp     #0
+(2)    4440 :                    fltl_bits:
+(2)    4440 : 30 06                      bmi     fltl_pack
+(2)    4442 :                    fltl_loop:
+(2)    4442 : CA                         dex
+(2)    4443 : 06 64                      asl     FPA
+(2)    4445 : 2A                         rol     A
+(2)    4446 : 10 FA                      bpl     fltl_loop
+(2)    4448 :                    fltl_pack:
+(2)    4448 : A8                         tay
+(2)    4449 : A5 65                      lda     FPA+1
+(2)    444B : 85 64                      sta     FPA
+(2)    444D : 84 65                      sty     FAH
+(2)    444F : 80 B8                      bra     flt_exp
+(2)    4451 :                    fltl_exit:
+(2)    4451 : 60                         rts
+(2)    4452 :
+(2)    4452 :                    ;;; A=int(FPA), truncated toward zero, clamped
+(2)    4452 :                    ffp_fixi:
+(2)    4452 : A5 66                      lda     FPA+2
+(2)    4454 : 29 80 7F                   and     #$7F80
+(2)    4457 : C9 80 3F                   cmp     #127<<7
+(2)    445A : 90 21                      bcc     fixi_zero       ; |A|<1
+(2)    445C : C9 00 47                   cmp     #142<<7
+(2)    445F : B0 20                      bcs     fixi_clamp
+(2)    4461 : 0A                         asl     A
+(2)    4462 : EB                         xba
+(2)    4463 : 49 FF FF                   eor     #$FFFF
+(2)    4466 : 38                         sec
+(2)    4467 : 69 8E 00                   adc     #142
+(2)    446A : A8                         tay                     ; 1 to 15 places right
+(2)    446B : A5 65                      lda     FAH
+(2)    446D : 09 00 80                   ora     #$8000          ; the high 16 bits of the mantissa
+(2)    4470 :                    fixi_loop:
+(2)    4470 : 4A                         lsr     A
+(2)    4471 : 88                         dey
+(2)    4472 : D0 FC                      bne     fixi_loop
+(2)    4474 : A4 66                      ldy     FPA+2
+(2)    4476 : 10 04                      bpl     fixi_exit
+(2)    4478 : 49 FF FF                   eor     #$FFFF
+(2)    447B : 1A                         inc     A
+(2)    447C :                    fixi_exit:
+(2)    447C : 60                         rts
+(2)    447D :                    fixi_zero:
+(2)    447D : A9 00 00                   lda     #0
+(2)    4480 : 60                         rts
+(2)    4481 :                    fixi_clamp:
+(2)    4481 : A9 FF 7F                   lda     #$7FFF
+(2)    4484 : A4 66                      ldy     FPA+2
+(2)    4486 : 10 F4                      bpl     fixi_exit
+(2)    4488 : 1A                         inc     A
+(2)    4489 : 60                         rts
+(2)    448A :
+(2)    448A :                    ;;; FPA=long(FPA), truncated toward zero, clamped
+(2)    448A :                    ffp_fixl:
+(2)    448A : A5 66                      lda     FPA+2
+(2)    448C : 85 60                      sta     SG
+(2)    448E : 29 80 7F                   and     #$7F80
+(2)    4491 : C9 80 3F                   cmp     #127<<7
+(2)    4494 : 90 42                      bcc     fixl_zero       ; |A|<1
+(2)    4496 : C9 00 4F                   cmp     #158<<7
+(2)    4499 : B0 40                      bcs     fixl_clamp
+(2)    449B : 0A                         asl     A
+(2)    449C : EB                         xba
+(2)    449D : 49 FF FF                   eor     #$FFFF
+(2)    44A0 : 38                         sec
+(2)    44A1 : 69 9E 00                   adc     #158
+(2)    44A4 : A8                         tay                     ; 1 to 31 places right
+(2)    44A5 : A5 65                      lda     FAH
+(2)    44A7 : 09 00 80                   ora     #$8000
+(2)    44AA : AA                         tax
+(2)    44AB : A5 64                      lda     FPA
+(2)    44AD : EB                         xba
+(2)    44AE : 29 00 FF                   and     #$FF00
+(2)    44B1 : 85 64                      sta     FPA
+(2)    44B3 : 8A                         txa                     ; A:FPA the mantissa*2^8
+(2)    44B4 : C0 10 00                   cpy     #16
+(2)    44B7 : 90 0D                      bcc     fixl_bits
+(2)    44B9 : 85 64                      sta     FPA             ; a word right
+(2)    44BB : 98                         tya
+(2)    44BC : E9 10 00                   sbc     #16             ; C=1
+(2)    44BF : A8                         tay
+(2)    44C0 : A9 00 00                   lda     #0
+(2)    44C3 : C0 00 00                   cpy     #0
+(2)    44C6 :                    fixl_bits:
+(2)    44C6 : F0 06                      beq     fixl_sign
+(2)    44C8 :                    fixl_loop:
+(2)    44C8 : 4A                         lsr     A
+(2)    44C9 : 66 64                      ror     FPA
+(2)    44CB : 88                         dey
+(2)    44CC : D0 FA                      bne     fixl_loop
+(2)    44CE :                    fixl_sign:
+(2)    44CE : 85 66                      sta     FPA+2
+(2)    44D0 : A5 60                      lda     SG
+(2)    44D2 : 10 03                      bpl     fixl_exit
+(2)    44D4 : 4C 14 44                   jmp     fneg32
+(2)    44D7 :                    fixl_exit:
+(2)    44D7 : 60                         rts
+(2)    44D8 :                    fixl_zero:
+(2)    44D8 : 4C 42 40                   jmp     fadd_zero
+(2)    44DB :                    fixl_clamp:
+(2)    44DB : A2 FF FF                   ldx     #$FFFF
+(2)    44DE : A0 FF 7F                   ldy     #$7FFF
+(2)    44E1 : A5 60                      lda     SG
+(2)    44E3 : 10 02                      bpl     fixl_clamped
+(2)    44E5 : E8                         inx
+(2)    44E6 : C8                         iny
+(2)    44E7 :                    fixl_clamped:
+(2)    44E7 : 86 64                      stx     FPA
+(2)    44E9 : 84 66                      sty     FPA+2
+(2)    44EB : 60                         rts
+(1)    44EC :
+(1)    4800 :                            *=      $4800
+(1)    4800 :                            .include "qsquare.inc"
+(2)    4800 :                    ;;; -*- mode: asm; mode: flyspell-prog; -*-
+(2)    4800 :                    ;;; Quarter squares for ffp.inc's 8x8 multiply, in words:
+(2)    4800 :                    ;;; QS[n]=floor(n*n/4) and QD[n]=floor((n-255)^2/4) for n from 0 to 510,
+(2)    4800 :                    ;;; so that a*b is QS[a+b]-QD[255-a+b]. Each table starts at a multiple
+(2)    4800 :                    ;;; of 1024. Made by python3 -c 'print([n*n//4 for n in range(511)])'.
+(2)    4800 :                    QS:
+(2)    4800 : 00 00 00 00 01 00          .word 0,0,1,2,4,6,9,12
+       4806 : 02 00 04 00 06 00
+       480C : 09 00 0C 00
+(2)    4810 : 10 00 14 00 19 00          .word 16,20,25,30,36,42,49,56
+       4816 : 1E 00 24 00 2A 00
+       481C : 31 00 38 00
+(2)    4820 : 40 00 48 00 51 00          .word 64,72,81,90,100,110,121,132
+       4826 : 5A 00 64 00 6E 00
+       482C : 79 00 84 00
+(2)    4830 : 90 00 9C 00 A9 00          .word 144,156,169,182,196,210,225,240
+       4836 : B6 00 C4 00 D2 00
+       483C : E1 00 F0 00
+(2)    4840 : 00 01 10 01 21 01          .word 256,272,289,306,324,342,361,380
+       4846 : 32 01 44 01 56 01
+       484C : 69 01 7C 01
+(2)    4850 : 90 01 A4 01 B9 01          .word 400,420,441,462,484,506,529,552
+       4856 : CE 01 E4 01 FA 01
+       485C : 11 02 28 02
+(2)    4860 : 40 02 58 02 71 02          .word 576,600,625,650,676,702,729,756
+       4866 : 8A 02 A4 02 BE 02
+       486C : D9 02 F4 02
+(2)    4870 : 10 03 2C 03 49 03          .word 784,812,841,870,900,930,961,992
+       4876 : 66 03 84 03 A2 03
+       487C : C1 03 E0 03
+(2)    4880 : 00 04 20 04 41 04          .word 1024,1056,1089,1122,1156,1190,1225,1260
+       4886 : 62 04 84 04 A6 04
+       488C : C9 04 EC 04
+(2)    4890 : 10 05 34 05 59 05          .word 1296,1332,1369,1406,1444,1482,1521,1560
+       4896 : 7E 05 A4 05 CA 05
+       489C : F1 05 18 06
+(2)    48A0 : 40 06 68 06 91 06          .word 1600,1640,1681,1722,1764,1806,1849,1892
+       48A6 : BA 06 E4 06 0E 07
+       48AC : 39 07 64 07
+(2)    48B0 : 90 07 BC 07 E9 07          .word 1936,1980,2025,2070,2116,2162,2209,2256
+       48B6 : 16 08 44 08 72 08
+       48BC : A1 08 D0 08
+(2)    48C0 : 00 09 30 09 61 09          .word 2304,2352,2401,2450,2500,2550,2601,2652
+       48C6 : 92 09 C4 09 F6 09
+       48CC : 29 0A 5C 0A
+(2)    48D0 : 90 0A C4 0A F9 0A          .word 2704,2756,2809,2862,2916,2970,3025,3080
+       48D6 : 2E 0B 64 0B 9A 0B
+       48DC : D1 0B 08 0C
+(2)    48E0 : 40 0C 78 0C B1 0C          .word 3136,3192,3249,3306,3364,3422,3481,3540
+       48E6 : EA 0C 24 0D 5E 0D
+       48EC : 99 0D D4 0D
+(2)    48F0 : 10 0E 4C 0E 89 0E          .word 3600,3660,3721,3782,3844,3906,3969,4032
+       48F6 : C6 0E 04 0F 42 0F
+       48FC : 81 0F C0 0F
+(2)    4900 : 00 10 40 10 81 10          .word 4096,4160,4225,4290,4356,4422,4489,4556
+       4906 : C2 10 04 11 46 11
+       490C : 89 11 CC 11
+(2)    4910 : 10 12 54 12 99 12          .word 4624,4692,4761,4830,4900,4970,5041,5112
+       4916 : DE 12 24 13 6A 13
+       491C : B1 13 F8 13
+(2)    4920 : 40 14 88 14 D1 14          .word 5184,5256,5329,5402,5476,5550,5625,5700
+       4926 : 1A 15 64 15 AE 15
+       492C : F9 15 44 16
+(2)    4930 : 90 16 DC 16 29 17          .word 5776,5852,5929,6006,6084,6162,6241,6320
+       4936 : 76 17 C4 17 12 18
+       493C : 61 18 B0 18
+(2)    4940 : 00 19 50 19 A1 19          .word 6400,6480,6561,6642,6724,6806,6889,6972
+       4946 : F2 19 44 1A 96 1A
+       494C : E9 1A 3C 1B
+(2)    4950 : 90 1B E4 1B 39 1C          .word 7056,7140,7225,7310,7396,7482,7569,7656
+       4956 : 8E 1C E4 1C 3A 1D
+       495C : 91 1D E8 1D
+(2)    4960 : 40 1E 98 1E F1 1E          .word 7744,7832,7921,8010,8100,8190,8281,8372
+       4966 : 4A 1F A4 1F FE 1F
+       496C : 59 20 B4 20
+(2)    4970 : 10 21 6C 21 C9 21          .word 8464,8556,8649,8742,8836,8930,9025,9120
+       4976 : 26 22 84 22 E2 22
+       497C : 41 23 A0 23
+(2)    4980 : 00 24 60 24 C1 24          .word 9216,9312,9409,9506,9604,9702,9801,9900
+       4986 : 22 25 84 25 E6 25
+       498C : 49 26 AC 26
+(2)    4990 : 10 27 74 27 D9 27          .word 10000,10100,10201,10302,10404,10506,10609,10712
+       4996 : 3E 28 A4 28 0A 29
+       499C : 71 29 D8 29
+(2)    49A0 : 40 2A A8 2A 11 2B          .word 10816,10920,11025,11130,11236,11342,11449,11556
+       49A6 : 7A 2B E4 2B 4E 2C
+       49AC : B9 2C 24 2D
+(2)    49B0 : 90 2D FC 2D 69 2E          .word 11664,11772,11881,11990,12100,12210,12321,12432
+       49B6 : D6 2E 44 2F B2 2F
+       49BC : 21 30 90 30
+(2)    49C0 : 00 31 70 31 E1 31          .word 12544,12656,12769,12882,12996,13110,13225,13340
+       49C6 : 52 32 C4 32 36 33
+       49CC : A9 33 1C 34
+(2)    49D0 : 90 34 04 35 79 35          .word 13456,13572,13689,13806,13924,14042,14161,14280
+       49D6 : EE 35 64 36 DA 36
+       49DC : 51 37 C8 37
+(2)    49E0 : 40 38 B8 38 31 39          .word 14400,14520,14641,14762,14884,15006,15129,15252
+       49E6 : AA 39 24 3A 9E 3A
+       49EC : 19 3B 94 3B
+(2)    49F0 : 10 3C 8C 3C 09 3D          .word 15376,15500,15625,15750,15876,16002,16129,16256
+       49F6 : 86 3D 04 3E 82 3E
+       49FC : 01 3F 80 3F
+(2)    4A00 : 00 40 80 40 01 41          .word 16384,16512,16641,16770,16900,17030,17161,17292
+       4A06 : 82 41 04 42 86 42
+       4A0C : 09 43 8C 43
+(2)    4A10 : 10 44 94 44 19 45          .word 17424,17556,17689,17822,17956,18090,18225,18360
+       4A16 : 9E 45 24 46 AA 46
+       4A1C : 31 47 B8 47
+(2)    4A20 : 40 48 C8 48 51 49          .word 18496,18632,18769,18906,19044,19182,19321,19460
+       4A26 : DA 49 64 4A EE 4A
+       4A2C : 79 4B 04 4C
+(2)    4A30 : 90 4C 1C 4D A9 4D          .word 19600,19740,19881,20022,20164,20306,20449,20592
+       4A36 : 36 4E C4 4E 52 4F
+       4A3C : E1 4F 70 50
+(2)    4A40 : 00 51 90 51 21 52          .word 20736,20880,21025,21170,21316,21462,21609,21756
+       4A46 : B2 52 44 53 D6 53
+       4A4C : 69 54 FC 54
+(2)    4A50 : 90 55 24 56 B9 56          .word 21904,22052,22201,22350,22500,22650,22801,22952
+       4A56 : 4E 57 E4 57 7A 58
+       4A5C : 11 59 A8 59
+(2)    4A60 : 40 5A D8 5A 71 5B          .word 23104,23256,23409,23562,23716,23870,24025,24180
+       4A66 : 0A 5C A4 5C 3E 5D
+       4A6C : D9 5D 74 5E
+(2)    4A70 : 10 5F AC 5F 49 60          .word 24336,24492,24649,24806,24964,25122,25281,25440
+       4A76 : E6 60 84 61 22 62
+       4A7C : C1 62 60 63
+(2)    4A80 : 00 64 A0 64 41 65          .word 25600,25760,25921,26082,26244,26406,26569,26732
+       4A86 : E2 65 84 66 26 67
+       4A8C : C9 67 6C 68
+(2)    4A90 : 10 69 B4 69 59 6A          .word 26896,27060,27225,27390,27556,27722,27889,28056
+       4A96 : FE 6A A4 6B 4A 6C
+       4A9C : F1 6C 98 6D
+(2)    4AA0 : 40 6E E8 6E 91 6F          .word 28224,28392,28561,28730,28900,29070,29241,29412
+       4AA6 : 3A 70 E4 70 8E 71
+       4AAC : 39 72 E4 72
+(2)    4AB0 : 90 73 3C 74 E9 74          .word 29584,29756,29929,30102,30276,30450,30625,30800
+       4AB6 : 96 75 44 76 F2 76
+       4ABC : A1 77 50 78
+(2)    4AC0 : 00 79 B0 79 61 7A          .word 30976,31152,31329,31506,31684,31862,32041,32220
+       4AC6 : 12 7B C4 7B 76 7C
+       4ACC : 29 7D DC 7D
+(2)    4AD0 : 90 7E 44 7F F9 7F          .word 32400,32580,32761,32942,33124,33306,33489,33672
+       4AD6 : AE 80 64 81 1A 82
+       4ADC : D1 82 88 83
+(2)    4AE0 : 40 84 F8 84 B1 85          .word 33856,34040,34225,34410,34596,34782,34969,35156
+       4AE6 : 6A 86 24 87 DE 87
+       4AEC : 99 88 54 89
+(2)    4AF0 : 10 8A CC 8A 89 8B          .word 35344,35532,35721,35910,36100,36290,36481,36672
+       4AF6 : 46 8C 04 8D C2 8D
+       4AFC : 81 8E 40 8F
+(2)    4B00 : 00 90 C0 90 81 91          .word 36864,37056,37249,37442,37636,37830,38025,38220
+       4B06 : 42 92 04 93 C6 93
+       4B0C : 89 94 4C 95
+(2)    4B10 : 10 96 D4 96 99 97          .word 38416,38612,38809,39006,39204,39402,39601,39800
+       4B16 : 5E 98 24 99 EA 99
+       4B1C : B1 9A 78 9B
+(2)    4B20 : 40 9C 08 9D D1 9D          .word 40000,40200,40401,40602,40804,41006,41209,41412
+       4B26 : 9A 9E 64 9F 2E A0
+       4B2C : F9 A0 C4 A1
+(2)    4B30 : 90 A2 5C A3 29 A4          .word 41616,41820,42025,42230,42436,42642,42849,43056
+       4B36 : F6 A4 C4 A5 92 A6
+       4B3C : 61 A7 30 A8
+(2)    4B40 : 00 A9 D0 A9 A1 AA          .word 43264,43472,43681,43890,44100,44310,44521,44732
+       4B46 : 72 AB 44 AC 16 AD
+       4B4C : E9 AD BC AE
+(2)    4B50 : 90 AF 64 B0 39 B1          .word 44944,45156,45369,45582,45796,46010,46225,46440
+       4B56 : 0E B2 E4 B2 BA B3
+       4B5C : 91 B4 68 B5
+(2)    4B60 : 40 B6 18 B7 F1 B7          .word 46656,46872,47089,47306,47524,47742,47961,48180
+       4B66 : CA B8 A4 B9 7E BA
+       4B6C : 59 BB 34 BC
+(2)    4B70 : 10 BD EC BD C9 BE          .word 48400,48620,48841,49062,49284,49506,49729,49952
+       4B76 : A6 BF 84 C0 62 C1
+       4B7C : 41 C2 20 C3
+(2)    4B80 : 00 C4 E0 C4 C1 C5          .word 50176,50400,50625,50850,51076,51302,51529,51756
+       4B86 : A2 C6 84 C7 66 C8
+       4B8C : 49 C9 2C CA
+(2)    4B90 : 10 CB F4 CB D9 CC          .word 51984,52212,52441,52670,52900,53130,53361,53592
+       4B96 : BE CD A4 CE 8A CF
+       4B9C : 71 D0 58 D1
+(2)    4BA0 : 40 D2 28 D3 11 D4          .word 53824,54056,54289,54522,54756,54990,55225,55460
+       4BA6 : FA D4 E4 D5 CE D6
+       4BAC : B9 D7 A4 D8
+(2)    4BB0 : 90 D9 7C DA 69 DB          .word 55696,55932,56169,56406,56644,56882,57121,57360
+       4BB6 : 56 DC 44 DD 32 DE
+       4BBC : 21 DF 10 E0
+(2)    4BC0 : 00 E1 F0 E1 E1 E2          .word 57600,57840,58081,58322,58564,58806,59049,59292
+       4BC6 : D2 E3 C4 E4 B6 E5
+       4BCC : A9 E6 9C E7
+(2)    4BD0 : 90 E8 84 E9 79 EA          .word 59536,59780,60025,60270,60516,60762,61009,61256
+       4BD6 : 6E EB 64 EC 5A ED
+       4BDC : 51 EE 48 EF
+(2)    4BE0 : 40 F0 38 F1 31 F2          .word 61504,61752,62001,62250,62500,62750,63001,63252
+       4BE6 : 2A F3 24 F4 1E F5
+       4BEC : 19 F6 14 F7
+(2)    4BF0 : 10 F8 0C F9 09 FA          .word 63504,63756,64009,64262,64516,64770,65025,0
+       4BF6 : 06 FB 04 FC 02 FD
+       4BFC : 01 FE 00 00
+(2)    4C00 :                    QD:
+(2)    4C00 : 80 3F 01 3F 82 3E          .word 16256,16129,16002,15876,15750,15625,15500,15376
+       4C06 : 04 3E 86 3D 09 3D
+       4C0C : 8C 3C 10 3C
+(2)    4C10 : 94 3B 19 3B 9E 3A          .word 15252,15129,15006,14884,14762,14641,14520,14400
+       4C16 : 24 3A AA 39 31 39
+       4C1C : B8 38 40 38
+(2)    4C20 : C8 37 51 37 DA 36          .word 14280,14161,14042,13924,13806,13689,13572,13456
+       4C26 : 64 36 EE 35 79 35
+       4C2C : 04 35 90 34
+(2)    4C30 : 1C 34 A9 33 36 33          .word 13340,13225,13110,12996,12882,12769,12656,12544
+       4C36 : C4 32 52 32 E1 31
+       4C3C : 70 31 00 31
+(2)    4C40 : 90 30 21 30 B2 2F          .word 12432,12321,12210,12100,11990,11881,11772,11664
+       4C46 : 44 2F D6 2E 69 2E
+       4C4C : FC 2D 90 2D
+(2)    4C50 : 24 2D B9 2C 4E 2C          .word 11556,11449,11342,11236,11130,11025,10920,10816
+       4C56 : E4 2B 7A 2B 11 2B
+       4C5C : A8 2A 40 2A
+(2)    4C60 : D8 29 71 29 0A 29          .word 10712,10609,10506,10404,10302,10201,10100,10000
+       4C66 : A4 28 3E 28 D9 27
+       4C6C : 74 27 10 27
+(2)    4C70 : AC 26 49 26 E6 25          .word 9900,9801,9702,9604,9506,9409,9312,9216
+       4C76 : 84 25 22 25 C1 24
+       4C7C : 60 24 00 24
+(2)    4C80 : A0 23 41 23 E2 22          .word 9120,9025,8930,8836,8742,8649,8556,8464
+       4C86 : 84 22 26 22 C9 21
+       4C8C : 6C 21 10 21
+(2)    4C90 : B4 20 59 20 FE 1F          .word 8372,8281,8190,8100,8010,7921,7832,7744
+       4C96 : A4 1F 4A 1F F1 1E
+       4C9C : 98 1E 40 1E
+(2)    4CA0 : E8 1D 91 1D 3A 1D          .word 7656,7569,7482,7396,7310,7225,7140,7056
+       4CA6 : E4 1C 8E 1C 39 1C
+       4CAC : E4 1B 90 1B
+(2)    4CB0 : 3C 1B E9 1A 96 1A          .word 6972,6889,6806,6724,6642,6561,6480,6400
+       4CB6 : 44 1A F2 19 A1 19
+       4CBC : 50 19 00 19
+(2)    4CC0 : B0 18 61 18 12 18          .word 6320,6241,6162,6084,6006,5929,5852,5776
+       4CC6 : C4 17 76 17 29 17
+       4CCC : DC 16 90 16
+(2)    4CD0 : 44 16 F9 15 AE 15          .word 5700,5625,5550,5476,5402,5329,5256,5184
+       4CD6 : 64 15 1A 15 D1 14
+       4CDC : 88 14 40 14
+(2)    4CE0 : F8 13 B1 13 6A 13          .word 5112,5041,4970,4900,4830,4761,4692,4624
+       4CE6 : 24 13 DE 12 99 12
+       4CEC : 54 12 10 12
+(2)    4CF0 : CC 11 89 11 46 11          .word 4556,4489,4422,4356,4290,4225,4160,4096
+       4CF6 : 04 11 C2 10 81 10
+       4CFC : 40 10 00 10
+(2)    4D00 : C0 0F 81 0F 42 0F          .word 4032,3969,3906,3844,3782,3721,3660,3600
+       4D06 : 04 0F C6 0E 89 0E
+       4D0C : 4C 0E 10 0E
+(2)    4D10 : D4 0D 99 0D 5E 0D          .word 3540,3481,3422,3364,3306,3249,3192,3136
+       4D16 : 24 0D EA 0C B1 0C
+       4D1C : 78 0C 40 0C
+(2)    4D20 : 08 0C D1 0B 9A 0B          .word 3080,3025,2970,2916,2862,2809,2756,2704
+       4D26 : 64 0B 2E 0B F9 0A
+       4D2C : C4 0A 90 0A
+(2)    4D30 : 5C 0A 29 0A F6 09          .word 2652,2601,2550,2500,2450,2401,2352,2304
+       4D36 : C4 09 92 09 61 09
+       4D3C : 30 09 00 09
+(2)    4D40 : D0 08 A1 08 72 08          .word 2256,2209,2162,2116,2070,2025,1980,1936
+       4D46 : 44 08 16 08 E9 07
+       4D4C : BC 07 90 07
+(2)    4D50 : 64 07 39 07 0E 07          .word 1892,1849,1806,1764,1722,1681,1640,1600
+       4D56 : E4 06 BA 06 91 06
+       4D5C : 68 06 40 06
+(2)    4D60 : 18 06 F1 05 CA 05          .word 1560,1521,1482,1444,1406,1369,1332,1296
+       4D66 : A4 05 7E 05 59 05
+       4D6C : 34 05 10 05
+(2)    4D70 : EC 04 C9 04 A6 04          .word 1260,1225,1190,1156,1122,1089,1056,1024
+       4D76 : 84 04 62 04 41 04
+       4D7C : 20 04 00 04
+(2)    4D80 : E0 03 C1 03 A2 03          .word 992,961,930,900,870,841,812,784
+       4D86 : 84 03 66 03 49 03
+       4D8C : 2C 03 10 03
+(2)    4D90 : F4 02 D9 02 BE 02          .word 756,729,702,676,650,625,600,576
+       4D96 : A4 02 8A 02 71 02
+       4D9C : 58 02 40 02
+(2)    4DA0 : 28 02 11 02 FA 01          .word 552,529,506,484,462,441,420,400
+       4DA6 : E4 01 CE 01 B9 01
+       4DAC : A4 01 90 01
+(2)    4DB0 : 7C 01 69 01 56 01          .word 380,361,342,324,306,289,272,256
+       4DB6 : 44 01 32 01 21 01
+       4DBC : 10 01 00 01
+(2)    4DC0 : F0 00 E1 00 D2 00          .word 240,225,210,196,182,169,156,144
+       4DC6 : C4 00 B6 00 A9 00
+       4DCC : 9C 00 90 00
+(2)    4DD0 : 84 00 79 00 6E 00          .word 132,121,110,100,90,81,72,64
+       4DD6 : 64 00 5A 00 51 00
+       4DDC : 48 00 40 00
+(2)    4DE0 : 38 00 31 00 2A 00          .word 56,49,42,36,30,25,20,16
+       4DE6 : 24 00 1E 00 19 00
+       4DEC : 14 00 10 00
+(2)    4DF0 : 0C 00 09 00 06 00          .word 12,9,6,4,2,1,0,0
+       4DF6 : 04 00 02 00 01 00
+       4DFC : 00 00 00 00
+(2)    4E00 : 00 00 01 00 02 00          .word 0,1,2,4,6,9,12,16
+       4E06 : 04 00 06 00 09 00
+       4E0C : 0C 00 10 00
+(2)    4E10 : 14 00 19 00 1E 00          .word 20,25,30,36,42,49,56,64
+       4E16 : 24 00 2A 00 31 00
+       4E1C : 38 00 40 00
+(2)    4E20 : 48 00 51 00 5A 00          .word 72,81,90,100,110,121,132,144
+       4E26 : 64 00 6E 00 79 00
+       4E2C : 84 00 90 00
+(2)    4E30 : 9C 00 A9 00 B6 00          .word 156,169,182,196,210,225,240,256
+       4E36 : C4 00 D2 00 E1 00
+       4E3C : F0 00 00 01
+(2)    4E40 : 10 01 21 01 32 01          .word 272,289,306,324,342,361,380,400
+       4E46 : 44 01 56 01 69 01
+       4E4C : 7C 01 90 01
+(2)    4E50 : A4 01 B9 01 CE 01          .word 420,441,462,484,506,529,552,576
+       4E56 : E4 01 FA 01 11 02
+       4E5C : 28 02 40 02
+(2)    4E60 : 58 02 71 02 8A 02          .word 600,625,650,676,702,729,756,784
+       4E66 : A4 02 BE 02 D9 02
+       4E6C : F4 02 10 03
+(2)    4E70 : 2C 03 49 03 66 03          .word 812,841,870,900,930,961,992,1024
+       4E76 : 84 03 A2 03 C1 03
+       4E7C : E0 03 00 04
+(2)    4E80 : 20 04 41 04 62 04          .word 1056,1089,1122,1156,1190,1225,1260,1296
+       4E86 : 84 04 A6 04 C9 04
+       4E8C : EC 04 10 05
+(2)    4E90 : 34 05 59 05 7E 05          .word 1332,1369,1406,1444,1482,1521,1560,1600
+       4E96 : A4 05 CA 05 F1 05
+       4E9C : 18 06 40 06
+(2)    4EA0 : 68 06 91 06 BA 06          .word 1640,1681,1722,1764,1806,1849,1892,1936
+       4EA6 : E4 06 0E 07 39 07
+       4EAC : 64 07 90 07
+(2)    4EB0 : BC 07 E9 07 16 08          .word 1980,2025,2070,2116,2162,2209,2256,2304
+       4EB6 : 44 08 72 08 A1 08
+       4EBC : D0 08 00 09
+(2)    4EC0 : 30 09 61 09 92 09          .word 2352,2401,2450,2500,2550,2601,2652,2704
+       4EC6 : C4 09 F6 09 29 0A
+       4ECC : 5C 0A 90 0A
+(2)    4ED0 : C4 0A F9 0A 2E 0B          .word 2756,2809,2862,2916,2970,3025,3080,3136
+       4ED6 : 64 0B 9A 0B D1 0B
+       4EDC : 08 0C 40 0C
+(2)    4EE0 : 78 0C B1 0C EA 0C          .word 3192,3249,3306,3364,3422,3481,3540,3600
+       4EE6 : 24 0D 5E 0D 99 0D
+       4EEC : D4 0D 10 0E
+(2)    4EF0 : 4C 0E 89 0E C6 0E          .word 3660,3721,3782,3844,3906,3969,4032,4096
+       4EF6 : 04 0F 42 0F 81 0F
+       4EFC : C0 0F 00 10
+(2)    4F00 : 40 10 81 10 C2 10          .word 4160,4225,4290,4356,4422,4489,4556,4624
+       4F06 : 04 11 46 11 89 11
+       4F0C : CC 11 10 12
+(2)    4F10 : 54 12 99 12 DE 12          .word 4692,4761,4830,4900,4970,5041,5112,5184
+       4F16 : 24 13 6A 13 B1 13
+       4F1C : F8 13 40 14
+(2)    4F20 : 88 14 D1 14 1A 15          .word 5256,5329,5402,5476,5550,5625,5700,5776
+       4F26 : 64 15 AE 15 F9 15
+       4F2C : 44 16 90 16
+(2)    4F30 : DC 16 29 17 76 17          .word 5852,5929,6006,6084,6162,6241,6320,6400
+       4F36 : C4 17 12 18 61 18
+       4F3C : B0 18 00 19
+(2)    4F40 : 50 19 A1 19 F2 19          .word 6480,6561,6642,6724,6806,6889,6972,7056
+       4F46 : 44 1A 96 1A E9 1A
+       4F4C : 3C 1B 90 1B
+(2)    4F50 : E4 1B 39 1C 8E 1C          .word 7140,7225,7310,7396,7482,7569,7656,7744
+       4F56 : E4 1C 3A 1D 91 1D
+       4F5C : E8 1D 40 1E
+(2)    4F60 : 98 1E F1 1E 4A 1F          .word 7832,7921,8010,8100,8190,8281,8372,8464
+       4F66 : A4 1F FE 1F 59 20
+       4F6C : B4 20 10 21
+(2)    4F70 : 6C 21 C9 21 26 22          .word 8556,8649,8742,8836,8930,9025,9120,9216
+       4F76 : 84 22 E2 22 41 23
+       4F7C : A0 23 00 24
+(2)    4F80 : 60 24 C1 24 22 25          .word 9312,9409,9506,9604,9702,9801,9900,10000
+       4F86 : 84 25 E6 25 49 26
+       4F8C : AC 26 10 27
+(2)    4F90 : 74 27 D9 27 3E 28          .word 10100,10201,10302,10404,10506,10609,10712,10816
+       4F96 : A4 28 0A 29 71 29
+       4F9C : D8 29 40 2A
+(2)    4FA0 : A8 2A 11 2B 7A 2B          .word 10920,11025,11130,11236,11342,11449,11556,11664
+       4FA6 : E4 2B 4E 2C B9 2C
+       4FAC : 24 2D 90 2D
+(2)    4FB0 : FC 2D 69 2E D6 2E          .word 11772,11881,11990,12100,12210,12321,12432,12544
+       4FB6 : 44 2F B2 2F 21 30
+       4FBC : 90 30 00 31
+(2)    4FC0 : 70 31 E1 31 52 32          .word 12656,12769,12882,12996,13110,13225,13340,13456
+       4FC6 : C4 32 36 33 A9 33
+       4FCC : 1C 34 90 34
+(2)    4FD0 : 04 35 79 35 EE 35          .word 13572,13689,13806,13924,14042,14161,14280,14400
+       4FD6 : 64 36 DA 36 51 37
+       4FDC : C8 37 40 38
+(2)    4FE0 : B8 38 31 39 AA 39          .word 14520,14641,14762,14884,15006,15129,15252,15376
+       4FE6 : 24 3A 9E 3A 19 3B
+       4FEC : 94 3B 10 3C
+(2)    4FF0 : 8C 3C 09 3D 86 3D          .word 15500,15625,15750,15876,16002,16129,16256,0
+       4FF6 : 04 3E 82 3E 01 3F
+       4FFC : 80 3F 00 00
