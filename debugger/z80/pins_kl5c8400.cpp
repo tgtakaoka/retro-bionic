@@ -149,9 +149,9 @@ constexpr uint8_t PINS_INPUT[] = {
 
 PinsKl5c8400::PinsKl5c8400()
     : PinsZ80Base(), _clock(clk_half_min_ns, clk_min_hz) {
-    _devs = new DevsZ80();
-    _regs = new RegsZ80(this);
     _mems = new MemsZ80Dma();
+    _devs = new DevsZ80(USART_BASE, _mems);
+    _regs = new RegsZ80(this);
 #ifdef TUNE_CLOCK
     _clockInput = clk_hz;
 #endif
