@@ -34,7 +34,8 @@ one](../../docs/samples.md#running-one).
 
 ### CP/M 2.2
 
-The [8080's CP/M](../i8080/README.md#cpm-22) on the Z80, NSC800 and KL5C80A12.
+The [8080's CP/M](../i8080/README.md#cpm-22) on the Z80, NSC800, KL5C8400 and
+KL5C80A12.
 
 ```sh
 make cpm80-dsk
