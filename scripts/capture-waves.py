@@ -78,8 +78,12 @@ def digital_edges(path):
         if b.get('type') != 'Digital':
             continue
         d = z.read(b['file'].lstrip('./'))
-        chunks = struct.unpack_from('<Q', d, 0x3b)[0]
-        p, edges, first = 0x43, [], None
+        # Each trim position, start then end, is there only when its flag is.
+        p = 0x29
+        for _ in range(2):
+            p += 9 if d[p] else 1
+        chunks = struct.unpack_from('<Q', d, p)[0]
+        p, edges, first = p + 8, [], None
         for _ in range(chunks):
             start, end = struct.unpack_from('<QQ', d, p)
             level = d[p + 16]
