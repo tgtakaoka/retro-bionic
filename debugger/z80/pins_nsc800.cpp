@@ -1,6 +1,7 @@
 #include "pins_nsc800.h"
 #include "debugger.h"
 #include "devs_z80.h"
+#include "digital_bus.h"
 #include "inst_z80.h"
 #include "mems_z80.h"
 #include "regs_z80.h"
@@ -10,7 +11,7 @@ namespace debugger {
 namespace nsc800 {
 
 using z80::InstZ80;
-using z80::MemsZ80;
+using z80::MemsZ80Dma;
 using z80::waitUntil;
 
 // clang-format off
@@ -84,7 +85,7 @@ namespace {
 // holds with no strobe at all. ALE latches nothing on the board, so the
 // Teensy reads A0-A7 off AD0-AD7 as ALE falls.
 
-constexpr uint32_t xin_hz = 8333333;  // 150 MHz / 18; CLK 4.17 MHz
+constexpr uint32_t xin_hz = 8108108;  // 150 MHz / 18.5; CLK 4.05 MHz
 // T at most 6,667 ns.
 constexpr uint32_t xin_min_hz = 300000;
 #ifdef TUNE_CLOCK
@@ -107,6 +108,8 @@ constexpr auto strobe_cycles = 4 * clk_max_cycles;
 // ALE pulses prepareCycle() skips before giving up: a refresh, or the
 // strobeless cycle after an accepted interrupt.
 constexpr auto skip_cycles = 16;
+// Time runMemory() runs before it holds a fetch for the devices.
+constexpr uint32_t service_cycles = F_CPU / 100000;  // 10 us
 // Bus cycles execute() takes before giving up on its injection.
 constexpr auto inject_cycles = 256;
 
@@ -206,7 +209,7 @@ const uint8_t PINS_INPUT[] = {
 
 PinsNsc800::PinsNsc800()
     : PinsZ80Base(), _clock(xin_half_min_ns, xin_min_hz) {
-    _mems = new MemsZ80();
+    _mems = new MemsZ80Dma();
     _devs = new DevsZ80(USART_BASE, _mems);
     _regs = new z80::RegsZ80(this);
 #ifdef TUNE_CLOCK
@@ -220,10 +223,12 @@ void PinsNsc800::resetPins() {
     pinsMode(PINS_HIGH, sizeof(PINS_HIGH), OUTPUT, HIGH);
     pinsMode(PINS_INPUT, sizeof(PINS_INPUT), INPUT);
 #ifdef TUNE_CLOCK
-    _clock.begin(_clockInput);
+    const auto hz = _clockInput;
 #else
-    _clock.begin(xin_hz);
+    const auto hz = xin_hz;
 #endif
+    _clock.begin(hz);
+    _clock.setHalfCountRate(hz);
     _clock.start();
     delayNanoseconds(reset_ns);
     negate_reset();
@@ -235,11 +240,39 @@ void PinsNsc800::resetPins() {
     _regs->save();
 }
 
+// Whether the cycle past its ALE moves data, and so is held by #WAIT: a
+// write, or one with a strobe. If not, the next ALE has risen: it lasts
+// 120 ns, too short to look for it again.
+bool PinsNsc800::awaitStrobe(Signals *s) const {
+    if (s->writing())
+        return true;
+    // A refresh ALE is soon followed by the next cycle's.
+    auto ale = LOW;
+    waitUntil(
+            [s, &ale] {
+                s->getControl();
+                ale = signal_ale();
+                return !s->nobus() || ale == HIGH;
+            },
+            strobe_cycles);
+    if (!s->nobus())
+        return true;
+    if (ale == LOW) {
+        // The strobeless cycle after an accepted interrupt: let it end.
+        negate_wait();
+        waitUntil([] { return signal_ale() == HIGH; }, strobe_cycles);
+        assert_wait();
+    }
+    return false;
+}
+
 // Returns the cycle ALE starts, held by #WAIT on its #RD or #INTA, or
 // before #WR. completeCycle() leaves interrupts masked until this has the
 // next address: an interrupt could outlast ALE, and the address with it.
 Signals *PinsNsc800::prepareCycle() const {
     const auto s = Signals::put();
+    const auto ale =
+            waitUntil([] { return signal_ale() == HIGH; }, cycle_cycles);
     for (auto skip = 0;; ++skip) {
         if (skip >= skip_cycles) {
             interrupts();
@@ -247,7 +280,7 @@ Signals *PinsNsc800::prepareCycle() const {
             s->noCycle();
             return s;
         }
-        if (!waitUntil([] { return signal_ale() == HIGH; }, cycle_cycles) ||
+        if (!ale ||
                 !waitUntil([] { return signal_ale() == LOW; }, strobe_cycles)) {
             interrupts();
             // Give up rather than wedge the board, leaving the halt switch
@@ -258,23 +291,8 @@ Signals *PinsNsc800::prepareCycle() const {
         }
         // tLA: A0-A7 stay 100 ns past ALE falling.
         s->getAddress();
-        if (s->writing())
+        if (awaitStrobe(s))
             break;
-        // A refresh ALE is soon followed by the next cycle's.
-        waitUntil(
-                [s] {
-                    s->getControl();
-                    return !s->nobus() || signal_ale() == HIGH;
-                },
-                strobe_cycles);
-        if (!s->nobus())
-            break;
-        if (signal_ale() == LOW) {
-            // The strobeless cycle after an accepted interrupt: let it end.
-            negate_wait();
-            waitUntil([] { return signal_ale() == HIGH; }, strobe_cycles);
-            assert_wait();
-        }
     }
     interrupts();
     return s;
@@ -421,10 +439,92 @@ bool PinsNsc800::isRst38Break(const Signals *org_rst) const {
     return false;
 }
 
+// Serves plain memory cycles, then returns one held for completeCycle():
+// I/O, an interrupt acknowledge, a fetch of 0038H, or a fetch once the
+// devices are due. The CPU wants #WAIT 125 ns after ALE falls; released by
+// then, a cycle has no wait state. Starts as a cycle ends, interrupts
+// masked, and unmasks them only with a cycle held: one could hide an ALE.
+Signals *PinsNsc800::runMemory() const {
+    const auto mem = mems<MemsZ80Dma>()->bytes();
+    const auto start = ARM_DWT_CYCCNT;
+    const auto next_ale = [] {
+        return waitUntil([] { return signal_ale() == HIGH; }, strobe_cycles);
+    };
+    auto ale = next_ale();
+    while (true) {
+        const auto s = Signals::put();
+        uint32_t cyc = 0;
+        if (!ale || !waitUntil(
+                            [&cyc] {
+                                cyc = busRead(CYC);
+                                return (cyc & CYC_ALE) == 0;
+                            },
+                            strobe_cycles))
+            return prepareCycle();
+        // A0-A7 stay 30 ns past ALE falling: read them once.
+        const uint16_t addr = busRead(ADDR);
+        uint32_t c = busRead(CNTL);
+        const auto status = c & CNTL_S;
+        const auto fetch = status == Signals::S_FETCH;
+        if ((cyc & CYC_IOM) || status == Signals::S_HALT ||
+                (fetch && (addr == InstZ80::ORG_RST38H ||
+                                  ARM_DWT_CYCCNT - start >= service_cycles))) {
+            s->setCycle(addr, c, (cyc & CYC_IOM) != 0);
+            if (!awaitStrobe(s))
+                continue;
+            interrupts();
+            return s;
+        }
+        if (status == Signals::S_WRITE) {
+            negate_wait();
+            waitUntil(
+                    [&c] {
+                        c = busRead(CNTL);
+                        return (c & CNTL_WR) == 0;
+                    },
+                    strobe_cycles);
+            s->setCycle(addr, c);
+            s->getData();
+            mem[addr] = s->data;
+            Cycles::next();
+            waitUntil([] { return signal_wr() == HIGH; }, strobe_cycles);
+            assert_wait();
+            ale = next_ale();
+            continue;
+        }
+        s->data = mem[addr];
+        negate_wait();
+        // A refresh has no strobe: the next ALE ends it.
+        constexpr auto strobes = CNTL_RD | CNTL_INTA;
+        waitUntil(
+                [&c, &ale] {
+                    c = busRead(CNTL);
+                    ale = signal_ale() == HIGH;
+                    return (c & strobes) != strobes || ale;
+                },
+                strobe_cycles);
+        if (c & CNTL_RD) {
+            assert_wait();
+            if (c & CNTL_INTA)
+                continue;
+            // The CPU adds waits of its own here, so #WAIT holds it yet.
+            s->setCycle(addr, c);
+            interrupts();
+            return s;
+        }
+        s->outData();
+        s->setCycle(addr, c);
+        Cycles::next();
+        waitUntil([] { return signal_rd() == HIGH; }, strobe_cycles);
+        assert_wait();
+        ale = next_ale();
+    }
+}
+
 bool PinsNsc800::loop() {
     resumeCycle(_regs->nextIp());
     while (true) {
-        const auto s = prepareCycle();
+        const auto s = runMemory();
         // #WAIT holds the CPU meanwhile, with the address taken.
         if (_devs->loop() && haltSwitch()) {
             // Serve the cycle held, then stop at an instruction.

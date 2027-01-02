@@ -52,8 +52,14 @@
 #define PIN_RESOUT 9   /* P7.11 */
 #define PIN_WAIT 32    /* P7.12 */
 #define PIN_RESET 28   /* P8.18 */
+#define PORT_CYC 8     /* GPIO8 */
+#define CYC_gp 22      /* P8.22-P8.23 */
+#define CYC_gm 0x3     /* P8.22-P8.23 */
+#define CYC_vp 0       /* CYC0-CYC1 */
 #define PIN_ALE 31     /* P8.22 */
 #define PIN_IOM 30     /* P8.23 */
+#define CYC_ALE 0x1    /* CYC0 */
+#define CYC_IOM 0x2    /* CYC1 */
 
 #include "pins_z80_base.h"
 #include "pwm_clock.h"
@@ -90,11 +96,15 @@ struct PinsNsc800 final : z80::PinsZ80Base {
 
 #ifdef TUNE_CLOCK
 protected:
-    uint32_t setClockRate(uint32_t hz) override { return _clock.setRate(hz); }
+    uint32_t setClockRate(uint32_t hz) override {
+        return _clock.setHalfCountRate(hz);
+    }
 #endif
 
 private:
     PwmClock<PIN_XIN> _clock;
+    bool awaitStrobe(Signals *signals) const;
+    Signals *runMemory() const;
     Signals *prepareCycle() const;
     Signals *completeCycle(Signals *signals) const;
     Signals *prepareWait() const;

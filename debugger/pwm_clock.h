@@ -107,6 +107,33 @@ struct PwmClock {
         return (F_BUS_ACTUAL >> prescale) / (s.VAL1 + 1);
     }
 
+    /**
+     * As setRate(), by half counts of the divider: two pulses a period, the
+     * second a count longer when the period is odd (RT1060 RM 55.4.1.4).
+     * For a CPU that halves its clock, and after begin(), which sets one.
+     */
+    uint32_t setHalfCountRate(uint32_t hz) const {
+        if (hz < _minHz)
+            return 0;
+        const uint32_t div = (2 * F_BUS_ACTUAL + hz / 2) / hz;
+        if (uint64_t(div / 4) * 1000000000 <
+                uint64_t(_halfMinNs) * F_BUS_ACTUAL)
+            return 0;
+        analogWriteFrequency(PIN, float(F_BUS_ACTUAL) / div);
+        auto &s = sm();
+        pwm().MCTRL |= FLEXPWM_MCTRL_CLDOK(1 << Pin::submodule);
+        const uint16_t period = s.VAL1 + 1;
+        const uint16_t second = period / 2;
+        s.VAL2 = 0;
+        s.VAL3 = second / 2;
+        s.VAL4 = second;
+        s.VAL5 = second + (period - second) / 2;
+        s.CTRL |= FLEXPWM_SMCTRL_DBLEN;
+        pwm().MCTRL |= FLEXPWM_MCTRL_LDOK(1 << Pin::submodule);
+        const auto prescale = (s.CTRL >> 4) & 7;
+        return 2 * (F_BUS_ACTUAL >> prescale) / period;
+    }
+
     /** The period in counts of the bus clock. */
     static uint16_t period() { return sm().VAL1 + 1; }
 
